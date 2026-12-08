@@ -1173,7 +1173,7 @@ final class EchoCancelledAudio: @unchecked Sendable {
     let speechFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
     private var engine: AVAudioEngine?, player: AVAudioPlayerNode?, playerFormat: AVAudioFormat?, failedAt = Date.distantPast
     private let lock = NSLock()
-    private var listener: ((AVAudioPCMBuffer) -> Void)?, converter: AVAudioConverter?
+    private var listener: ((AVAudioPCMBuffer) -> Void)?, converter: AVAudioConverter?, mono: AVAudioFormat?, fed = 0
     private func ensure() -> Bool {   // main thread
         if engine?.isRunning == true { return true }
         guard Date().timeIntervalSince(failedAt) > 30 else { return false }   // no voice processing here: plain player for a while
@@ -1184,8 +1184,12 @@ final class EchoCancelledAudio: @unchecked Sendable {
             e.inputNode.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
             e.attach(p); e.connect(p, to: e.mainMixerNode, format: nil)
             let input = e.inputNode.outputFormat(forBus: 0)
-            guard input.sampleRate > 0, let c = AVAudioConverter(from: input, to: speechFormat) else { throw NSError(domain: "Echo", code: 1) }
-            lock.withLock { converter = c }
+            // The processed voice comes as 7 to 9 identical channels; a converter straight to mono maps none of them (silence),
+            // so channel 0 is copied out first and only resampled.
+            guard input.sampleRate > 0, input.channelCount > 0, let m = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: input.sampleRate, channels: 1, interleaved: false),
+                  let c = AVAudioConverter(from: m, to: speechFormat) else { throw NSError(domain: "Echo", code: 1) }
+            NSLog("Interrupt: echo cancellation on (%d ch, %.0f Hz)", input.channelCount, input.sampleRate)
+            lock.withLock { converter = c; mono = m }
             e.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] buffer, _ in self?.feed(buffer) }
             e.prepare(); try e.start()
         } catch {
@@ -1196,14 +1200,20 @@ final class EchoCancelledAudio: @unchecked Sendable {
         return true
     }
     private func feed(_ buffer: AVAudioPCMBuffer) {   // audio thread: to the 16 kHz mono the recognizer takes
-        let (listen, c) = lock.withLock { (listener, converter) }
-        guard let listen, let c, let out = AVAudioPCMBuffer(pcmFormat: speechFormat, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64) else { return }
+        let (listen, c, mono) = lock.withLock { (listener, converter, mono) }
+        guard let listen, let c, let mono, let from = buffer.floatChannelData, buffer.frameLength > 0,
+              let one = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength), let to = one.floatChannelData,
+              let out = AVAudioPCMBuffer(pcmFormat: speechFormat, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64) else { return }
+        one.frameLength = buffer.frameLength
+        to[0].update(from: from[0], count: Int(buffer.frameLength))
         var given = false, error: NSError?
         c.convert(to: out, error: &error) { _, status in
             if given { status.pointee = .noDataNow; return nil }
-            given = true; status.pointee = .haveData; return buffer
+            given = true; status.pointee = .haveData; return one
         }
-        if error == nil && out.frameLength > 0 { listen(out) }
+        guard error == nil, out.frameLength > 0 else { return }
+        listen(out)
+        if lock.withLock({ fed += 1; return fed == 1 }) { NSLog("Interrupt: echo-cancelled audio reaching the recognizer") }
     }
     // Plays `file` from `start` seconds; done on the main thread when it has been heard (or stopped).
     func play(_ file: URL, from start: TimeInterval, done: @escaping () -> Void) -> Bool {
@@ -1222,7 +1232,7 @@ final class EchoCancelledAudio: @unchecked Sendable {
     func stopPlayback() { player?.stop() }
     func listen(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> Bool {
         guard engine?.isRunning == true else { return false }   // only while its voice is playing here
-        lock.withLock { listener = onBuffer }; return true
+        lock.withLock { listener = onBuffer; fed = 0 }; return true
     }
     func stopListening() { lock.withLock { listener = nil } }
     func shutdown() {   // Atticus stopped talking: the mic and voice processing go back to normal
@@ -4040,16 +4050,17 @@ final class App: NSObject, WKScriptMessageHandler {
     // to call-quality sound mid-sentence, so then the Mac's own mic listens. Settings → Interrupt by talking.
     let bargeMic = Mic()
     var bargeRecognizer: SFSpeechRecognizer?, bargeTask: SFSpeechRecognitionTask?, bargeRequest: SFSpeechAudioBufferRecognitionRequest?
-    var bargeID = 0, bargeEcho: Set<String> = []
+    var bargeID = 0, bargeEcho: Set<String> = [], bargeBegan = Date.distantPast
     static func spokenWords(_ s: String) -> [String] {
         s.lowercased().replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
             .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     }
     static let interruptWords: Set<String> = ["stop", "wait", "weight", "hold", "pause", "sorry", "actually", "excuse", "hang", "hey", "no", "nope", "okay", "atticus"]   // and how a quick "wait" is often heard
+    static func isMine(_ w: String, echo: Set<String>) -> Bool {   // partial words ("explai") and near misses of its own words are echo too
+        w.count >= 2 && !echo.contains(w) && !echo.contains { e in e.count >= 3 && w.count >= 3 && (e.hasPrefix(w) || w.hasPrefix(e)) }
+    }
     static func interrupts(_ heard: String, echo: Set<String>) -> Bool {
-        let mine = spokenWords(heard).filter { w in   // partial words ("explai") and near misses of its own words are echo too
-            w.count >= 2 && !echo.contains(w) && !echo.contains { e in e.count >= 3 && w.count >= 3 && (e.hasPrefix(w) || w.hasPrefix(e)) }
-        }
+        let mine = spokenWords(heard).filter { isMine($0, echo: echo) }
         return mine.count >= 2 || mine.contains { interruptWords.contains($0) }
     }
     func bargeDevice() -> AVCaptureDevice? {
@@ -4058,6 +4069,19 @@ final class App: NSObject, WKScriptMessageHandler {
         return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
             .first { $0.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBuiltIn) }
     }
+    // The heard audio since this listen began, so the words that interrupted are not lost: the next listen hears them again.
+    final class BargeAudio: @unchecked Sendable {
+        private let lock = NSLock(); private var buffers: [(at: Double, b: AVAudioPCMBuffer)] = [], seconds = 0.0
+        func add(_ b: AVAudioPCMBuffer) {
+            lock.withLock {
+                buffers.append((seconds, b)); seconds += Double(b.frameLength) / b.format.sampleRate
+                while let f = buffers.first, seconds - f.at > 20 { buffers.removeFirst() }
+            }
+        }
+        var length: Double { lock.withLock { seconds } }
+        func since(_ t: Double) -> [AVAudioPCMBuffer] { lock.withLock { buffers.filter { $0.at + Double($0.b.frameLength) / $0.b.format.sampleRate > t }.map(\.b) } }
+    }
+    var bargeAudio = BargeAudio(), bargePreroll: [AVAudioPCMBuffer] = []
     func bargeListen(_ words: String) {   // each sentence as it starts sounding; the queued ones count as echo too (recognition lags)
         guard handsFree, Prefs.bool("voiceInterrupt"), !engine.isRunning else { return }
         bargeEcho.formUnion(Self.spokenWords(words)); speechQueue.forEach { bargeEcho.formUnion(Self.spokenWords($0)) }
@@ -4067,17 +4091,34 @@ final class App: NSObject, WKScriptMessageHandler {
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true; request.shouldReportPartialResults = true
-        bargeID += 1; let id = bargeID
+        bargeID += 1; let id = bargeID; bargeBegan = Date()
+        let audio = BargeAudio(); bargeAudio = audio
         bargeRecognizer = recognizer; bargeRequest = request
         bargeTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             DispatchQueue.main.async { [weak self] in
                 guard let self, bargeID == id else { return }
-                if let result, Self.interrupts(result.bestTranscription.formattedString, echo: bargeEcho) { bargeIn() }
-                else if error != nil || result?.isFinal == true { endBarge(keepEcho: true) }   // the next sentence opens it again
+                if let result {
+                    let heard = result.bestTranscription.formattedString
+                    NSLog("Interrupt: heard \"%@\"", heard)
+                    if Self.interrupts(heard, echo: bargeEcho) {   // from a moment before the user's first word: the next listen hears all of it
+                        let echo = bargeEcho
+                        let first = result.bestTranscription.segments.first { seg in Self.spokenWords(seg.substring).contains { Self.isMine($0, echo: echo) } }
+                        let at = first.map { $0.timestamp > 0 || $0.duration > 0 ? $0.timestamp - 0.25 : -1 } ?? -1   // partials can come without times: the last 2.5 s
+                        bargePreroll = at >= 0 ? audio.since(at) : audio.since(max(0, audio.length - 2.5))
+                        bargeIn(); return
+                    }
+                }
+                if error != nil || result?.isFinal == true {   // recognition ends on a pause or its own limit: still talking, so listen again
+                    if let error { NSLog("Interrupt: recognition ended (%@)", error.localizedDescription) }
+                    let lasted = Date().timeIntervalSince(bargeBegan) > 1   // one that fails at once waits for the next sentence
+                    endBarge(keepEcho: true)
+                    if lasted, voice?.playing == true { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in if self?.voice?.playing == true { self?.bargeListen("") } } }
+                }
             }
         }
-        if echoFree && EchoCancelledAudio.shared.listen({ request.append($0) }) { return }   // the mic with its own voice taken out
-        bargeMic.start(device, sampleRate: 16000, { request.append($0) }) { [weak self] result in
+        if echoFree && EchoCancelledAudio.shared.listen({ request.append($0); audio.add($0) }) { NSLog("Interrupt: listening (echo cancelled)"); return }   // the mic with its own voice taken out
+        NSLog("Interrupt: listening (plain mic, echo words filtered)")
+        bargeMic.start(device, sampleRate: 16000, { request.append($0); audio.add($0) }) { [weak self] result in
             guard let self, bargeID == id else { return }
             if case .failure(let error) = result { NSLog("Interrupt: mic error %@", error.localizedDescription); endBarge(keepEcho: true) }
         }
@@ -5503,6 +5544,7 @@ final class App: NSObject, WKScriptMessageHandler {
     }
 
     func start(dictate: Bool, quiet: Bool = false) {
+        let preroll = bargePreroll; bargePreroll = []   // talked over its voice: what interrupted it is heard first (this listen only)
         if !dictate, Prefs.bool("speak"), Prefs.str("voice").hasPrefix("kokoro:") { DispatchQueue.global().async { KokoroVoice.shared.warm() } }   // loaded while they talk
         dismissUpgrade()
         handsFreeIdle += 1
@@ -5619,6 +5661,7 @@ final class App: NSObject, WKScriptMessageHandler {
             DispatchQueue.main.async { if self?.listenID == listeningID, self?.engine.isRunning == true { if self?.quietFollowUp == false { self?.js("level", v) }; if whisper && v > 0.1 { self?.whisperVoiced() } } }
         }
         if !dictating && !clickTalk && !toggleTalk { talkPen.ringOn = Prefs.bool("circlePreview"); talkPen.start() }
+        if !dictate { if !preroll.isEmpty { NSLog("Interrupt: replaying %.1f s of what interrupted", preroll.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }) }; preroll.forEach(onBuffer) }
         trace?.mark("mic_requested")
         engine.start(device, sampleRate: want.sampleRate, onBuffer, trace: trace) { [weak self] result in
             guard let self, listenID == listeningID else { return }
