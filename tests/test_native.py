@@ -553,6 +553,7 @@ print("calendar/update safety ok")
         typing = source[source.index('            if b["type"] != nil {'):source.index('            if let s = b["link"]')]
         run_swift(self, """import Foundation
 struct Prefs { static func bool(_ key: String) -> Bool { false }; static func str(_ key: String) -> String { "voice" } }
+final class KokoroVoice { static let shared = KokoroVoice(); func warm() {} }
 enum Onboarding { static func permissionState(_ need: String) -> Int { 1 } }
 struct NSWorkspace { static var shared = NSWorkspace(); var frontmostApplication: Int? { nil } }
 func AXIsProcessTrusted() -> Bool { true }

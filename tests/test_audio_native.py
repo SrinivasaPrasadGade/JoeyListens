@@ -20,7 +20,7 @@ class AudioNativeTests(unittest.TestCase):
         self.assertIn("readAloudText(text)", stream)
         self.assertIn("readAloudArguments(words)", stream)
         drawing = source[source.index("final class ScreenDrawing"):source.index("// The box can take typing")]
-        self.assertIn("p.arguments = sayArguments(caption)", drawing)
+        self.assertIn("p.arguments = plainSayArguments(sayArguments(caption))", drawing)
         self.assertIn("let caption = step.say", drawing)
         self.assertIn("readAloudArguments(readAloudText(words))", source)
 
@@ -97,10 +97,22 @@ precondition(list.map { $0["locale"]! } == ["en_GB", "en_US", "fr_CA"])
 print("voice choices ok")
 """)
 
+    def test_kokoro_voice_never_reaches_say(self):
+        source = (ROOT / "Atticus.swift").read_text()
+        helper = source[source.index("func plainSayArguments"):source.index("// One sentence read aloud")]
+        self.assertIn("plainSayArguments(arguments)", source[source.index("private func begin()"):])
+        self.assertIn("plainSayArguments(sayArguments(caption))", source)
+        run_swift(self, "import Foundation\n" + helper + """
+precondition(plainSayArguments(["-v", "kokoro:af_heart", "-r", "200", "--", "Hi"]) == ["-r", "200", "--", "Hi"])
+precondition(plainSayArguments(["-v", "Ava (Premium)", "--", "Hi"]) == ["-v", "Ava (Premium)", "--", "Hi"])
+precondition(plainSayArguments(["--", "-v"]) == ["--", "-v"])
+print("plain say ok")
+""")
+
     def test_saved_voice_and_unavailable_voice_fallback(self):
         source = (ROOT / "Atticus.swift").read_text()
         policy = source[source.index("struct ReadAloudVoice"):source.index("let installedSayVoices")]
-        arguments = source[source.index("func readAloudArguments"):source.index("// One sentence read aloud")]
+        arguments = source[source.index("func readAloudArguments"):source.index("// Kokoro: natural voices")]
         self.assertIn('language: NLLanguageRecognizer.dominantLanguage(for: words)', source[source.index("func usableReadAloudVoice"):source.index("func readAloudArguments")])
         run_swift(self, "import Foundation\nimport AVFoundation\nfunc usableReadAloudVoice(_ words: String) -> String? { nil }\n"
                   'enum Prefs { static func num(_ k: String) -> Double { k == "voiceRate" ? 230 : 0 } }\n' + policy + arguments + """

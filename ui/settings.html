@@ -407,6 +407,7 @@
     <div class="group">
       <div class="row"><div class="t"><b>Conversation mode</b><span>After each answer, it listens for your reply. <i class="info" title="Talk back and forth like a call. Start with the shortcut; Esc or ✕ ends it, and a quiet chat ends after 90 seconds.">i</i></span></div><label class="sw"><input type="checkbox" data-k="conversation"></label></div>
       <div class="row"><div class="t"><b>Read answers aloud</b></div><label class="sw"><input type="checkbox" data-k="speak"></label><button class="btn" data-do="testVoice">Test voice</button></div>
+      <div class="row"><div class="t"><b>Natural voices</b><span id="ktext" role="status" aria-live="polite">Lifelike voices that run on this Mac. About 340 MB.</span></div><div class="wacts"><button class="btn blue" id="kinstall">Install</button><button class="btn red" id="kremove" hidden>Remove</button></div></div>
       <div class="row"><div class="t"><b>Voice</b><span>Premium voices sound best. <i class="info" title="Download more voices in System Settings → Accessibility → Spoken Content, then reopen Atticus.">i</i></span></div><select data-k="voice" aria-label="Voice"></select></div>
       <div class="row"><div class="t"><b>Voice speed</b></div><input type="range" min="120" max="300" step="4" data-k="voiceRate"><span class="val" id="ratev"></span></div>
       <div class="row"><div class="t"><b>Sound volume</b></div><input type="range" min="0" max="0.6" step="0.02" data-k="volume"><span class="val" id="volv"></span></div>
@@ -839,6 +840,9 @@
 
   document.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { set(s.dataset.k, s.value); if (s.dataset.k === 'voice') post({ do: 'testVoice' }); });
   const wid = () => P.whisperModel || 'turbo';
+  let K = null, VOICES = null;   // Kokoro status and the say voice list: the Voice menu repaints from both
+  $('kinstall').onclick = () => post({ do: 'kokoroInstall' });
+  $('kremove').onclick = () => post({ do: 'kokoroRemove' });
   $('winstall').onclick = () => post({ do: 'whisperInstall' });
   [['wdownload', 'whisperDownload'], ['wcancel', 'whisperCancel']].forEach(([b, d]) => $(b).onclick = () => post({ do: d, id: wid() }));
   document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => set(g.dataset.k, b.dataset.v)));
@@ -1287,14 +1291,27 @@
       select.replaceChildren(new Option('Automatic (recommended)', 'automatic'), ...list.map(m => new Option(m.name, m.uid)));
       select.value = [...select.options].some(o => o.value === value) ? value : 'automatic';
     },
+    kokoro(s) {
+      const was = K; K = s;
+      $('kinstall').hidden = s.ready || s.installing; $('kremove').hidden = !s.ready;
+      $('kinstall').textContent = s.error ? 'Try Again' : 'Install';
+      $('ktext').textContent = s.installing ? s.phase || 'Installing…' : s.error ? s.error : s.ready ? 'Installed. Pick one under Voice.' : !s.uv ? 'Needs uv first: run brew install uv. About 340 MB.' : 'Lifelike voices that run on this Mac. About 340 MB.';
+      $('ktext').classList.toggle('wait', !!s.installing);
+      if (VOICES) this.voices(VOICES);
+      if (was && !was.ready && s.ready && !P.voice) { set('voice', 'kokoro:af_heart'); post({ do: 'testVoice' }); }   // just installed: hear it
+    },
     voices(list) {
+      VOICES = list;
       const select = document.querySelector('[data-k="voice"]'), value = P.voice || '';
       const quality = n => /\(Premium\)/.test(n) ? 0 : /\(Enhanced\)/.test(n) ? 1 : 2;
       const groups = new Map();
       [...list].sort((a, b) => a.locale.localeCompare(b.locale) || quality(a.name) - quality(b.name) || a.name.localeCompare(b.name))
         .forEach(v => { const g = v.locale.replace('_', '-'); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(new Option(v.name, v.name)); });
       const named = loc => { try { return new Intl.DisplayNames([navigator.language], { type: 'language' }).of(loc) || loc; } catch { return loc; } };
-      select.replaceChildren(new Option('System voice (recommended)', ''), ...[...groups].map(([loc, opts]) => { const g = document.createElement('optgroup'); g.label = named(loc); g.append(...opts); return g; }));
+      const accents = { a: 'American', b: 'British', e: 'Spanish', f: 'French', h: 'Hindi', i: 'Italian', j: 'Japanese', p: 'Portuguese', z: 'Chinese' };
+      const natural = K?.ready ? [Object.assign(document.createElement('optgroup'), { label: 'Natural voices' })] : [];
+      natural.forEach(g => g.append(...K.voices.map(v => new Option(`${v.name} · ${accents[v.id[0]] || ''} ${v.id[1] === 'f' ? 'woman' : 'man'}${v.id === 'af_heart' ? ' (recommended)' : ''}`, 'kokoro:' + v.id))));
+      select.replaceChildren(new Option('System voice', ''), ...natural, ...[...groups].map(([loc, opts]) => { const g = document.createElement('optgroup'); g.label = named(loc); g.append(...opts); return g; }));
       select.value = [...select.options].some(o => o.value === value) ? value : '';
     },
     rec(m) { if (recording === 'dictate') /^Add/.test(m) || !m ? showKeys('', m || 'Type Shortcut') : showKeys(m); else if (recording) /^Add/.test(m) ? showCaps('', m) : showCaps(m, m ? '' : 'Press your shortcut'); },   // held modifiers, live

@@ -867,6 +867,8 @@ let readAloudVoiceChoices: [[String: String]] = {
     return p.terminationStatus == 0 ? list : []
 }()
 func usableReadAloudVoice(_ words: String) -> String? {
+    let chosen = Prefs.str("voice")
+    if chosen.hasPrefix("kokoro:"), KokoroVoice.ready { return chosen }   // made by KokoroVoice, not say
     guard let names = installedSayVoices else { return nil }
     let voices = AVSpeechSynthesisVoice.speechVoices().map {
         ReadAloudVoice(name: $0.name, language: $0.language, quality: $0.quality, identifier: $0.identifier)
@@ -881,6 +883,173 @@ func readAloudArguments(_ words: String, pick: (String) -> String? = usableReadA
     if voice == nil { compactTip() }
     return (voice.flatMap { $0.isEmpty ? nil : ["-v", $0] } ?? []) + (rate > 0 ? ["-r", String(Int(rate))] : []) + ["--", words]
 }
+// Kokoro: natural voices that run on this Mac (Settings → Voice & Sound → Natural voices). They live in their own folder:
+// a Python 3.12 venv made by uv (~130 MB) and the fp16 model and voices (~205 MB). One kokoro_server.py process loads the
+// model once (~0.6 s, ~450 MB) and makes each sentence in well under its spoken length; 10 idle minutes stop it.
+// A chosen Kokoro voice is saved as "kokoro:<id>" in the voice pref; if it can't speak, the system voice does.
+final class KokoroVoice: @unchecked Sendable {
+    static let shared = KokoroVoice()
+    static let package = "kokoro-onnx==0.6.1"
+    static var base = "https://github.com/thewh1teagle/kokoro-onnx/releases/download/model-files-v1.0/"
+    static let files = [("kokoro-v1.0.fp16.onnx", "c1610a859f3bdea01107e73e50100685af38fff88f5cd8e5c56df109ec880204"),
+                        ("voices-v1.0.bin", "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d")]
+    // [id, name]: the first letter is the language (a American, b British English, e es, f fr, h hi, i it, j ja, p pt, z zh), the second f or m
+    static let voices: [[String: String]] = [
+        "af_heart Heart", "af_bella Bella", "af_nicole Nicole", "af_aoede Aoede", "af_kore Kore", "af_sarah Sarah", "af_nova Nova", "af_sky Sky", "af_alloy Alloy", "af_jessica Jessica", "af_river River",
+        "am_michael Michael", "am_fenrir Fenrir", "am_puck Puck", "am_echo Echo", "am_eric Eric", "am_liam Liam", "am_onyx Onyx", "am_adam Adam",
+        "bf_emma Emma", "bf_isabella Isabella", "bf_alice Alice", "bf_lily Lily", "bm_george George", "bm_fable Fable", "bm_lewis Lewis", "bm_daniel Daniel",
+        "ef_dora Dora", "em_alex Alex", "ff_siwis Siwis", "hf_alpha Alpha", "hf_beta Beta", "hm_omega Omega", "hm_psi Psi", "if_sara Sara", "im_nicola Nicola",
+        "jf_alpha Alpha", "jf_gongitsune Gongitsune", "jf_nezumi Nezumi", "jf_tebukuro Tebukuro", "jm_kumo Kumo", "pf_dora Dora", "pm_alex Alex",
+        "zf_xiaobei Xiaobei", "zf_xiaoni Xiaoni", "zf_xiaoxiao Xiaoxiao", "zf_xiaoyi Xiaoyi", "zm_yunjian Yunjian", "zm_yunxi Yunxi", "zm_yunxia Yunxia", "zm_yunyang Yunyang"
+    ].map { let p = $0.split(separator: " "); return ["id": String(p[0]), "name": String(p[1])] }
+    static var folder: String { (Prefs.path as NSString).deletingLastPathComponent + "/kokoro" }
+    static var ready: Bool { FileManager.default.fileExists(atPath: folder + "/.ready") }
+    static func uvPath() -> String? {
+        let fixed = ["/opt/homebrew/bin", "/usr/local/bin", NSString(string: "~/.local/bin").expandingTildeInPath, NSString(string: "~/.cargo/bin").expandingTildeInPath,
+                     NSString(string: "~/.nix-profile/bin").expandingTildeInPath, "/run/current-system/sw/bin"]
+        let path = (ProcessInfo.processInfo.environment["PATH"] ?? "").split(separator: ":").map(String.init)
+        return (fixed + path).map { $0 + "/uv" }.first { FileManager.default.isExecutableFile(atPath: $0) }
+    }
+
+    private let lock = NSLock()
+    private var proc: Process?, input: FileHandle?, waiting: [Int: (Bool) -> Void] = [:], next = 0, idle: DispatchWorkItem?, pending = Data()
+    private var installing = false, phase = "", error: String?
+
+    private init() {
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in self?.stop() }
+    }
+    func status() -> [String: Any] {
+        lock.withLock { ["ready": Self.ready, "installing": installing, "phase": phase, "error": error ?? NSNull(), "uv": Self.uvPath() != nil, "voices": Self.voices] }
+    }
+
+    // One bash run: uv makes the venv and installs kokoro-onnx, then the model files download to .part and are checked
+    // by sha256 before they move into place. .ready is written last, so a half install never looks installed.
+    func install(changed: @escaping @Sendable () -> Void) {
+        guard let uv = Self.uvPath() else { lock.withLock { error = "Needs uv. Run brew install uv, then try again." }; changed(); return }
+        lock.lock()
+        guard !installing else { lock.unlock(); return }
+        installing = true; error = nil; phase = "Getting ready…"
+        lock.unlock(); changed()
+        stop()
+        let get = Self.files.map { "get \($0.0) \($0.1)" }.joined(separator: "\n")
+        let script = """
+        set -e
+        mkdir -p "$K"; cd "$K"; rm -f .ready
+        echo "Installing the voice engine…"
+        "$UV" venv -q --clear --python 3.12 venv
+        VIRTUAL_ENV="$K/venv" "$UV" pip install -q "$PKG"
+        sum() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
+        get() {
+          [ "$(sum "$1")" = "$2" ] && return 0
+          curl -fsSL --retry 2 -o "$1.part" "$BASE$1" || { echo "!Download failed. Check your connection and try again."; exit 1; }
+          [ "$(sum "$1.part")" = "$2" ] || { rm -f "$1.part"; echo "!The download didn’t match. Try again."; exit 1; }
+          mv "$1.part" "$1"
+        }
+        echo "Downloading the voices (205 MB)…"
+        \(get)
+        touch .ready
+        """
+        let p = Process(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash"); p.arguments = ["-c", script]; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        var env = ProcessInfo.processInfo.environment
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
+        env.merge(["K": Self.folder, "UV": uv, "PKG": Self.package, "BASE": Self.base]) { $1 }
+        p.environment = env
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let data = h.availableData
+            guard !data.isEmpty, let self else { h.readabilityHandler = nil; return }
+            for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
+                self.lock.withLock { if line.hasPrefix("!") { self.error = String(line.dropFirst()) } else { self.phase = String(line) } }
+            }
+            changed()
+        }
+        p.terminationHandler = { [weak self] p in
+            out.fileHandleForReading.readabilityHandler = nil
+            guard let self else { return }
+            self.lock.withLock {
+                self.installing = false; self.phase = ""
+                if p.terminationStatus != 0 && self.error == nil { self.error = "Couldn’t install the voices. Check your connection and try again." }
+            }
+            changed()
+        }
+        do { try p.run() } catch { lock.withLock { installing = false; self.error = "Couldn’t start the install." }; changed() }
+    }
+    func remove() {
+        stop()
+        try? FileManager.default.removeItem(atPath: Self.folder)
+        lock.withLock { error = nil }
+    }
+
+    func warm() {
+        guard Self.ready else { return }
+        lock.withLock { if proc?.isRunning != true { _ = launch() }; touch() }
+    }
+    func stop() {
+        lock.lock()
+        let p = proc, h = input, failed = Array(waiting.values)
+        proc = nil; input = nil; waiting = [:]; pending = Data(); idle?.cancel(); idle = nil
+        lock.unlock()
+        try? h?.close(); if p?.isRunning == true { p?.terminate() }
+        for done in failed { DispatchQueue.main.async { done(false) } }
+    }
+    // Makes `text` into a WAV at `url`; done(true) on the main thread once the file is in place.
+    func speak(_ text: String, voice: String, speed: Double, to url: URL, done: @escaping (Bool) -> Void) {
+        lock.lock()
+        guard Self.ready, proc?.isRunning == true || launch(), let h = input else { lock.unlock(); DispatchQueue.main.async { done(false) }; return }
+        next += 1; let id = next
+        waiting[id] = done; touch()
+        lock.unlock()
+        let ask: [String: Any] = ["id": id, "text": text, "voice": voice, "speed": speed, "out": url.path]
+        guard let line = try? JSONSerialization.data(withJSONObject: ask), (try? h.write(contentsOf: line + Data([10]))) != nil else { finish(id, false); return }
+    }
+    private func finish(_ id: Int, _ ok: Bool) {
+        let done = lock.withLock { waiting.removeValue(forKey: id) }
+        if let done { DispatchQueue.main.async { done(ok) } }
+    }
+    private func launch() -> Bool {   // under lock
+        let p = Process(), inp = Pipe(), out = Pipe()
+        p.executableURL = URL(fileURLWithPath: Self.folder + "/venv/bin/python")
+        p.arguments = ["-I", dir + "/kokoro_server.py", Self.folder]
+        p.standardInput = inp; p.standardOutput = out; p.standardError = FileHandle.nullDevice
+        fcntl(inp.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)   // it can exit before we write; the write's catch handles EPIPE
+        out.fileHandleForReading.readabilityHandler = { [weak self] h in
+            let data = h.availableData
+            guard let self else { return }
+            if data.isEmpty { h.readabilityHandler = nil; return }
+            var answers: [[String: Any]] = []
+            self.lock.withLock {
+                self.pending.append(data)
+                while let nl = self.pending.firstIndex(of: 10) {
+                    let line = self.pending[self.pending.startIndex..<nl]; self.pending.removeSubrange(self.pending.startIndex...nl)
+                    if let o = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] { answers.append(o) }
+                }
+            }
+            for a in answers { if let id = a["id"] as? Int { finish(id, a["ok"] as? Bool == true) } }
+        }
+        p.terminationHandler = { [weak self] ended in
+            guard let self else { return }
+            let failed: [(Bool) -> Void] = self.lock.withLock {
+                guard self.proc === ended else { return [] }   // a stopped or replaced process: its asks were already failed
+                self.proc = nil; self.input = nil; self.pending = Data(); defer { self.waiting = [:] }; return Array(self.waiting.values)
+            }
+            for done in failed { DispatchQueue.main.async { done(false) } }
+        }
+        do { try p.run() } catch { return false }
+        proc = p; input = inp.fileHandleForWriting
+        return true
+    }
+    private func touch() {   // under lock
+        idle?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.stop() }
+        idle = w; DispatchQueue.global().asyncAfter(deadline: .now() + 600, execute: w)
+    }
+}
+// A Kokoro voice can't be spoken by `say`: its fallback and direct captions drop it and use the system voice.
+func plainSayArguments(_ arguments: [String]) -> [String] {
+    guard let i = arguments.firstIndex(of: "-v"), i + 1 < arguments.count, arguments[i + 1].hasPrefix("kokoro:") else { return arguments }
+    var plain = arguments; plain.removeSubrange(i...i + 1); return plain
+}
+
 // One sentence read aloud: made into a sound file first, then played from just before its first sound (the voice opens each
 // sentence with 0.2 to 0.4 s of quiet). The system voice (a saved Siri voice too) is made in this process: the same sound as bare
 // `say`, without loading the voice again for every sentence. A named Premium or Enhanced voice is made by `say -o`.
@@ -889,17 +1058,26 @@ func readAloudArguments(_ words: String, pick: (String) -> String? = usableReadA
 final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     let arguments: [String]
     private(set) var isRunning = true, playing = false
-    private let file = FileManager.default.temporaryDirectory.appendingPathComponent("atticus-voice-\(UUID().uuidString).caf")
+    private let file: URL
     private var made: Bool?, channel: SpeechChannel?, output: ExtAudioFileRef?, poll: Timer?, maker: Process?, player: AVAudioPlayer?, fallback: Process?
     private var started: (() -> Void)?, finished: (() -> Void)?
     init(_ arguments: [String]) {
-        self.arguments = arguments; super.init()
         let words = arguments.last ?? "", options = Array(arguments.dropLast())
-        if !options.contains("-v") {
-            let rate = options.firstIndex(of: "-r").flatMap { $0 + 1 < options.count ? Double(options[$0 + 1]) : nil }
+        let kokoro = options.firstIndex(of: "-v").flatMap { $0 + 1 < options.count ? options[$0 + 1] : nil }.flatMap { $0.hasPrefix("kokoro:") ? String($0.dropFirst(7)) : nil }
+        self.arguments = arguments
+        file = FileManager.default.temporaryDirectory.appendingPathComponent("atticus-voice-\(UUID().uuidString).\(kokoro == nil ? "caf" : "wav")")
+        super.init()
+        let rate = options.firstIndex(of: "-r").flatMap { $0 + 1 < options.count ? Double(options[$0 + 1]) : nil }
+        if let kokoro {   // say's 175 words a minute is Kokoro's speed 1
+            let file = file
+            KokoroVoice.shared.speak(words, voice: kokoro, speed: (rate ?? 175) / 175, to: file) { [weak self] ok in
+                guard let self, isRunning else { try? FileManager.default.removeItem(at: file); return }   // stopped meanwhile
+                didMake(ok)
+            }
+        } else if !options.contains("-v") {
             makeHere(words, rate: rate)
         }
-        if channel == nil {
+        if channel == nil && kokoro == nil {
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-o", file.path, "--data-format=LEI16@48000"] + arguments
             p.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.didMake(p.terminationStatus == 0) } }
             if (try? p.run()) != nil { maker = p } else { made = false }
@@ -962,7 +1140,7 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
             p.delegate = self; p.currentTime = leadingQuiet(file)
             if p.play() { player = p; started?(); return }
         }
-        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = arguments   // not made or not playable: said straight
+        let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = plainSayArguments(arguments)   // not made or not playable: said straight
         p.terminationHandler = { [weak self] _ in DispatchQueue.main.async { self?.done() } }
         do { try p.run(); fallback = p; started?() } catch { telemetry(["error", "native", "speak"]); done() }
     }
@@ -2603,7 +2781,7 @@ final class ScreenDrawing {
             showCallout(words,step:index+1,total:r.steps.count,marks:marks.isNull ? shapeBounds(shapes) ?? target.bounds : marks,avoid:calloutAvoid)
         }
         if !mathOnly, !driven, let caption = step.say, !caption.isEmpty, speechEnabled() {
-            let p = Process(); p.executableURL = URL(fileURLWithPath:"/usr/bin/say"); p.arguments = sayArguments(caption)
+            let p = Process(); p.executableURL = URL(fileURLWithPath:"/usr/bin/say"); p.arguments = plainSayArguments(sayArguments(caption))
             if (try? p.run()) != nil { voice = p }
         }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
@@ -5178,6 +5356,7 @@ final class App: NSObject, WKScriptMessageHandler {
     }
 
     func start(dictate: Bool, quiet: Bool = false) {
+        if !dictate, Prefs.bool("speak"), Prefs.str("voice").hasPrefix("kokoro:") { DispatchQueue.global().async { KokoroVoice.shared.warm() } }   // loaded while they talk
         dismissUpgrade()
         handsFreeIdle += 1
         stopWake()
@@ -7761,6 +7940,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         send("agents", ["count": agentsUI.count])
         send("dictation", DictationData.state())
         send("whisper", Whisper.shared.status())
+        send("kokoro", KokoroVoice.shared.status())
         js("st.motion(\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))")
         var d: [String: Any] = ["prefs": Prefs.d, "mics": microphoneChoices(), "voices": readAloudVoiceChoices, "version": Updater.version, "update": Updater.status, "updateRepair": Updater.repair, "updateChecking": Updater.checking || Updater.awaitingRestart, "managedUpdates": Updater.managedByNix,
                                 "hotkeyTaken": !hotkeyRegistered, "dictateHotkeyTaken": dictateKeyOn() && !dictateHotkeyRegistered, "globeTaken": globeKeyTaken()]
@@ -8040,6 +8220,10 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "whisperCancel": Whisper.shared.cancel(b["id"] as? String ?? "")
         case "whisperDelete": Whisper.shared.delete(b["id"] as? String ?? ""); send("whisper", Whisper.shared.status())
         case "whisperInstall": whisperInstall()
+        case "kokoroInstall": KokoroVoice.shared.install { [weak self] in Task { @MainActor in self?.send("kokoro", KokoroVoice.shared.status()) } }
+        case "kokoroRemove":
+            if Prefs.str("voice").hasPrefix("kokoro:") { apply("voice", "") }
+            KokoroVoice.shared.remove(); send("kokoro", KokoroVoice.shared.status())
         case "meetings": meetings(["action": "list", "query": b["query"] as? String ?? ""])
         case "meetingOpen": if let id = b["id"] as? String { meetings(["action": "get", "id": id]) }
         case "meetingDelete": if let id = b["id"] as? String { meetings(["action": "delete", "id": id]) }
