@@ -187,7 +187,7 @@ enum Prefs {
     static let path = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/settings.json"
     static let defaults: [String: Any] = ["hotkeyCode": 49, "hotkeyMods": controlKey | optionKey, "hotkeyLabel": "⌃⌥Space", "login": true, "paused": false, "corner": "top-left", "linger": "normal",
         "soundStart": "Pop", "soundRelease": "Bottle", "soundDone": "Glass", "soundStop": "Tink", "volume": 0.16, "client": "claude", "model": "haiku", "instant": true,
-        "wakeWord": false, "conversation": false, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
+        "wakeWord": false, "conversation": false, "voiceInterrupt": true, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
         "modelSuggestions": true,
         "meetingStyle": "Direct", "meetingCustom": "", "meetingStyles": [
             ["name": "Direct", "text": "Lead with the answer in plain words. No hedging or filler."],
@@ -3952,6 +3952,66 @@ final class App: NSObject, WKScriptMessageHandler {
             handsFree = false; followUp = false; hide(after: 0)
         }
     }
+    // Talk over it: in a hands-free chat the mic stays open while Atticus speaks, and on-device recognition listens
+    // for the user. Its own voice leaks back into the mic, so heard words that are in what it is saying count as
+    // echo; two other words (or one like "wait") stop it and start listening. A Bluetooth mic would turn headphones
+    // to call-quality sound mid-sentence, so then the Mac's own mic listens. Settings → Interrupt by talking.
+    let bargeMic = Mic()
+    var bargeRecognizer: SFSpeechRecognizer?, bargeTask: SFSpeechRecognitionTask?, bargeRequest: SFSpeechAudioBufferRecognitionRequest?
+    var bargeID = 0, bargeEcho: Set<String> = []
+    static func spokenWords(_ s: String) -> [String] {
+        s.lowercased().replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
+            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
+    }
+    static let interruptWords: Set<String> = ["stop", "wait", "hold", "pause", "sorry", "actually", "excuse", "hang"]
+    static func interrupts(_ heard: String, echo: Set<String>) -> Bool {
+        let mine = spokenWords(heard).filter { w in   // partial words ("explai") and near misses of its own words are echo too
+            w.count >= 2 && !echo.contains(w) && !echo.contains { e in e.count >= 3 && w.count >= 3 && (e.hasPrefix(w) || w.hasPrefix(e)) }
+        }
+        return mine.count >= 2 || mine.contains { interruptWords.contains($0) }
+    }
+    func bargeDevice() -> AVCaptureDevice? {
+        guard let device = listenMic().flatMap({ AVCaptureDevice(uniqueID: $0.uid) }) ?? AVCaptureDevice.default(for: .audio) else { return nil }
+        guard device.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBluetooth) || device.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBluetoothLE) else { return device }
+        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+            .first { $0.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBuiltIn) }
+    }
+    func bargeListen(_ words: String) {   // each sentence as it starts sounding; the queued ones count as echo too (recognition lags)
+        guard handsFree, Prefs.bool("voiceInterrupt"), !engine.isRunning else { return }
+        bargeEcho.formUnion(Self.spokenWords(words)); speechQueue.forEach { bargeEcho.formUnion(Self.spokenWords($0)) }
+        guard bargeRequest == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized,
+              let device = bargeDevice(), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+              recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { return }
+        let request = SFSpeechAudioBufferRecognitionRequest()
+        request.requiresOnDeviceRecognition = true; request.shouldReportPartialResults = true
+        bargeID += 1; let id = bargeID
+        bargeRecognizer = recognizer; bargeRequest = request
+        bargeTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, bargeID == id else { return }
+                if let result, Self.interrupts(result.bestTranscription.formattedString, echo: bargeEcho) { bargeIn() }
+                else if error != nil || result?.isFinal == true { endBarge(keepEcho: true) }   // the next sentence opens it again
+            }
+        }
+        bargeMic.start(device, sampleRate: 16000, { request.append($0) }) { [weak self] result in
+            guard let self, bargeID == id else { return }
+            if case .failure(let error) = result { NSLog("Interrupt: mic error %@", error.localizedDescription); endBarge(keepEcho: true) }
+        }
+    }
+    func endBarge(keepEcho: Bool = false) {
+        if !keepEcho { bargeEcho = [] }
+        guard bargeRequest != nil else { return }
+        bargeID += 1
+        let task = bargeTask, request = bargeRequest
+        bargeTask = nil; bargeRequest = nil; bargeRecognizer = nil
+        bargeMic.stop { task?.cancel(); request?.endAudio() }
+    }
+    func bargeIn() {   // like pressing the shortcut mid-answer, then listening at once
+        NSLog("Interrupt: heard the user over the voice")
+        endBarge(); followUp = false
+        if busy { hush() }   // still writing: that answer stops too
+        shush(); clickMicrophone()
+    }
     var handsFree = false, followUp = false, wakeSleeping = false, wakeInactive = false
     var wakeSuspended: Bool { wakeSleeping || wakeInactive }
     let wakeMic = Mic()
@@ -4300,11 +4360,12 @@ final class App: NSObject, WKScriptMessageHandler {
         voiceAhead = nil; voice = v
         v.play(started: { [weak self] in
             guard let self else { return }
-            speechTrace?.mark("first_sound"); makeAhead()
+            speechTrace?.mark("first_sound"); makeAhead(); bargeListen(words)
             if !voiceTimed { voiceTimed = true; NSLog("Ask timing: first sentence sounding at %.3f", Date().timeIntervalSince1970) }
         }) { [weak self] in
             guard let self, self.voice === v else { return }
             self.voice = nil; self.speakNext()
+            if self.voice == nil && self.speechQueue.isEmpty { self.endBarge() }   // done talking: the follow-up listen takes the mic
             self.cueEnds = max(self.cueEnds, Date().addingTimeInterval(0.3)); self.hide(after: 2)
         }
     }
@@ -4320,6 +4381,7 @@ final class App: NSObject, WKScriptMessageHandler {
     @discardableResult func shush() -> Bool {
         let inlineVoice = drawing.request?.guide != nil && drawing.voice?.isRunning == true
         let active = voice?.isRunning == true || !speechQueue.isEmpty || inlineVoice
+        endBarge()
         if active { speechMuted = true }   // nothing stopped, nothing muted: a toggle's second press shushes before its own answer
         speechQueue.removeAll(); speechSentences = SpeechSentences(); speechVoice = nil; spokenSoFar = ""
         let v = voice; voice = nil

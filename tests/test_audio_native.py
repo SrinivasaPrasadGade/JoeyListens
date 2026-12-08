@@ -97,6 +97,22 @@ precondition(list.map { $0["locale"]! } == ["en_GB", "en_US", "fr_CA"])
 print("voice choices ok")
 """)
 
+    def test_interrupt_ignores_its_own_voice_and_hears_the_user(self):
+        source = (ROOT / "Atticus.swift").read_text()
+        words = source[source.index("    static func spokenWords"):source.index("    func bargeDevice()")]
+        self.assertIn("makeAhead(); bargeListen(words)", source)
+        self.assertIn("if busy { hush() }", source[source.index("    func bargeIn()"):])
+        run_swift(self, "import Foundation\nenum A {\n" + words + """}
+let echo = Set(A.spokenWords("The sun is actually a star, and a pretty ordinary one. It's about four and a half billion years old."))
+for heard in ["the sun is actually a star", "the sun is act", "its about four and a half billion", "the son is actually a star", "um"] {
+    precondition(!A.interrupts(heard, echo: echo), heard)
+}
+for heard in ["wait", "hold on", "what about the moon", "the sun is a star what about mars"] {
+    precondition(A.interrupts(heard, echo: echo), heard)
+}
+print("interrupt ok")
+""")
+
     def test_kokoro_voice_never_reaches_say(self):
         source = (ROOT / "Atticus.swift").read_text()
         helper = source[source.index("func plainSayArguments"):source.index("// One sentence read aloud")]
