@@ -87,6 +87,16 @@ precondition(sayVoiceName("Voice 2", names: names) == nil)
 print("say voice list parser ok")
 """)
 
+    def test_settings_voice_choices_keep_full_names_and_locales(self):
+        source = (ROOT / "Atticus.swift").read_text()
+        parser = source[source.index("func sayVoiceChoices"):source.index("let readAloudVoiceChoices")]
+        run_swift(self, "import Foundation\n" + parser + """
+let list = sayVoiceChoices("Zoe (Premium)       en_US    # Hi\\nDaniel (English (UK)) en_GB    # Hello\\nAmélie (Enhanced)   fr_CA    # Bonjour\\nnot a voice\\n")
+precondition(list.map { $0["name"]! } == ["Daniel (English (UK))", "Zoe (Premium)", "Amélie (Enhanced)"], "\\(list)")
+precondition(list.map { $0["locale"]! } == ["en_GB", "en_US", "fr_CA"])
+print("voice choices ok")
+""")
+
     def test_saved_voice_and_unavailable_voice_fallback(self):
         source = (ROOT / "Atticus.swift").read_text()
         policy = source[source.index("struct ReadAloudVoice"):source.index("let installedSayVoices")]

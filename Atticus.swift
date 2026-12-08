@@ -850,6 +850,22 @@ let installedSayVoices: Set<String>? = {
     p.waitUntilExit()
     return p.terminationStatus == 0 ? names : nil
 }()
+// Settings → Voice & Sound: every voice `say` can speak, as [name, locale], sorted by language then name.
+func sayVoiceChoices(_ output: String) -> [[String: String]] {
+    output.split(separator: "\n").compactMap { line -> [String: String]? in
+        guard let r = line.range(of: #"\s+([a-z]{2,3}_[A-Z0-9]{2,3})\s+#"#, options: .regularExpression) else { return nil }
+        let locale = line[r].trimmingCharacters(in: .whitespaces).dropLast().trimmingCharacters(in: .whitespaces)
+        return ["name": String(line[..<r.lowerBound]), "locale": locale]
+    }.sorted { ($0["locale"]!, $0["name"]!) < ($1["locale"]!, $1["name"]!) }
+}
+let readAloudVoiceChoices: [[String: String]] = {
+    let p = Process(), out = Pipe()
+    p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-v", "?"]; p.standardOutput = out
+    do { try p.run() } catch { return [] }
+    let list = sayVoiceChoices(String(decoding: out.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self))
+    p.waitUntilExit()
+    return p.terminationStatus == 0 ? list : []
+}()
 func usableReadAloudVoice(_ words: String) -> String? {
     guard let names = installedSayVoices else { return nil }
     let voices = AVSpeechSynthesisVoice.speechVoices().map {
@@ -7743,7 +7759,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         send("dictation", DictationData.state())
         send("whisper", Whisper.shared.status())
         js("st.motion(\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))")
-        var d: [String: Any] = ["prefs": Prefs.d, "mics": microphoneChoices(), "version": Updater.version, "update": Updater.status, "updateRepair": Updater.repair, "updateChecking": Updater.checking || Updater.awaitingRestart, "managedUpdates": Updater.managedByNix,
+        var d: [String: Any] = ["prefs": Prefs.d, "mics": microphoneChoices(), "voices": readAloudVoiceChoices, "version": Updater.version, "update": Updater.status, "updateRepair": Updater.repair, "updateChecking": Updater.checking || Updater.awaitingRestart, "managedUpdates": Updater.managedByNix,
                                 "hotkeyTaken": !hotkeyRegistered, "dictateHotkeyTaken": dictateKeyOn() && !dictateHotkeyRegistered, "globeTaken": globeKeyTaken()]
         let routines = (Prefs.path as NSString).deletingLastPathComponent + "/routines.json"
         d["routines"] = (try? JSONSerialization.jsonObject(with:Data(contentsOf:URL(fileURLWithPath:routines)))) as? [[String:Any]] ?? []

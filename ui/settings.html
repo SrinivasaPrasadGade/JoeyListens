@@ -406,6 +406,7 @@
     <h3>Voice and sounds</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Read answers aloud</b></div><label class="sw"><input type="checkbox" data-k="speak"></label><button class="btn" data-do="testVoice">Test voice</button></div>
+      <div class="row"><div class="t"><b>Voice</b><span>Premium voices sound best. <i class="info" title="Download more voices in System Settings → Accessibility → Spoken Content, then reopen Atticus.">i</i></span></div><select data-k="voice" aria-label="Voice"></select></div>
       <div class="row"><div class="t"><b>Voice speed</b></div><input type="range" min="120" max="300" step="4" data-k="voiceRate"><span class="val" id="ratev"></span></div>
       <div class="row"><div class="t"><b>Sound volume</b></div><input type="range" min="0" max="0.6" step="0.02" data-k="volume"><span class="val" id="volv"></span></div>
     </div>
@@ -835,7 +836,7 @@
   });
   document.querySelectorAll('.info').forEach(i => { i.tabIndex = 0; i.setAttribute('role', 'img'); i.setAttribute('aria-label', i.title); });
 
-  document.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => set(s.dataset.k, s.value));
+  document.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { set(s.dataset.k, s.value); if (s.dataset.k === 'voice') post({ do: 'testVoice' }); });
   const wid = () => P.whisperModel || 'turbo';
   $('winstall').onclick = () => post({ do: 'whisperInstall' });
   [['wdownload', 'whisperDownload'], ['wcancel', 'whisperCancel']].forEach(([b, d]) => $(b).onclick = () => post({ do: d, id: wid() }));
@@ -895,6 +896,7 @@
     if (document.activeElement !== wakeName) wakeName.value = P.wakeWordName || '';
     document.querySelectorAll('select').forEach(s => {
       const value = P[s.dataset.k];
+      if (s.dataset.k === 'voice') { s.value = [...s.options].some(o => o.value === (value || '')) ? (value || '') : ''; return; }
       s.value = s.dataset.k === 'microphone' && ![...s.options].some(o => o.value === value) ? 'automatic' : value;
       if (s.selectedIndex < 0 && /^codex/.test(s.dataset.k)) s.value = '';   // a model Codex no longer lists runs on the default, so show it
     });
@@ -1275,6 +1277,7 @@
       $('checkUpdate').dataset.do = d.updateRepair === 'Open Source Folder' ? 'updateSource' : 'checkUpdate';
       $('checkUpdate').disabled = !!d.updateChecking;
       if (d.mics) this.mics(d.mics);
+      if (d.voices) this.voices(d.voices);
       this.globe(d.globeTaken);
       paint(); if (!P.apiBase) post({do:'localServers'}); if (d.state) state(d.state);
     },
@@ -1282,6 +1285,16 @@
       const select = document.querySelector('[data-k="microphone"]'), value = P.microphone;
       select.replaceChildren(new Option('Automatic (recommended)', 'automatic'), ...list.map(m => new Option(m.name, m.uid)));
       select.value = [...select.options].some(o => o.value === value) ? value : 'automatic';
+    },
+    voices(list) {
+      const select = document.querySelector('[data-k="voice"]'), value = P.voice || '';
+      const quality = n => /\(Premium\)/.test(n) ? 0 : /\(Enhanced\)/.test(n) ? 1 : 2;
+      const groups = new Map();
+      [...list].sort((a, b) => a.locale.localeCompare(b.locale) || quality(a.name) - quality(b.name) || a.name.localeCompare(b.name))
+        .forEach(v => { const g = v.locale.replace('_', '-'); if (!groups.has(g)) groups.set(g, []); groups.get(g).push(new Option(v.name, v.name)); });
+      const named = loc => { try { return new Intl.DisplayNames([navigator.language], { type: 'language' }).of(loc) || loc; } catch { return loc; } };
+      select.replaceChildren(new Option('System voice (recommended)', ''), ...[...groups].map(([loc, opts]) => { const g = document.createElement('optgroup'); g.label = named(loc); g.append(...opts); return g; }));
+      select.value = [...select.options].some(o => o.value === value) ? value : '';
     },
     rec(m) { if (recording === 'dictate') /^Add/.test(m) || !m ? showKeys('', m || 'Type Shortcut') : showKeys(m); else if (recording) /^Add/.test(m) ? showCaps('', m) : showCaps(m, m ? '' : 'Press your shortcut'); },   // held modifiers, live
     taken(kind, own) {   // own: the keys are Atticus's other shortcut
