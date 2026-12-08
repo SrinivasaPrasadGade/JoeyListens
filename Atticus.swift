@@ -1058,6 +1058,7 @@ func plainSayArguments(_ arguments: [String]) -> [String] {
 final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     let arguments: [String]
     private(set) var isRunning = true, playing = false
+    private var echoed = false   // playing through EchoCancelledAudio
     private let file: URL
     private var made: Bool?, channel: SpeechChannel?, output: ExtAudioFileRef?, poll: Timer?, maker: Process?, player: AVAudioPlayer?, fallback: Process?
     private var started: (() -> Void)?, finished: (() -> Void)?
@@ -1124,6 +1125,7 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         isRunning = false; started = nil; finished = nil
         closeChannel(); if maker?.isRunning == true { maker?.terminate() }
         player?.stop(); if fallback?.isRunning == true { fallback?.terminate() }
+        if echoed && playing { EchoCancelledAudio.shared.stopPlayback() }
         try? FileManager.default.removeItem(at: file)
     }
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { DispatchQueue.main.async { self.done() } }
@@ -1136,6 +1138,9 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     private func begin() {
         guard isRunning, !playing else { return }
         playing = true
+        if made == true, EchoCancelledAudio.shared.wanted(), EchoCancelledAudio.shared.play(file, from: leadingQuiet(file), done: { [weak self] in self?.done() }) {
+            echoed = true; started?(); return
+        }
         if made == true, let p = try? AVAudioPlayer(contentsOf: file) {
             p.delegate = self; p.currentTime = leadingQuiet(file)
             if p.play() { player = p; started?(); return }
@@ -1148,6 +1153,83 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         guard isRunning else { return }
         isRunning = false; try? FileManager.default.removeItem(at: file)
         let f = finished; started = nil; finished = nil; f?()
+    }
+}
+// Interrupt by talking on speakers: Atticus's voice plays through a voice-processing engine, so Apple's echo cancellation
+// (as in FaceTime) takes it back out of the mic, and the interrupt listener hears the user at a normal voice. The engine
+// lives only while Atticus speaks in a hands-free chat; headphones have no echo and keep the plain player.
+func outputIsHeadphones() -> Bool {
+    let sys = AudioObjectID(kAudioObjectSystemObject)
+    guard let device = audioProp(sys, kAudioHardwarePropertyDefaultOutputDevice, AudioDeviceID(0)).first else { return false }
+    let transport = audioProp(device, kAudioDevicePropertyTransportType, UInt32(0)).first ?? 0
+    if transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE { return true }
+    var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
+    var source: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
+    return AudioObjectGetPropertyData(device, &a, 0, nil, &size, &source) == noErr && source == 0x6864706E   // 'hdpn': the headphone jack
+}
+final class EchoCancelledAudio: @unchecked Sendable {
+    static let shared = EchoCancelledAudio()
+    var wanted: () -> Bool = { false }   // the app: a hands-free chat with Interrupt by talking, out loud on speakers
+    let speechFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+    private var engine: AVAudioEngine?, player: AVAudioPlayerNode?, playerFormat: AVAudioFormat?, failedAt = Date.distantPast
+    private let lock = NSLock()
+    private var listener: ((AVAudioPCMBuffer) -> Void)?, converter: AVAudioConverter?
+    private func ensure() -> Bool {   // main thread
+        if engine?.isRunning == true { return true }
+        guard Date().timeIntervalSince(failedAt) > 30 else { return false }   // no voice processing here: plain player for a while
+        let e = AVAudioEngine(), p = AVAudioPlayerNode()
+        do {
+            _ = e.mainMixerNode   // the output chain first: enabling voice processing before it fails to start (-10875)
+            try e.inputNode.setVoiceProcessingEnabled(true)   // on the output too: what the player plays is the echo it removes
+            e.inputNode.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+            e.attach(p); e.connect(p, to: e.mainMixerNode, format: nil)
+            let input = e.inputNode.outputFormat(forBus: 0)
+            guard input.sampleRate > 0, let c = AVAudioConverter(from: input, to: speechFormat) else { throw NSError(domain: "Echo", code: 1) }
+            lock.withLock { converter = c }
+            e.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] buffer, _ in self?.feed(buffer) }
+            e.prepare(); try e.start()
+        } catch {
+            NSLog("Interrupt: no echo cancellation (%@), using the plain player", error.localizedDescription)
+            e.stop(); failedAt = Date(); return false
+        }
+        engine = e; player = p; playerFormat = nil
+        return true
+    }
+    private func feed(_ buffer: AVAudioPCMBuffer) {   // audio thread: to the 16 kHz mono the recognizer takes
+        let (listen, c) = lock.withLock { (listener, converter) }
+        guard let listen, let c, let out = AVAudioPCMBuffer(pcmFormat: speechFormat, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64) else { return }
+        var given = false, error: NSError?
+        c.convert(to: out, error: &error) { _, status in
+            if given { status.pointee = .noDataNow; return nil }
+            given = true; status.pointee = .haveData; return buffer
+        }
+        if error == nil && out.frameLength > 0 { listen(out) }
+    }
+    // Plays `file` from `start` seconds; done on the main thread when it has been heard (or stopped).
+    func play(_ file: URL, from start: TimeInterval, done: @escaping () -> Void) -> Bool {
+        guard ensure(), let engine, let player, let f = try? AVAudioFile(forReading: file) else { return false }
+        let format = f.processingFormat, first = min(f.length, AVAudioFramePosition(start * format.sampleRate))
+        guard f.length > first else { return false }
+        if playerFormat != format {   // Kokoro is 24 kHz, say 48 kHz: the mixer converts either
+            player.stop(); engine.disconnectNodeOutput(player); engine.connect(player, to: engine.mainMixerNode, format: format); playerFormat = format
+        }
+        player.scheduleSegment(f, startingFrame: first, frameCount: AVAudioFrameCount(f.length - first), at: nil, completionCallbackType: .dataPlayedBack) { _ in
+            DispatchQueue.main.async(execute: done)
+        }
+        if !player.isPlaying { player.play() }
+        return true
+    }
+    func stopPlayback() { player?.stop() }
+    func listen(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> Bool {
+        guard engine?.isRunning == true else { return false }   // only while its voice is playing here
+        lock.withLock { listener = onBuffer }; return true
+    }
+    func stopListening() { lock.withLock { listener = nil } }
+    func shutdown() {   // Atticus stopped talking: the mic and voice processing go back to normal
+        stopListening()
+        guard let e = engine else { return }
+        player?.stop(); e.inputNode.removeTap(onBus: 0); e.stop(); try? e.inputNode.setVoiceProcessingEnabled(false)
+        engine = nil; player = nil; playerFormat = nil
     }
 }
 // Seconds of quiet before the first sound, less 20 ms so the first word's onset stays.
@@ -3963,7 +4045,7 @@ final class App: NSObject, WKScriptMessageHandler {
         s.lowercased().replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
             .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
     }
-    static let interruptWords: Set<String> = ["stop", "wait", "hold", "pause", "sorry", "actually", "excuse", "hang"]
+    static let interruptWords: Set<String> = ["stop", "wait", "weight", "hold", "pause", "sorry", "actually", "excuse", "hang", "hey", "no", "nope", "okay", "atticus"]   // and how a quick "wait" is often heard
     static func interrupts(_ heard: String, echo: Set<String>) -> Bool {
         let mine = spokenWords(heard).filter { w in   // partial words ("explai") and near misses of its own words are echo too
             w.count >= 2 && !echo.contains(w) && !echo.contains { e in e.count >= 3 && w.count >= 3 && (e.hasPrefix(w) || w.hasPrefix(e)) }
@@ -3979,8 +4061,9 @@ final class App: NSObject, WKScriptMessageHandler {
     func bargeListen(_ words: String) {   // each sentence as it starts sounding; the queued ones count as echo too (recognition lags)
         guard handsFree, Prefs.bool("voiceInterrupt"), !engine.isRunning else { return }
         bargeEcho.formUnion(Self.spokenWords(words)); speechQueue.forEach { bargeEcho.formUnion(Self.spokenWords($0)) }
+        let echoFree = EchoCancelledAudio.shared.wanted()
         guard bargeRequest == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized,
-              let device = bargeDevice(), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
+              let device = echoFree ? AVCaptureDevice.default(for: .audio) : bargeDevice(), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
               recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { return }
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.requiresOnDeviceRecognition = true; request.shouldReportPartialResults = true
@@ -3993,14 +4076,16 @@ final class App: NSObject, WKScriptMessageHandler {
                 else if error != nil || result?.isFinal == true { endBarge(keepEcho: true) }   // the next sentence opens it again
             }
         }
+        if echoFree && EchoCancelledAudio.shared.listen({ request.append($0) }) { return }   // the mic with its own voice taken out
         bargeMic.start(device, sampleRate: 16000, { request.append($0) }) { [weak self] result in
             guard let self, bargeID == id else { return }
             if case .failure(let error) = result { NSLog("Interrupt: mic error %@", error.localizedDescription); endBarge(keepEcho: true) }
         }
     }
     func endBarge(keepEcho: Bool = false) {
-        if !keepEcho { bargeEcho = [] }
+        if !keepEcho { bargeEcho = []; EchoCancelledAudio.shared.shutdown() }   // done talking: normal mic and sound again
         guard bargeRequest != nil else { return }
+        EchoCancelledAudio.shared.stopListening()
         bargeID += 1
         let task = bargeTask, request = bargeRequest
         bargeTask = nil; bargeRequest = nil; bargeRecognizer = nil
@@ -4365,7 +4450,7 @@ final class App: NSObject, WKScriptMessageHandler {
         }) { [weak self] in
             guard let self, self.voice === v else { return }
             self.voice = nil; self.speakNext()
-            if self.voice == nil && self.speechQueue.isEmpty { self.endBarge() }   // done talking: the follow-up listen takes the mic
+            if self.voice == nil && self.speechQueue.isEmpty && !self.busy { self.endBarge() }   // done talking (not between streamed sentences): the follow-up listen takes the mic
             self.cueEnds = max(self.cueEnds, Date().addingTimeInterval(0.3)); self.hide(after: 2)
         }
     }
@@ -11116,6 +11201,7 @@ func checkMic() {
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in checkMic() }
 let app = App()
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in app.wakeTick() }
+EchoCancelledAudio.shared.wanted = { app.handsFree && Prefs.bool("voiceInterrupt") && !outputIsHeadphones() }
 let agentsUI = AgentPanels()
 let routineWake = RoutineWake()
 let onboarding = Onboarding()
