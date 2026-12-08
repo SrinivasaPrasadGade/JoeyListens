@@ -6885,6 +6885,10 @@ Read answers aloud is on. Prose is spoken; fenced blocks, inline code and URLs a
 A list or details they did not ask you to explain (results, prices, what you filled in, a page summary): say only the gist in a sentence or two (how many, the best one and why) and any question for them, then a line of --- and the details. Everything after --- shows on the card and is never spoken.
 """
 
+CONVERSATION = """
+Conversation mode is on: this is a spoken back-and-forth, like a phone call with a friend who knows a lot. Talk like a person, not a document: contractions, everyday words, warmth, a little personality. React to what they just said before answering ("Oh nice", "Hmm, good question"). Keep each turn short, one to three sentences, then hand the turn back; offer more instead of dumping it ("Want the details?"). Ask a natural follow-up question when it helps, and remember what was said earlier in the chat. No lists, headings or markdown in what you say. If you didn't catch something, just ask.
+"""
+
 
 def system_prompt(risky, model=None):
     """The Atticus system prompt: the shared helpers and reply protocol, plus this client's risky-action rule.
@@ -6897,7 +6901,7 @@ def system_prompt(risky, model=None):
         system = head + '\n' + AGENT_HANDOFF + rest
     return (system + (ASK_ME if pref('askMe', True) else '') +
             ('' if not pref('draw', True) else DRAWING if client() == 'claude' and model and model != 'haiku' else '' if offers_model(model) else DRAW_TOOL) + (POINTER if pref('pointer', False) and not pref('draw', True) else '') + (LEARN_ME if pref('learnMe', True) else '') +
-            (TEACH if pref('tips', True) else '') + (WORKFLOW if pref('learn', True) else '') + (READ_ALOUD if pref('speak', True) else ''))
+            (TEACH if pref('tips', True) else '') + (WORKFLOW if pref('learn', True) else '') + (READ_ALOUD if pref('speak', True) else '') + (CONVERSATION if pref('conversation', False) else ''))
 
 
 def do_prompt(system):
@@ -6953,7 +6957,7 @@ def start_claude(model=None, agent=None, *, walkthrough=False):
     system = system_prompt(ASK_FIRST if pref('safe', True) else NEVER, None if agent else model or main_model())
     if not agent and not walkthrough: system = do_prompt(system)
     if agent:
-        for main_only in (AGENT_HANDOFF, DRAWING, DRAW_TOOL, POINTER, TEACH, READ_ALOUD): system = system.replace(main_only, '')
+        for main_only in (AGENT_HANDOFF, DRAWING, DRAW_TOOL, POINTER, TEACH, READ_ALOUD, CONVERSATION): system = system.replace(main_only, '')
         system += AGENT_SYSTEM + ('\nPersonal tools are enabled.' if pref('agentUserTools', True) else '\nPersonal tools are disabled; do not request them.')
     settings = {}
     ask = agent['directory'] if agent else os.environ.get('ATTICUS_ASK') or tempfile.mkdtemp(prefix='atticus-ask-')   # keep helpers and focus restoration on the same ask

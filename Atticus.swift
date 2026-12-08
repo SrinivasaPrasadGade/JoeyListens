@@ -187,7 +187,7 @@ enum Prefs {
     static let path = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/settings.json"
     static let defaults: [String: Any] = ["hotkeyCode": 49, "hotkeyMods": controlKey | optionKey, "hotkeyLabel": "⌃⌥Space", "login": true, "paused": false, "corner": "top-left", "linger": "normal",
         "soundStart": "Pop", "soundRelease": "Bottle", "soundDone": "Glass", "soundStop": "Tink", "volume": 0.16, "client": "claude", "model": "haiku", "instant": true,
-        "wakeWord": false, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
+        "wakeWord": false, "conversation": false, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
         "modelSuggestions": true,
         "meetingStyle": "Direct", "meetingCustom": "", "meetingStyles": [
             ["name": "Direct", "text": "Lead with the answer in plain words. No hedging or filler."],
@@ -3802,7 +3802,8 @@ final class App: NSObject, WKScriptMessageHandler {
         clickTalk = true; start(dictate: false, quiet: quiet); if !engine.isRunning { clickTalk = false }
     }
     func wakeTick() {
-        let waits: [(String, Bool)] = [("off", !Prefs.bool("wakeWord")), ("paused", Prefs.bool("paused")), ("asleep", wakeSleeping), ("inactive", wakeInactive),
+        let waits: [(String, Bool)] = [("off", !Prefs.bool("wakeWord") && !(handsFree && followUp)),   // a conversation listens again with the wake word off
+            ("paused", Prefs.bool("paused")), ("asleep", wakeSleeping), ("inactive", wakeInactive),
             ("meeting", meeting.running), ("busy", busy), ("talking", engine.isRunning), ("dictating", dictating), ("typing", composing),
             ("shortcut", shortcutDown || dictateShortcutDown), ("box", panel.isVisible && !handsFree),
             ("speaking", voice?.isRunning == true || drawing.voice?.isRunning == true), ("sound", cueSound?.isPlaying == true || Date() < cueEnds),
@@ -3816,6 +3817,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if handsFree && followUp {
             followUp = false; stopWake(); clickMicrophone(quiet: true); return
         }
+        guard Prefs.bool("wakeWord") else { return }   // conversation mode alone never listens for the wake word
         let device = listenMic().flatMap { AVCaptureDevice(uniqueID: $0.uid) } ?? AVCaptureDevice.default(for: .audio)
         if wakeRequest != nil {
             if device?.uniqueID != wakeDevice || Date().timeIntervalSince(wakeBegan) > 50 { wakeFailed() }
@@ -4899,6 +4901,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if quietFollowUp { hush() }
         if engine.isRunning { return toggleTalk ? stop() : dismiss() }
         if busy && !retryOffer && !drawing.active { return cancel() }
+        if Prefs.bool("conversation") { handsFree = true }   // Conversation mode: after each answer it listens again, like a call
         start()
     }
 
