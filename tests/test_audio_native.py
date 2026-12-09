@@ -97,20 +97,37 @@ precondition(list.map { $0["locale"]! } == ["en_GB", "en_US", "fr_CA"])
 print("voice choices ok")
 """)
 
-    def test_interrupt_ignores_its_own_voice_and_hears_the_user(self):
+    def test_only_the_shortcut_interrupts_the_voice(self):
         source = (ROOT / "Atticus.swift").read_text()
-        words = source[source.index("    static func spokenWords"):source.index("    func bargeDevice()")]
-        self.assertIn("makeAhead(); bargeListen(words)", source)
-        self.assertIn("if busy { hush() }", source[source.index("    func bargeIn()"):])
-        run_swift(self, "import Foundation\nenum A {\n" + words + """}
-let echo = Set(A.spokenWords("The sun is actually a star, and a pretty ordinary one. It's about four and a half billion years old."))
-for heard in ["the sun is actually a star", "the sun is act", "its about four and a half billion", "the son is actually a star", "um"] {
-    precondition(!A.interrupts(heard, echo: echo), heard)
-}
-for heard in ["wait", "hold on", "what about the moon", "the sun is a star what about mars"] {
-    precondition(A.interrupts(heard, echo: echo), heard)
-}
-print("interrupt ok")
+        for gone in ("bargeListen", "EchoCancelledAudio", "voiceInterrupt", "bargePreroll"):
+            self.assertNotIn(gone, source)   # the mic stays off while Atticus speaks: it cannot hear itself
+        shortcut = source[source.index("    func shortcut(_ pressed: Bool)"):source.index("    func prepareForInactiveSession()")]
+        self.assertIn('if shush() {\n            if busy { hush() }\n            if quietFollowUp { hush() }\n            if Prefs.bool("conversation") { handsFree = true }\n            start(); return\n        }', shortcut)
+
+    def test_menu_ask_stops_the_voice_before_the_mic_opens(self):
+        # Dec 9: Ask Atticus in the menu bar opened the mic mid-answer; it heard its own voice as the question and answered itself.
+        source = (ROOT / "Atticus.swift").read_text()
+        self.assertIn("@objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }", source)
+        start = source[source.index("    func start(dictate: Bool, quiet: Bool = false) {"):]
+        self.assertIn("if voice?.isRunning == true || !speechQueue.isEmpty || drawing.voice?.isRunning == true { shush() }", start[:start.index("stopWake()")])
+        self.assertIn("guard !speechQueue.isEmpty, !engine.isRunning else { return }", source)
+        body = source[source.index("    func interruptToListen() {"):source.index("    func clickMicrophone(")]
+        run_swift(self, """import Foundation
+final class Flag { var active = false, isRunning = false }
+final class A {
+    var speaking = false, busy = false, retryOffer = false, quietFollowUp = false, events: [String] = []
+    let drawing = Flag(), engine = Flag()
+    @discardableResult func shush() -> Bool { let was = speaking; speaking = false; if was { events.append("quiet") }; return was }
+    func hush() { events.append("hush"); busy = false }
+    func clickMicrophone() { events.append("listen"); engine.isRunning = true }
+""" + body + """}
+let talking = A(); talking.speaking = true; talking.interruptToListen()
+precondition(talking.events == ["quiet", "listen"], "\\(talking.events)")
+let writing = A(); writing.busy = true; writing.interruptToListen()
+precondition(writing.events == ["hush", "listen"], "\\(writing.events)")
+let card = A(); card.busy = true; card.retryOffer = true; card.interruptToListen()
+precondition(card.events == ["listen"] && card.busy, "a card reply lost its worker: \\(card.events)")
+print("menu ok")
 """)
 
     def test_kokoro_voice_never_reaches_say(self):

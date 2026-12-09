@@ -20,7 +20,8 @@ class SwiftReviewFixTests(unittest.TestCase):
 
     def test_hands_free_follow_up_keeps_answer_until_words(self):
         wake = self.swift.split('    func wakeTick()', 1)[1].split('    func enableWakeWord(settings: Bool = false)', 1)[0]
-        self.assertIn('clickMicrophone(quiet: true)', wake)
+        self.assertNotIn('clickMicrophone(quiet: true)', self.swift)   # after an answer the mic stays off: only the shortcut (or wake word) listens
+        self.assertNotIn('followUp', self.swift.replace('quietFollowUp', ''))
         self.assertIn('guard Date() >= wakeRetry else { return }', wake)   # a backoff once pushed the retry back every tick, forever
         self.assertIn('("sound", cueSound?.isPlaying == true || Date() < cueEnds)', wake)
         self.assertIn('("speaking", voice?.isRunning == true || drawing.voice?.isRunning == true)', wake)

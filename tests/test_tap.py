@@ -28,6 +28,7 @@ final class Harness {
     func js(_ name: String, _ value: Bool) { preconditionFailure("a tap without held keys opened the typing box") }
     func stop() { sent = true }
     func pill(_ on: Bool) {}
+    var faded = 0; func fadeIdleHandsFree() { faded += 1 }
     func gone() { visible = false }
     func shortcut(_ pressed: Bool) {
 ''' + release + '    }\n' + hide + '''}
@@ -43,5 +44,7 @@ let untouched = Harness(); untouched.engine.isRunning = true; untouched.shortcut
 precondition(!untouched.visible, "unhovered tap never closed")
 let hold = Harness(); hold.began = .distantPast; hold.engine.isRunning = true; hold.shortcut(false)
 precondition(hold.sent, "real hold did not finalize immediately")
+let chat = Harness(); chat.handsFree = true; chat.engine.isRunning = true; chat.shortcut(false)
+precondition(chat.faded == 1 && tap.faded == 0, "a tap in a conversation left its box up for good")
 ''', timeout=15)
 

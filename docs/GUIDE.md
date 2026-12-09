@@ -4,7 +4,7 @@ Every feature in detail. Start with the [README](../README.md).
 
 ## Hands-free
 
-Turn on **Wake word** in Settings → Voice & Sound (off by default). The word is "Atticus" unless you type your own beside the switch. Say it, with or without "hey" first, wait for Listening…, then ask. Speech is recognized on your Mac only. After each answer it listens again quietly, with a small "Listening..." beside the timer; start talking and your words fill the bubble. Clicking other apps never closes a hands-free chat, so you can keep working while it does things for you. ✕ or Esc ends it, and a chat nobody talks to fades after about 90 seconds unless you moved or resized the box. The hotkey always takes over. While the wake word is on, macOS shows the orange mic dot.
+Turn on **Wake word** in Settings → Voice & Sound (off by default). The word is "Atticus" unless you type your own beside the switch. Say it, with or without "hey" first, wait for Listening…, then ask. Speech is recognized on your Mac only. After each answer the mic stays off; hold the hotkey to reply, or say the wake word again. Clicking other apps never closes a hands-free chat, so you can keep working while it does things for you. ✕ or Esc ends it, and a chat nobody talks to fades after about 90 seconds unless you moved or resized the box. The hotkey always takes over. While the wake word is on, macOS shows the orange mic dot.
 
 While Atticus works, the line next to ✕ minimizes the box to a small bar with its live steps. Hover and click the line to bring it back.
 
@@ -75,7 +75,9 @@ Small local models are usually weaker at reliable tool use and following long sc
 
 Ask for something big ("find me USB-C hubs") and Atticus hands it to a background agent. A chip shows up in the corner while you keep working. The box, the dictation pill, the chips and the done card show up on the display your mouse is on. Hover it to see the live steps and a mini screen of the work. To change course, just talk: "tell the hub agent to check HDMI too" steers the running agent instead of starting a new one. When it finishes, a card shows the result once you stop typing. During a meeting or screen share, you get a quiet notification instead. If an agent needs a permission or a connector, it asks on its chip, then carries on. Turn on agents and their connectors in Settings → Agents. Agents learn like the box does: a method that worked becomes a shortcut, and what you ask them to remember is saved, shown on the done card. An agent that is stuck shows **Needs you** with choices instead of Done.
 
-A long ask in the box moves to an agent by itself, with no card, and agents Atticus offers start right away. To move one sooner, press ⌃⌥↩ from any app while it runs.
+A long ask in the box moves to an agent by itself, with no card, and agents Atticus offers start right away. An ask that is working on your screen (clicking, typing, moving or opening windows) stays in the box, because you are watching it happen. To move one sooner, press ⌃⌥↩ from any app while it runs.
+
+Mix both in one ask: "minimize Safari, solve this in Notes, and meanwhile research ancient Rome." Atticus starts an agent for the background part, says so in the box, and keeps doing the rest on your screen. Words like "meanwhile", "in parallel" or "at the same time" split the ask; so does "in the background" next to something to do on screen.
 
 Agents work behind you. Their clicks, typing, scrolling and keys go straight to the app they work in, so your pointer, your front app, your windows and your Space stay where they are. Web work happens in the agent's own browser window, in your signed-in profile; your tabs are left alone, and the window closes when the task ends. If an agent's process stops mid-task, Atticus restarts it once and it picks up where it was. When an agent asks to do something, **Always allow for this task** approves that same kind of action until the task ends; the next task asks again.
 

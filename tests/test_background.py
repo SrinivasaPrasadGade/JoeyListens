@@ -1,6 +1,7 @@
 """Background tasks use fake workers; no user apps, windows, or configuration."""
 import io
 import json
+import shlex
 import os
 from pathlib import Path
 import subprocess
@@ -356,6 +357,113 @@ print("metadata read never activates")
             atticus.save_request(os.environ['ATTICUS_ASK'], 'Open Notes')
             atticus.main(); show.assert_called_with('Notes', False)
 
+    def test_focus_words_and_follow_ups_that_carry_it(self):
+        # Dec 9: "Bring Safari to front.", "Yeah." (to "Want me to bring Safari to the front?") and "Try again." were all refused focus.
+        for words in ('Bring Safari to front.', 'bring safari to the front', 'go to Safari', 'pull up Notes', 'take me to YouTube', 'bring it up'):
+            self.assertTrue(atticus.asks_front(words), words)
+        for words in ("don't bring it forward", 'open it in the background', 'go to sleep', 'go to the next page', 'what does raise mean', 'tell me about bones'):
+            self.assertFalse(atticus.asks_front(words), words)
+        offered = [{'q': 'Why did you not open before?', 'a': 'The tabs are open now. Want me to bring Safari to the front?'}]
+        for words in ('Yeah.', 'Um. Yeah.', 'Yes please', 'Okay, yeah, do it.', 'Try again.', "It's not front.", 'How about now, once try again?', "I can't see it"):
+            self.assertTrue(atticus.focus_followup(words, offered), words)
+        for words in ('no', 'yeah but in the background', 'Can you explain osteoporosis treatment again in more detail please?'):
+            self.assertFalse(atticus.focus_followup(words, offered), words)
+        self.assertFalse(atticus.focus_followup('Yeah.', [{'q': 'draw bones', 'a': 'Want me to explain how it is treated?'}]))   # nothing to bring forward
+        self.assertFalse(atticus.focus_followup('Yeah.', []))
+        self.assertTrue(atticus.focus_followup('Try again.', [{'q': 'Try again.', 'a': 'Sorry, Safari is still behind.', 'focus': True}]))   # the chain keeps it
+        self.assertTrue(atticus.focus_followup('Try again.', [{'q': 'Bring Safari to front.', 'a': 'Safari did not come forward.'}]))
+
+    def test_work_on_the_users_own_screen_never_goes_to_an_agent(self):
+        # Dec 9: "see and find if there are any flights from hyd to tirupati on my safari" became a background agent card.
+        for words in ('see and find if there are any flights from hyd to tirupati on my safari', 'find flights from Hyderabad to Tirupati in front of me',
+                      'show me the cheapest flight', 'fill this form in my Chrome', 'search it on my browser'):
+            self.assertTrue(atticus.works_here(words), words)
+        for words in ('research flights to Lisbon in the background', 'have an agent research flights', 'research the best laptops under 1000 dollars',
+                      'book it on my Chrome later', 'compare these three products from different sites'):
+            self.assertFalse(atticus.works_here(words), words)
+        source = Path(atticus.__file__).read_text()
+        self.assertIn("main_only = main_delivery_required() or bool(marked or drawn) or here", source)   # run() then refuses a hand-off and keeps it in the main window
+        self.assertIn('work the user wants on their own screen ("on my Safari", "in front of me") stay here', atticus.AGENT_HANDOFF)
+
+    def test_meanwhile_splits_the_ask_instead_of_keeping_it_all_here(self):
+        # Dec 9, 20:58: "minimize my Safari, delete the ancient history notes … meanwhile research ancient Rome" did only the research.
+        for words in ('minimize my Safari and meanwhile research ancient Rome', 'solve this on my screen and in parallel look up flights',
+                      'open Notes, at the same time research Rome', 'minimize Safari and in the background research Rome'):
+            self.assertTrue(atticus.split_ask(words), words); self.assertFalse(atticus.works_here(words), words)   # an alongside agent takes the background part
+        for words in ('minimize my Safari and open Notes', 'Do this in the background: explain problem C.', 'research flights in the background'):
+            self.assertFalse(atticus.split_ask(words), words)   # all here, or a whole hand-off
+        self.assertIn('"alongside":true}] for only the background part, then do every other part here with tools; never stop at the tag', atticus.AGENT_HANDOFF)
+
+    def tucking(self, visible=True, windows=2, ax=True, scripting=True, running=True):
+        """A fake app for --place minimize|hide|restore: (state, osa stub)."""
+        state = {'visible': visible, 'total': windows, 'open': windows}
+        def osa(script, *args, timeout=60):
+            if 'exists process' in script: return 'true' if running else 'false'
+            if script == atticus._TUCK_STATE: return f"{str(state['visible']).lower()}, {state['total']}, {state['open']}"
+            if script == atticus._TUCK_WINDOWS:
+                if args[1] == 'false': state['visible'] = True
+                if ax: state['open'] = 0 if args[1] == 'true' else state['total']
+                return ''
+            if 'set visible of process' in script: state['visible'] = False; return ''
+            if 'set miniaturized of every window' in script:
+                if scripting: state['open'] = 0
+                return ''
+            raise AssertionError(script)
+        return state, osa
+
+    def test_minimize_hide_and_restore_are_checked_by_reading_back(self):
+        for kwargs, how, said, failed in (({}, 'minimize', 'Safari -> minimized (2 windows)', False),
+                                          ({'ax': False}, 'minimize', 'Safari -> minimized (2 windows)', False),   # the app's own scripting finishes it
+                                          ({'ax': False, 'scripting': False}, 'minimize', 'NOT DONE: 2 of 2 windows of Safari still showing', True),
+                                          ({'visible': False}, 'minimize', 'Safari -> hidden (it already was', False),
+                                          ({}, 'hide', 'Safari -> hidden', False),
+                                          ({'visible': False, 'windows': 1}, 'restore', 'Safari -> restored (1 window)', False),
+                                          ({'running': False}, 'minimise', 'no window found for "Safari": it is not running', True)):
+            with self.subTest(kwargs=kwargs, how=how):
+                _, osa = self.tucking(**kwargs)
+                with patch.object(atticus, 'osa', side_effect=osa), patch.object(atticus, 'free_focus'), patch.object(atticus.time, 'sleep'):
+                    out = atticus.place('Safari', how)
+                self.assertIn(said, out); self.assertEqual(atticus.place_failed(out), failed)
+        with patch.object(atticus, 'osa', side_effect=self.tucking()[1]), patch.object(atticus, 'free_focus'), patch.object(atticus.time, 'sleep'):
+            self.assertEqual(atticus.place_many(['Safari', 'minimize']), 'Safari -> minimized (2 windows)')   # the CLI form: --place Safari minimize
+
+    def test_minimize_my_safari_needs_no_ai_and_no_menu(self):
+        # Dec 8-9: minimizing Safari took ⌘M, Window › Minimize and AppleScript tries, 18-59 s, two failures.
+        last = Path(os.environ['ATTICUS_ASK']) / 'last-app'
+        with patch.object(atticus, 'place', return_value='Safari -> minimized (1 window)') as place, patch.object(atticus, 'app_named', return_value='Safari'), \
+             patch.object(atticus, 'proc_of', return_value='Safari'), patch.object(atticus, 'LAST', str(last)), patch.dict(os.environ, {'ATTICUS_LIVE': ''}):
+            self.assertEqual(atticus.fast('Okay, minimize, um, my Safari.'), 'Minimized Safari.')
+            place.assert_called_once_with('Safari', 'minimize')
+            self.assertEqual(atticus.fast.cmds, [atticus.PLACE + ' Safari minimize'])
+            place.return_value = 'NOT DONE: 1 of 1 window of Safari still showing; they did not minimize.'
+            self.assertIsNone(atticus.fast('minimize safari'))   # the AI looks and says why
+        self.assertIn('minimize/hide/restore take all its windows (never ⌘M or menus)', atticus.SYSTEM)
+        with patch.object(atticus, 'osa') as osa, patch.object(atticus.subprocess, 'run') as run:
+            atticus.restore_focus('Safari', 'minimize Safari and open Notes', [])
+            osa.assert_not_called(); run.assert_not_called()   # the app the user put away is not brought back
+
+    def test_front_says_whether_the_app_came_forward(self):
+        atticus.save_request(os.environ['ATTICUS_ASK'], 'bring Safari to the front')
+        for front, code, said in (('Safari', None, 'Safari is in front.'), ('Notes', 1, 'Safari did not come forward; Notes is still in front.'), ('', None, 'Could not check')):
+            with self.subTest(front=front), patch.object(atticus, 'osa', side_effect=lambda script, *a, **k: front if 'frontmost is true' in script else ''), \
+                 patch.object(atticus, 'proc_of', return_value='Safari'), patch.object(atticus, 'free_focus'), patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), \
+                 patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.argv', ['atticus.py', '--front', 'Safari']):
+                try: atticus.main(); exit_code = None
+                except SystemExit as e: exit_code = e.code
+                self.assertEqual(exit_code, code); self.assertIn(said, out.getvalue()); self.assertIn('Screen: /fake.jpg', out.getvalue())
+
+    def test_chat_keeps_six_turns_and_remembers_focus(self):
+        atticus.save_request(os.environ['ATTICUS_ASK'], 'Bring Safari to front.')
+        with patch.object(atticus, 'RECENT', str(Path(os.environ['ATTICUS_ASK'], 'recent.jsonl'))):
+            for i in range(8): atticus.remember_turn(f'q{i}', 'a' * 2000)
+            atticus.remember_turn('Bring Safari to front.', 'Safari did not come forward.')
+            turns = atticus.recent()
+        self.assertEqual([t['q'] for t in turns], ['q3', 'q4', 'q5', 'q6', 'q7', 'Bring Safari to front.'])
+        self.assertTrue(turns[-1].get('focus'))
+        earlier = atticus.earlier_chat(turns).split('\n')
+        self.assertEqual(len(earlier[1]), 3 + 1000); self.assertEqual(earlier.count('Q: q7'), 1)   # older answers clipped; all six turns there
+        self.assertIn("if turns and follow_up(task):", Path(atticus.__file__).read_text())
+
     def test_agent_front_work_follows_only_the_users_words_and_uses_the_real_path(self):
         self.assertTrue(atticus.asks_front('fill the form in front of me') and atticus.asks_front('do it in the foreground'))
         self.assertFalse(atticus.asks_front('fill the form in the background'))
@@ -397,11 +505,11 @@ print("metadata read never activates")
                 atticus.save_request(os.environ['ATTICUS_ASK'], request)
                 self.assertFalse(atticus.wants_focus())
                 with patch.object(atticus, 'osa') as osa, patch.object(atticus, 'free_focus') as free, patch.object(atticus, 'window_target', return_value=self.target), \
-                     patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), \
+                     patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), patch.object(atticus, 'raised', return_value=''), \
                      patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, \
                      patch('sys.argv', ['atticus.py', '--front', 'Fixture']):
                     atticus.main()   # no focus words found (they are English-only): a picture in place, and how to say the user asked
-                    osa.assert_not_called(); self.assertIn(f'{atticus.ME} --front Fixture --asked', out.getvalue())
+                    osa.assert_not_called(); self.assertIn(f'{shlex.quote(atticus.ME)} --front Fixture --asked', out.getvalue())
                     with patch('sys.argv', ['atticus.py', '--front', 'Fixture', '--asked']): atticus.main()
                     osa.assert_called_once_with('tell application "Fixture" to activate')
                     free.assert_called_once_with(user=True)
@@ -452,7 +560,7 @@ print("metadata read never activates")
         for failure in (OSError(), subprocess.TimeoutExpired('x', 2)):
             with patch.object(atticus.subprocess, 'run', side_effect=failure): self.assertEqual(atticus.window_target('Fixture App'), {})
         with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '[]', '')): self.assertEqual(atticus.window_target('Fixture App'), {})
-        self.assertIn('pictures that window in place, even covered; raises only if asked.', atticus.system_prompt(atticus.ASK_FIRST))
+        self.assertIn('pictures that window in place, even covered; raises only if asked, and says whether it came forward;', atticus.system_prompt(atticus.ASK_FIRST))
         with patch.object(atticus, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d):
             self.assertNotIn('pictures that window in place', atticus.system_prompt(atticus.ASK_FIRST))
 

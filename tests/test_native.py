@@ -373,7 +373,7 @@ final class Harness {
     func run(_ t: String, remaining: String? = nil) { request = t; self.remaining = remaining }
     func dropAhead() { ahead = "" }
     func unwarm() {}; func hush() {}; func hush(keepReply: Bool, keepWarm: Bool = false) {}; func cancel() {}; func hide(after: Double) {}
-    func js(_ name: String, _ value: Any = "") {}; func cue(_ name: String) {}; func followUpSoon() {}
+    func js(_ name: String, _ value: Any = "") {}; func cue(_ name: String) {}; func fadeIdleHandsFree() {}
     func linger(_ n: Double) -> Double { n }
     func deliver(_ text: String) { delivered = text }
 ''' + finish + '''}
@@ -561,12 +561,13 @@ func unpoint(_ notify: Bool) {}
 struct NSEvent { static var modifierFlags: Set<Int> = [] }
 final class Engine { var isRunning = false }
 final class Drawing {
-    var active = true, hasInput = false, holds = 0
+    var active = true, hasInput = false, holds = 0, voice: Engine?
     func clear() {}; func hold() { holds += 1 }
 }
 final class Mini { func reset() {} }
 final class Harness {
     let drawing = Drawing(), engine = Engine(), mini = Mini()
+    var voice: Engine?, speechQueue: [String] = []
     var handsFreeIdle = 0, drawingReply = false, retryOffer = false, askFile = "", replyAgent = "", agentCard = ""
     var focusFile = "/unused-fixture-focus", dictating = false, busy = false, keysHeld = false
     var voicePermissionTarget: Int?
@@ -723,7 +724,7 @@ final class Harness {
     func shrinkGraphOrClose() { close(clear: false) }
     func review(_ text: String) { events.append("review"); hush() }
     func cue(_ text: String) {}
-    func followUpSoon() {}
+    func fadeIdleHandsFree() {}
     func js(_ f: String, _ text: Any? = nil) { if ["agentEscape", "locked", "pickHear", "draft", "compose"].contains(f) { events.append(f) } }
     func hide(after: Double) {}
     var pausedNotice = Date.distantPast; func show() {}
@@ -737,7 +738,7 @@ let toggle = Harness(); toggle.shortcut(true); toggle.shortcut(true)
 precondition(toggle.events == ["start"], "key repeat toggled twice")
 toggle.shortcut(false); precondition(toggle.engine.isRunning && toggle.events == ["start"], "release sent a toggle request")
 toggle.shortcut(true); precondition(toggle.events == ["start", "send"], "second press did not send")
-toggle.shortcut(false); toggle.shortcut(true); precondition(toggle.events.contains("cancel"), "working shortcut did not cancel")
+toggle.shortcut(false); toggle.shortcut(true); precondition(toggle.events.suffix(2) == ["hush", "start"] && toggle.engine.isRunning, "working shortcut did not stop the answer and listen")
 let empty = Harness(); empty.text = ""; empty.shortcut(true); empty.shortcut(false); empty.shortcut(true); precondition(empty.events == ["start", "send"] && !empty.clickTalk && !empty.engine.isRunning, "empty toggle failed to finalize late speech or reopened typing")
 Prefs.toggle = false
 let tap = Harness(); tap.text = ""; tap.began = Date(); tap.shortcut(true); tap.shortcut(false); precondition(tap.events == ["start", "hush"] && !tap.clickTalk && !tap.engine.isRunning, "quick voice tap kept listening, sent, or opened typing")
@@ -754,7 +755,7 @@ precondition(!lesson.walkthroughActive && !lesson.speaking && !lesson.busy, "Esc
 let handEscape = Harness(); handEscape.handsFree = true; handEscape.escape()
 precondition(handEscape.events == ["close", "hush"], "Esc did not end hands-free chat")
 let hold = Harness(); hold.shortcut(true); hold.shortcut(false); precondition(hold.events == ["start", "send"], "hold release regressed")
-let voice = Harness(); voice.speaking = true; voice.busy = true; voice.shortcut(true); precondition(voice.events == ["quiet"] && !voice.engine.isRunning && voice.busy, "stopping voice started the mic")
+let voice = Harness(); voice.speaking = true; voice.busy = true; voice.shortcut(true); precondition(voice.events == ["quiet", "hush", "start"] && voice.engine.isRunning && !voice.clickTalk, "the shortcut over the voice did not stop it and listen: \\(voice.events)")
 let click = Harness(); click.engine.isRunning = true; click.clickTalk = true; click.shortcut(false); precondition(click.events.isEmpty, "release sent click-to-talk")
 Prefs.paused = true; let paused = Harness(); paused.shortcut(true); paused.shortcut(false); precondition(paused.events.isEmpty)
 Prefs.paused = false; Prefs.toggle = true
@@ -772,7 +773,7 @@ precondition(!reply.engine.isRunning && reply.text=="Original task" && reply.off
 precondition(reply.speechInputs!.finished && reply.reading!.cancelled, "reply input stayed alive")
 reply.shortcut(true);precondition(reply.events==["pickHear","start"], "card reply shortcut cancelled its worker")
 let speakingReply=Harness();speakingReply.retryOffer=true;speakingReply.engine.isRunning=true;speakingReply.escape();precondition(speakingReply.events.contains("hush") && !speakingReply.engine.isRunning, "Esc did not stop card dictation")
-let working=Harness();working.busy=true;working.shortcut(true);precondition(working.events.contains("cancel") && !working.engine.isRunning, "hotkey without a card stopped cancelling")
+let working=Harness();working.busy=true;working.shortcut(true);precondition(working.events == ["hush", "start"] && !working.busy && working.engine.isRunning, "hotkey while writing did not stop the answer and listen")
 let waiting=Harness();waiting.busy=true;waiting.retryOffer=true;waiting.escape();precondition(waiting.events.contains("cancel"), "Esc did not cancel a waiting card")
 let pickEsc=Harness();pickEsc.retryOffer=true;pickEsc.askNeed=["pick":true];pickEsc.busy=true;pickEsc.offerText="Original task";pickEsc.engine.isRunning=true;pickEsc.escape()
 precondition(pickEsc.events==["pickHear"] && !pickEsc.engine.isRunning && pickEsc.busy && pickEsc.askFile=="fixture-answer" && pickEsc.text=="Original task", "Esc while answering a choices card lost the card or its task")

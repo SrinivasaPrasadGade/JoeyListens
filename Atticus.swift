@@ -187,7 +187,7 @@ enum Prefs {
     static let path = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/settings.json"
     static let defaults: [String: Any] = ["hotkeyCode": 49, "hotkeyMods": controlKey | optionKey, "hotkeyLabel": "⌃⌥Space", "login": true, "paused": false, "corner": "top-left", "linger": "normal",
         "soundStart": "Pop", "soundRelease": "Bottle", "soundDone": "Glass", "soundStop": "Tink", "volume": 0.16, "client": "claude", "model": "haiku", "instant": true,
-        "wakeWord": false, "conversation": false, "voiceInterrupt": true, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
+        "wakeWord": false, "conversation": false, "wakeWordName": "Atticus", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
         "modelSuggestions": true,
         "meetingStyle": "Direct", "meetingCustom": "", "meetingStyles": [
             ["name": "Direct", "text": "Lead with the answer in plain words. No hedging or filler."],
@@ -1058,7 +1058,6 @@ func plainSayArguments(_ arguments: [String]) -> [String] {
 final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     let arguments: [String]
     private(set) var isRunning = true, playing = false
-    private var echoed = false   // playing through EchoCancelledAudio
     private let file: URL
     private var made: Bool?, channel: SpeechChannel?, output: ExtAudioFileRef?, poll: Timer?, maker: Process?, player: AVAudioPlayer?, fallback: Process?
     private var started: (() -> Void)?, finished: (() -> Void)?
@@ -1125,7 +1124,6 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         isRunning = false; started = nil; finished = nil
         closeChannel(); if maker?.isRunning == true { maker?.terminate() }
         player?.stop(); if fallback?.isRunning == true { fallback?.terminate() }
-        if echoed && playing { EchoCancelledAudio.shared.stopPlayback() }
         try? FileManager.default.removeItem(at: file)
     }
     func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) { DispatchQueue.main.async { self.done() } }
@@ -1138,9 +1136,6 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     private func begin() {
         guard isRunning, !playing else { return }
         playing = true
-        if made == true, EchoCancelledAudio.shared.wanted(), EchoCancelledAudio.shared.play(file, from: leadingQuiet(file), done: { [weak self] in self?.done() }) {
-            echoed = true; started?(); return
-        }
         if made == true, let p = try? AVAudioPlayer(contentsOf: file) {
             p.delegate = self; p.currentTime = leadingQuiet(file)
             if p.play() { player = p; started?(); return }
@@ -1153,93 +1148,6 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         guard isRunning else { return }
         isRunning = false; try? FileManager.default.removeItem(at: file)
         let f = finished; started = nil; finished = nil; f?()
-    }
-}
-// Interrupt by talking on speakers: Atticus's voice plays through a voice-processing engine, so Apple's echo cancellation
-// (as in FaceTime) takes it back out of the mic, and the interrupt listener hears the user at a normal voice. The engine
-// lives only while Atticus speaks in a hands-free chat; headphones have no echo and keep the plain player.
-func outputIsHeadphones() -> Bool {
-    let sys = AudioObjectID(kAudioObjectSystemObject)
-    guard let device = audioProp(sys, kAudioHardwarePropertyDefaultOutputDevice, AudioDeviceID(0)).first else { return false }
-    let transport = audioProp(device, kAudioDevicePropertyTransportType, UInt32(0)).first ?? 0
-    if transport == kAudioDeviceTransportTypeBluetooth || transport == kAudioDeviceTransportTypeBluetoothLE { return true }
-    var a = AudioObjectPropertyAddress(mSelector: kAudioDevicePropertyDataSource, mScope: kAudioDevicePropertyScopeOutput, mElement: kAudioObjectPropertyElementMain)
-    var source: UInt32 = 0, size = UInt32(MemoryLayout<UInt32>.size)
-    return AudioObjectGetPropertyData(device, &a, 0, nil, &size, &source) == noErr && source == 0x6864706E   // 'hdpn': the headphone jack
-}
-final class EchoCancelledAudio: @unchecked Sendable {
-    static let shared = EchoCancelledAudio()
-    var wanted: () -> Bool = { false }   // the app: a hands-free chat with Interrupt by talking, out loud on speakers
-    let speechFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
-    private var engine: AVAudioEngine?, player: AVAudioPlayerNode?, playerFormat: AVAudioFormat?, failedAt = Date.distantPast
-    private let lock = NSLock()
-    private var listener: ((AVAudioPCMBuffer) -> Void)?, converter: AVAudioConverter?, mono: AVAudioFormat?, fed = 0
-    private func ensure() -> Bool {   // main thread
-        if engine?.isRunning == true { return true }
-        guard Date().timeIntervalSince(failedAt) > 30 else { return false }   // no voice processing here: plain player for a while
-        let e = AVAudioEngine(), p = AVAudioPlayerNode()
-        do {
-            _ = e.mainMixerNode   // the output chain first: enabling voice processing before it fails to start (-10875)
-            try e.inputNode.setVoiceProcessingEnabled(true)   // on the output too: what the player plays is the echo it removes
-            e.inputNode.voiceProcessingOtherAudioDuckingConfiguration = AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
-            e.attach(p); e.connect(p, to: e.mainMixerNode, format: nil)
-            let input = e.inputNode.outputFormat(forBus: 0)
-            // The processed voice comes as 7 to 9 identical channels; a converter straight to mono maps none of them (silence),
-            // so channel 0 is copied out first and only resampled.
-            guard input.sampleRate > 0, input.channelCount > 0, let m = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: input.sampleRate, channels: 1, interleaved: false),
-                  let c = AVAudioConverter(from: m, to: speechFormat) else { throw NSError(domain: "Echo", code: 1) }
-            NSLog("Interrupt: echo cancellation on (%d ch, %.0f Hz)", input.channelCount, input.sampleRate)
-            lock.withLock { converter = c; mono = m }
-            e.inputNode.installTap(onBus: 0, bufferSize: 1024, format: input) { [weak self] buffer, _ in self?.feed(buffer) }
-            e.prepare(); try e.start()
-        } catch {
-            NSLog("Interrupt: no echo cancellation (%@), using the plain player", error.localizedDescription)
-            e.stop(); failedAt = Date(); return false
-        }
-        engine = e; player = p; playerFormat = nil
-        return true
-    }
-    private func feed(_ buffer: AVAudioPCMBuffer) {   // audio thread: to the 16 kHz mono the recognizer takes
-        let (listen, c, mono) = lock.withLock { (listener, converter, mono) }
-        guard let listen, let c, let mono, let from = buffer.floatChannelData, buffer.frameLength > 0,
-              let one = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: buffer.frameLength), let to = one.floatChannelData,
-              let out = AVAudioPCMBuffer(pcmFormat: speechFormat, frameCapacity: AVAudioFrameCount(Double(buffer.frameLength) * 16000 / buffer.format.sampleRate) + 64) else { return }
-        one.frameLength = buffer.frameLength
-        to[0].update(from: from[0], count: Int(buffer.frameLength))
-        var given = false, error: NSError?
-        c.convert(to: out, error: &error) { _, status in
-            if given { status.pointee = .noDataNow; return nil }
-            given = true; status.pointee = .haveData; return one
-        }
-        guard error == nil, out.frameLength > 0 else { return }
-        listen(out)
-        if lock.withLock({ fed += 1; return fed == 1 }) { NSLog("Interrupt: echo-cancelled audio reaching the recognizer") }
-    }
-    // Plays `file` from `start` seconds; done on the main thread when it has been heard (or stopped).
-    func play(_ file: URL, from start: TimeInterval, done: @escaping () -> Void) -> Bool {
-        guard ensure(), let engine, let player, let f = try? AVAudioFile(forReading: file) else { return false }
-        let format = f.processingFormat, first = min(f.length, AVAudioFramePosition(start * format.sampleRate))
-        guard f.length > first else { return false }
-        if playerFormat != format {   // Kokoro is 24 kHz, say 48 kHz: the mixer converts either
-            player.stop(); engine.disconnectNodeOutput(player); engine.connect(player, to: engine.mainMixerNode, format: format); playerFormat = format
-        }
-        player.scheduleSegment(f, startingFrame: first, frameCount: AVAudioFrameCount(f.length - first), at: nil, completionCallbackType: .dataPlayedBack) { _ in
-            DispatchQueue.main.async(execute: done)
-        }
-        if !player.isPlaying { player.play() }
-        return true
-    }
-    func stopPlayback() { player?.stop() }
-    func listen(_ onBuffer: @escaping (AVAudioPCMBuffer) -> Void) -> Bool {
-        guard engine?.isRunning == true else { return false }   // only while its voice is playing here
-        lock.withLock { listener = onBuffer; fed = 0 }; return true
-    }
-    func stopListening() { lock.withLock { listener = nil } }
-    func shutdown() {   // Atticus stopped talking: the mic and voice processing go back to normal
-        stopListening()
-        guard let e = engine else { return }
-        player?.stop(); e.inputNode.removeTap(onBus: 0); e.stop(); try? e.inputNode.setVoiceProcessingEnabled(false)
-        engine = nil; player = nil; playerFormat = nil
     }
 }
 // Seconds of quiet before the first sound, less 20 ms so the first word's onset stays.
@@ -4041,104 +3949,10 @@ final class App: NSObject, WKScriptMessageHandler {
         handsFreeIdle += 1; let id = handsFreeIdle
         DispatchQueue.main.asyncAfter(deadline: .now() + 90) { [self] in
             guard id == handsFreeIdle, handsFree, !pinned, !busy, !engine.isRunning else { return }
-            handsFree = false; followUp = false; hide(after: 0)
+            handsFree = false; hide(after: 0)
         }
     }
-    // Talk over it: in a hands-free chat the mic stays open while Atticus speaks, and on-device recognition listens
-    // for the user. Its own voice leaks back into the mic, so heard words that are in what it is saying count as
-    // echo; two other words (or one like "wait") stop it and start listening. A Bluetooth mic would turn headphones
-    // to call-quality sound mid-sentence, so then the Mac's own mic listens. Settings → Interrupt by talking.
-    let bargeMic = Mic()
-    var bargeRecognizer: SFSpeechRecognizer?, bargeTask: SFSpeechRecognitionTask?, bargeRequest: SFSpeechAudioBufferRecognitionRequest?
-    var bargeID = 0, bargeEcho: Set<String> = [], bargeBegan = Date.distantPast
-    static func spokenWords(_ s: String) -> [String] {
-        s.lowercased().replacingOccurrences(of: "’", with: "").replacingOccurrences(of: "'", with: "")
-            .components(separatedBy: CharacterSet.alphanumerics.inverted).filter { !$0.isEmpty }
-    }
-    static let interruptWords: Set<String> = ["stop", "wait", "weight", "hold", "pause", "sorry", "actually", "excuse", "hang", "hey", "no", "nope", "okay", "atticus"]   // and how a quick "wait" is often heard
-    static func isMine(_ w: String, echo: Set<String>) -> Bool {   // partial words ("explai") and near misses of its own words are echo too
-        w.count >= 2 && !echo.contains(w) && !echo.contains { e in e.count >= 3 && w.count >= 3 && (e.hasPrefix(w) || w.hasPrefix(e)) }
-    }
-    static func interrupts(_ heard: String, echo: Set<String>) -> Bool {
-        let mine = spokenWords(heard).filter { isMine($0, echo: echo) }
-        return mine.count >= 2 || mine.contains { interruptWords.contains($0) }
-    }
-    func bargeDevice() -> AVCaptureDevice? {
-        guard let device = listenMic().flatMap({ AVCaptureDevice(uniqueID: $0.uid) }) ?? AVCaptureDevice.default(for: .audio) else { return nil }
-        guard device.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBluetooth) || device.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBluetoothLE) else { return device }
-        return AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
-            .first { $0.transportType == Int32(bitPattern: kAudioDeviceTransportTypeBuiltIn) }
-    }
-    // The heard audio since this listen began, so the words that interrupted are not lost: the next listen hears them again.
-    final class BargeAudio: @unchecked Sendable {
-        private let lock = NSLock(); private var buffers: [(at: Double, b: AVAudioPCMBuffer)] = [], seconds = 0.0
-        func add(_ b: AVAudioPCMBuffer) {
-            lock.withLock {
-                buffers.append((seconds, b)); seconds += Double(b.frameLength) / b.format.sampleRate
-                while let f = buffers.first, seconds - f.at > 20 { buffers.removeFirst() }
-            }
-        }
-        var length: Double { lock.withLock { seconds } }
-        func since(_ t: Double) -> [AVAudioPCMBuffer] { lock.withLock { buffers.filter { $0.at + Double($0.b.frameLength) / $0.b.format.sampleRate > t }.map(\.b) } }
-    }
-    var bargeAudio = BargeAudio(), bargePreroll: [AVAudioPCMBuffer] = []
-    func bargeListen(_ words: String) {   // each sentence as it starts sounding; the queued ones count as echo too (recognition lags)
-        guard handsFree, Prefs.bool("voiceInterrupt"), !engine.isRunning else { return }
-        bargeEcho.formUnion(Self.spokenWords(words)); speechQueue.forEach { bargeEcho.formUnion(Self.spokenWords($0)) }
-        let echoFree = EchoCancelledAudio.shared.wanted()
-        guard bargeRequest == nil, AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, SFSpeechRecognizer.authorizationStatus() == .authorized,
-              let device = echoFree ? AVCaptureDevice.default(for: .audio) : bargeDevice(), let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")),
-              recognizer.isAvailable, recognizer.supportsOnDeviceRecognition else { return }
-        let request = SFSpeechAudioBufferRecognitionRequest()
-        request.requiresOnDeviceRecognition = true; request.shouldReportPartialResults = true
-        bargeID += 1; let id = bargeID; bargeBegan = Date()
-        let audio = BargeAudio(); bargeAudio = audio
-        bargeRecognizer = recognizer; bargeRequest = request
-        bargeTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
-            DispatchQueue.main.async { [weak self] in
-                guard let self, bargeID == id else { return }
-                if let result {
-                    let heard = result.bestTranscription.formattedString
-                    NSLog("Interrupt: heard \"%@\"", heard)
-                    if Self.interrupts(heard, echo: bargeEcho) {   // from a moment before the user's first word: the next listen hears all of it
-                        let echo = bargeEcho
-                        let first = result.bestTranscription.segments.first { seg in Self.spokenWords(seg.substring).contains { Self.isMine($0, echo: echo) } }
-                        let at = first.map { $0.timestamp > 0 || $0.duration > 0 ? $0.timestamp - 0.25 : -1 } ?? -1   // partials can come without times: the last 2.5 s
-                        bargePreroll = at >= 0 ? audio.since(at) : audio.since(max(0, audio.length - 2.5))
-                        bargeIn(); return
-                    }
-                }
-                if error != nil || result?.isFinal == true {   // recognition ends on a pause or its own limit: still talking, so listen again
-                    if let error { NSLog("Interrupt: recognition ended (%@)", error.localizedDescription) }
-                    let lasted = Date().timeIntervalSince(bargeBegan) > 1   // one that fails at once waits for the next sentence
-                    endBarge(keepEcho: true)
-                    if lasted, voice?.playing == true { DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in if self?.voice?.playing == true { self?.bargeListen("") } } }
-                }
-            }
-        }
-        if echoFree && EchoCancelledAudio.shared.listen({ request.append($0); audio.add($0) }) { NSLog("Interrupt: listening (echo cancelled)"); return }   // the mic with its own voice taken out
-        NSLog("Interrupt: listening (plain mic, echo words filtered)")
-        bargeMic.start(device, sampleRate: 16000, { request.append($0); audio.add($0) }) { [weak self] result in
-            guard let self, bargeID == id else { return }
-            if case .failure(let error) = result { NSLog("Interrupt: mic error %@", error.localizedDescription); endBarge(keepEcho: true) }
-        }
-    }
-    func endBarge(keepEcho: Bool = false) {
-        if !keepEcho { bargeEcho = []; EchoCancelledAudio.shared.shutdown() }   // done talking: normal mic and sound again
-        guard bargeRequest != nil else { return }
-        EchoCancelledAudio.shared.stopListening()
-        bargeID += 1
-        let task = bargeTask, request = bargeRequest
-        bargeTask = nil; bargeRequest = nil; bargeRecognizer = nil
-        bargeMic.stop { task?.cancel(); request?.endAudio() }
-    }
-    func bargeIn() {   // like pressing the shortcut mid-answer, then listening at once
-        NSLog("Interrupt: heard the user over the voice")
-        endBarge(); followUp = false
-        if busy { hush() }   // still writing: that answer stops too
-        shush(); clickMicrophone()
-    }
-    var handsFree = false, followUp = false, wakeSleeping = false, wakeInactive = false
+    var handsFree = false, wakeSleeping = false, wakeInactive = false
     var wakeSuspended: Bool { wakeSleeping || wakeInactive }
     let wakeMic = Mic()
     var wakeRecognizer: SFSpeechRecognizer?
@@ -4162,11 +3976,19 @@ final class App: NSObject, WKScriptMessageHandler {
         if Date().timeIntervalSince(wakeBegan) > 10 { wakeBackoff = 1 }
         stopWake(); wakeRetry = Date().addingTimeInterval(wakeBackoff); wakeBackoff = min(30, wakeBackoff * 2)
     }
+    // Any way of starting to listen other than the shortcut (the menu's Ask Atticus): what Atticus is saying or still writing stops first,
+    // as with the shortcut, so the mic never hears its voice and a late answer never talks over the user.
+    func interruptToListen() {
+        let spoke = shush()
+        if busy && (spoke || (!retryOffer && !drawing.active)) { hush() }
+        if quietFollowUp { hush() }
+        clickMicrophone()
+    }
     func clickMicrophone(quiet: Bool = false) {
         clickTalk = true; start(dictate: false, quiet: quiet); if !engine.isRunning { clickTalk = false }
     }
     func wakeTick() {
-        let waits: [(String, Bool)] = [("off", !Prefs.bool("wakeWord") && !(handsFree && followUp)),   // a conversation listens again with the wake word off
+        let waits: [(String, Bool)] = [("off", !Prefs.bool("wakeWord")),
             ("paused", Prefs.bool("paused")), ("asleep", wakeSleeping), ("inactive", wakeInactive),
             ("meeting", meeting.running), ("busy", busy), ("talking", engine.isRunning), ("dictating", dictating), ("typing", composing),
             ("shortcut", shortcutDown || dictateShortcutDown), ("box", panel.isVisible && !handsFree),
@@ -4178,10 +4000,6 @@ final class App: NSObject, WKScriptMessageHandler {
         guard why.isEmpty else {
             if wakeRequest != nil { stopWake() }; return
         }
-        if handsFree && followUp {
-            followUp = false; stopWake(); clickMicrophone(quiet: true); return
-        }
-        guard Prefs.bool("wakeWord") else { return }   // conversation mode alone never listens for the wake word
         let device = listenMic().flatMap { AVCaptureDevice(uniqueID: $0.uid) } ?? AVCaptureDevice.default(for: .audio)
         if wakeRequest != nil {
             if device?.uniqueID != wakeDevice || Date().timeIntervalSince(wakeBegan) > 50 { wakeFailed() }
@@ -4413,11 +4231,6 @@ final class App: NSObject, WKScriptMessageHandler {
         let s = NSSound(named: name); s?.volume = v   // Atticus's own system sounds (his pick, Nov 13: "keep our original sounds")
         if s?.play() == true { cueSound = s; cueEnds = max(cueEnds, Date().addingTimeInterval((s?.duration ?? 0) + 0.3)) }
     }
-    func followUpSoon() {   // hands-free: listen again right when the done sound ends, not on the next 1 s tick
-        guard followUp else { return }
-        if !Prefs.bool("speak") { js("quietListen", true) }   // show it with the done sound; the mic opens as the sound ends
-        DispatchQueue.main.asyncAfter(deadline: .now() + max(0, cueEnds.timeIntervalSinceNow) + 0.05) { [weak self] in self?.wakeTick() }
-    }
     func cue(_ k: String) { let n = Prefs.str(k); if n != "None" { sound(n, Float(Prefs.num("volume"))) } }   // soundStart / soundRelease / soundDone / soundStop
     let drawing = ScreenDrawing()
     var drawingReply = false
@@ -4476,7 +4289,7 @@ final class App: NSObject, WKScriptMessageHandler {
             if let data = pendingDrawings.removeValue(forKey:guide) { drawing.driven = true; if drawing.update(data) { leadToDrawing() } }
             if drawing.request?.guide == guide { drawing.reveal(Int(cue[1]) ?? 0) }
         }
-        guard !speechQueue.isEmpty else { return }
+        guard !speechQueue.isEmpty, !engine.isRunning else { return }   // the mic is open: a sentence now would be heard as the user
         stopWake()
         let words = speechQueue.removeFirst()
         let arguments = speechVoice.map { $0 + [words] } ?? readAloudArguments(words) { voiceQualityTip() }
@@ -4486,12 +4299,11 @@ final class App: NSObject, WKScriptMessageHandler {
         voiceAhead = nil; voice = v
         v.play(started: { [weak self] in
             guard let self else { return }
-            speechTrace?.mark("first_sound"); makeAhead(); bargeListen(words)
+            speechTrace?.mark("first_sound"); makeAhead()
             if !voiceTimed { voiceTimed = true; NSLog("Ask timing: first sentence sounding at %.3f", Date().timeIntervalSince1970) }
         }) { [weak self] in
             guard let self, self.voice === v else { return }
             self.voice = nil; self.speakNext()
-            if self.voice == nil && self.speechQueue.isEmpty && !self.busy { self.endBarge() }   // done talking (not between streamed sentences): the follow-up listen takes the mic
             self.cueEnds = max(self.cueEnds, Date().addingTimeInterval(0.3)); self.hide(after: 2)
         }
     }
@@ -4507,7 +4319,6 @@ final class App: NSObject, WKScriptMessageHandler {
     @discardableResult func shush() -> Bool {
         let inlineVoice = drawing.request?.guide != nil && drawing.voice?.isRunning == true
         let active = voice?.isRunning == true || !speechQueue.isEmpty || inlineVoice
-        endBarge()
         if active { speechMuted = true }   // nothing stopped, nothing muted: a toggle's second press shushes before its own answer
         speechQueue.removeAll(); speechSentences = SpeechSentences(); speechVoice = nil; spokenSoFar = ""
         let v = voice; voice = nil
@@ -4942,7 +4753,7 @@ final class App: NSObject, WKScriptMessageHandler {
             if b["point"] != nil { drawing.inputMode ? finishPointing() : startPointing() }
             if b["pointClear"] != nil { if drawing.hasInput { drawing.clearInput() } else { clearPointContext() } }   // a drawn mark, or a selected one of Atticus's
             if b["pointCoached"] != nil { Prefs.set("pointCoached", true) }
-            if b["mic"] != nil && (!busy || retryOffer) && (!engine.isRunning || quietFollowUp) { if quietFollowUp { hush() }; clickMicrophone() }
+            if b["mic"] != nil && (!busy || retryOffer) && (!engine.isRunning || quietFollowUp) { if quietFollowUp { hush() }; shush(); clickMicrophone() }
             if let on = b["autoMinimize"] as? Bool { Atticus.settings.apply("autoMinimize", on); Atticus.settings.push() }
             if b["ready"] != nil { js("autoMinimize", Prefs.bool("autoMinimize")); js("tiny", !Prefs.bool("fullFold")); pageReady = true; if panel.isVisible && !pillOn { let n = Updater.takeNotice(); js("updated", n); if !n.isEmpty && !Prefs.bool("keepReady") { js("readyNote") } }; js("size", Prefs.num("boxH")); if Prefs.bool("tips") && !Prefs.bool("pointCoached") { js("pointCoach") } }
             if b["safe"] != nil { Prefs.set("safe", true); js("mode", true); Atticus.settings.push() }
@@ -5231,7 +5042,7 @@ final class App: NSObject, WKScriptMessageHandler {
 
     // ✕ also ends the conversation; clicking away or timing out keeps it for 5 minutes.
     func close(clear: Bool) {
-        handsFree = false; followUp = false; stopWake()
+        handsFree = false; stopWake()
         let pending = clear || replacement == nil ? nil : (replacement, selection)
         shush(); hush(); drawing.clear(); unpoint()   // gone means quiet: no mic, no voice, no answer, no drawing or ring
         if let pending { replacement = pending.0; selection = pending.1 }   // a hidden Insert/Replace keeps its validated target
@@ -5251,6 +5062,7 @@ final class App: NSObject, WKScriptMessageHandler {
                 let typing = keysHeld; keysHeld = false   // hush hands held keys back; Type right away keeps them for the typing box
                 hush(); js("msg", "")
                 if typing { keysHeld = true; js("compose", true); return }
+                if handsFree { fadeIdleHandsFree() }   // a conversation's box stays up, then fades if nobody talks
                 return hide(after: 3)
             }
             stop()
@@ -5258,22 +5070,32 @@ final class App: NSObject, WKScriptMessageHandler {
         }
         guard !shortcutDown else { return }   // one action per physical press, including key repeat
         shortcutDown = true
-        followUp = false
         guard !Prefs.bool("paused") else {
             if Date().timeIntervalSince(pausedNotice) > 4 { pausedNotice = Date(); js("paused"); show(); hide(after: 4) }
             return
         }
-        if shush() { return }
+        // Talking: the shortcut is the only interrupt (the mic stays off while Atticus speaks, so it never hears itself).
+        // It stops the voice and any answer still being written, then listens while the key is held; letting go sends.
+        if shush() {
+            if busy { hush() }
+            if quietFollowUp { hush() }
+            if Prefs.bool("conversation") { handsFree = true }
+            start(); return
+        }
         if quietFollowUp { hush() }
         if engine.isRunning { return toggleTalk ? stop() : dismiss() }
-        if busy && !retryOffer && !drawing.active { return cancel() }
-        if Prefs.bool("conversation") { handsFree = true }   // Conversation mode: after each answer it listens again, like a call
+        if busy && !retryOffer && !drawing.active {   // still writing: that answer stops and it listens while the key is held (a tap just stops it)
+            hush(); shush()
+            if Prefs.bool("conversation") { handsFree = true }
+            start(); return
+        }
+        if Prefs.bool("conversation") { handsFree = true }   // Conversation mode: the chat stays open between answers; the shortcut replies
         start()
     }
 
     func prepareForInactiveSession() {
         voicePermissionID += 1; voicePermissionPending = false; voicePermissionAction = nil; voicePermissionTarget = nil; js("permission", nil)
-        stopWake(); followUp = false
+        stopWake()
         shortcutDown = false; dictateShortcutDown = false
         dictateTap?.cancel(); dictateTap = nil
         let transient = engine.isRunning || dictating || drawing.active || drawing.hasInput
@@ -5298,7 +5120,7 @@ final class App: NSObject, WKScriptMessageHandler {
         }
         guard !dictateShortcutDown else { return }
         dictateShortcutDown = true
-        handsFree = false; followUp = false
+        handsFree = false
         if quietFollowUp { hush() }
         guard !Prefs.bool("paused"), !meeting.running else { return }
         if let tap = dictateTap {
@@ -5544,7 +5366,7 @@ final class App: NSObject, WKScriptMessageHandler {
     }
 
     func start(dictate: Bool, quiet: Bool = false) {
-        let preroll = bargePreroll; bargePreroll = []   // talked over its voice: what interrupted it is heard first (this listen only)
+        if voice?.isRunning == true || !speechQueue.isEmpty || drawing.voice?.isRunning == true { shush() }   // never listen over its own voice: the mic would hear it as the user
         if !dictate, Prefs.bool("speak"), Prefs.str("voice").hasPrefix("kokoro:") { DispatchQueue.global().async { KokoroVoice.shared.warm() } }   // loaded while they talk
         dismissUpgrade()
         handsFreeIdle += 1
@@ -5661,7 +5483,6 @@ final class App: NSObject, WKScriptMessageHandler {
             DispatchQueue.main.async { if self?.listenID == listeningID, self?.engine.isRunning == true { if self?.quietFollowUp == false { self?.js("level", v) }; if whisper && v > 0.1 { self?.whisperVoiced() } } }
         }
         if !dictating && !clickTalk && !toggleTalk { talkPen.ringOn = Prefs.bool("circlePreview"); talkPen.start() }
-        if !dictate { if !preroll.isEmpty { NSLog("Interrupt: replaying %.1f s of what interrupted", preroll.reduce(0) { $0 + Double($1.frameLength) / $1.format.sampleRate }) }; preroll.forEach(onBuffer) }
         trace?.mark("mic_requested")
         engine.start(device, sampleRate: want.sampleRate, onBuffer, trace: trace) { [weak self] result in
             guard let self, listenID == listeningID else { return }
@@ -5671,7 +5492,7 @@ final class App: NSObject, WKScriptMessageHandler {
                 guard let self, listenID == listeningID, engine.isRunning, !whisperReleasing else { return t.invalidate() }
                 sampleTalkPointer()
                 let f = (dictating ? dictateHotkey() : hotkey()).flags, held = Date().timeIntervalSince(began)
-                if clickTalk && text.isEmpty && held > 8 { t.invalidate(); if quietFollowUp { hush(); fadeIdleHandsFree(); return }; if offerText != nil { stopOfferInput(); return }; hush(); js("stopped", ""); return hide(after: 3) }   // nothing said: stop the mic quietly
+                if clickTalk && text.isEmpty && held > 8 { t.invalidate(); if quietFollowUp { hush(); fadeIdleHandsFree(); return }; if offerText != nil { stopOfferInput(); return }; hush(); js("stopped", ""); if handsFree { fadeIdleHandsFree() }; return hide(after: 3) }   // nothing said: stop the mic quietly
                 if whisper && clickTalk && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && Date().timeIntervalSince(whisperVoice) >= 1.3 { t.invalidate(); return stop() }   // heard() is too late for the 1.3 s pause
                 if whisper { whisperTick(listeningID) }
                 else if dictating && held >= nextSpeechRollover { nextSpeechRollover += 50; rolloverSpeech(listeningID: listeningID) }
@@ -6245,8 +6066,8 @@ final class App: NSObject, WKScriptMessageHandler {
         busy = false; guardUntil = Date().addingTimeInterval(2); unwarm()   // nothing left for the AI; an app an instant command started can still jump forward
         if did.isEmpty { js("msg", ""); return hide(after: 3) }   // nothing heard: end quietly, no error line
         answer = "✓ " + did.joined(separator: " ")
-        followUp = handsFree
-        js("line", answer); speechSentences = SpeechSentences(); speechMuted = false; deliver(did.joined(separator: " ")); lastDone = Date(); cue("soundDone"); followUpSoon(); hide(after: linger(5))
+        if handsFree { fadeIdleHandsFree() }   // done: the mic stays off until the shortcut
+        js("line", answer); speechSentences = SpeechSentences(); speechMuted = false; deliver(did.joined(separator: " ")); lastDone = Date(); cue("soundDone"); hide(after: linger(5))
     }
 
     // atticus.py --wait, started at key-down so Claude is up by the time the user lets go; run() hands it the words.
@@ -6349,6 +6170,10 @@ final class App: NSObject, WKScriptMessageHandler {
                     if line.hasPrefix("⇢ "), let value = try? JSONSerialization.jsonObject(with:Data(line.dropFirst(2).utf8)) as? [String:Any] {   // movable: ⌃⌥↩ moves it / {}: no longer movable
                         self.agentMoveFile = self.busy ? value["a"] as? String ?? "" : ""; continue
                     }
+                    if line.hasPrefix("⤵ "), let brief = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(2).utf8)) as? [String: Any] {
+                        agentsUI.prepare(brief)   // an agent for the background part: the box keeps working on the rest of the ask
+                        continue
+                    }
                     if line.hasPrefix("⤴ "), let brief = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(2).utf8)) as? [String: Any] {
                         self.agentMoveFile = ""; self.busy = false; self.js("finished")
                         self.web.evaluateJavaScript("ui.moveSource()") { value, _ in
@@ -6393,9 +6218,8 @@ final class App: NSObject, WKScriptMessageHandler {
                 // Exit 70 means Python already reported the crash; a signal is always an unreported process death.
                 if p.terminationReason == .uncaughtSignal || (p.terminationStatus != 0 && p.terminationStatus != 70) { telemetry(["error", "worker_exit", "python", String(p.terminationStatus)]) }
                 self.busy = false; self.agentMoveFile = ""; self.guardUntil = Date().addingTimeInterval(2); self.proc = nil; self.mini.finish(); self.js("finished")   // Spotify jumps ~0.5 s after play returns
-                self.lastDone = Date(); self.followUp = self.handsFree
+                self.lastDone = Date(); if self.handsFree { self.fadeIdleHandsFree() }   // done: the mic stays off until the shortcut
                 if !self.answer.isEmpty { self.cue("soundDone") }
-                self.followUpSoon()
                 if !self.showAgent.isEmpty { agentsUI.show(self.showAgent); self.showAgent = "" }
                 Apps.q.async { Apps.sync() }
                 self.hide(after: self.linger(max(6, min(30, Double(self.answer.count) / 12))))   // longer answers stay longer
@@ -6659,11 +6483,13 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         showShelf()   // also lifts a shelf the pointer had faded
         let offer = offers.removeValue(forKey:id) ?? [:]
         let text = (offer["brief"] as? String).map { $0 + "\nKnown context (data):\n" + (offer["context"] as? String ?? "") } ?? ""
-        send(["action":"start","id":id,"text":text.isEmpty ? NSNull() as Any : text as Any]); app.pinned = false
+        let alongside = row["alongside"] as? Bool == true   // started mid-ask: the box is still working, so it keeps its state, pin and preview
+        send(["action":"start","id":id,"text":text.isEmpty ? NSNull() as Any : text as Any]); if !alongside { app.pinned = false }
         flying.append((id,from))   // agents from one ask all take their places first, or a later chip pushes an earlier orb's landing spot
         if moveFrom.isEmpty { launch() } else { DispatchQueue.main.asyncAfter(deadline:.now() + 0.4) { [weak self] in self?.launch() } }
-        app.js("agentStarted",row)   // the box says it started an agent while the orb swims to the chip
         if !quiet { app.sound("Blow",Float(Prefs.num("volume"))) }   // a soft whoosh, apart from Pop (listening) and Glass (done)
+        if alongside { app.js("agentAlongside",row); return }   // a status line only: the ask's own answer is still coming
+        app.js("agentStarted",row)   // the box says it started an agent while the orb swims to the chip
         if from != nil { app.mini.reset() }   // its last hidden-window preview belongs to the foreground ask, not the agent
         if from != nil, app.panel.isVisible { app.hide(after:3.5) }   // started from the box: long enough to read its one line
     }
@@ -7948,7 +7774,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
         return "Today: \(lower)\(String(format: "$%.2f", askUSD + agentUSD)) · asks \(String(format: "$%.2f", askUSD)) · agents \(String(format: "$%.2f", agentUSD))"
     }
     @objc func toggleMeeting() { meeting.running ? meeting.stop() : meeting.open() }
-    @objc func ask() { if meeting.running { return meeting.focus() }; app.clickTalk = true; app.start(); if !app.engine.isRunning { app.clickTalk = false } }   // the same box as the shortcut, like its mic button
+    @objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }   // the same box as the shortcut: its voice stops first, then it listens until a pause
     @objc func pause() { Prefs.set("paused", !Prefs.bool("paused")); if Prefs.bool("paused") { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; app.keepReady(after: 0); paint(); settings.push() }
     @objc func openSettings() { settings.open() }
     @objc func dictationHistory() { settings.open(tab: "dictation") }
@@ -8345,7 +8171,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "wakeWord" {
             if v as? Bool == true { app.enableWakeWord() }
             else {
-                app.wakePermissionID += 1; app.stopWake(); app.followUp = false
+                app.wakePermissionID += 1; app.stopWake()
                 if app.handsFree && app.engine.isRunning { app.hush() }
                 app.handsFree = false
             }
@@ -11244,7 +11070,6 @@ func checkMic() {
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in checkMic() }
 let app = App()
 Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { _ in app.wakeTick() }
-EchoCancelledAudio.shared.wanted = { app.handsFree && Prefs.bool("voiceInterrupt") && !outputIsHeadphones() }
 let agentsUI = AgentPanels()
 let routineWake = RoutineWake()
 let onboarding = Onboarding()

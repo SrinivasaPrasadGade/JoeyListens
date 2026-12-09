@@ -1022,6 +1022,8 @@
         agentSay(a,row,key,queued?(many?'Queued agents for '+list+'. They start when others finish.':'Queued an agent for '+list+'. It starts when another one finishes.'):many?'I started agents on '+list+'. I’ll ping you when they’re done.':'I started an agent on '+list+'. I’ll ping you when it’s done.');}
       if(!$('ask').value)comp(false);   // a sent typed ask leaves the empty composer focused, which would block the hand-off fade
       fit();},
+    agentAlongside(row){const d=turn();if(!d||!row?.title)return;const s=document.createElement('div');s.className='sel';   // the ask keeps working: a quiet line, not the hand-off reply
+      s.textContent=(row.status==='queued'?'Agent queued: “':'Agent started: “')+row.title+'”';d.prepend(s);fit();},
     agentSteered(row){working=listening=false;settle();part('q')?.classList.remove('live','hear');setState('breathing');status('');clockStop();
       const a=part('a');if(a)agentSay(a,row,'told '+(row?.id||''),typeof row==='string'?row:'Told the '+row.title+' agent: '+(row.steer?.text||row.steer?.ack||'Got it'));fit();},
     agentCount(value){const count=typeof value==='number'?value:value.count,pill=$('agents-pill'),label=count+' agent'+(count===1?'':'s');pill.hidden=!count;pill.classList.toggle('attention',!!value.attention);

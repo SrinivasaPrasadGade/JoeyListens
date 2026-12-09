@@ -28,8 +28,9 @@ class DoTagTests(unittest.TestCase):
             stub = patch.object(atticus, name, side_effect=lambda *a, n=name, r=reply: self.calls.append((n, a)) or r)
             stub.start(); self.addCleanup(stub.stop)
         stub = patch.object(atticus, 'free_focus'); stub.start(); self.addCleanup(stub.stop)
+        atticus.run.alongside = []
 
-    def run_turns(self, *turns):
+    def run_turns(self, *turns, task='Request: fixture'):
         """turns: (reply text, final result text) per model turn."""
         rows = []
         for text, final in turns:
@@ -38,7 +39,7 @@ class DoTagTests(unittest.TestCase):
         with patch.dict(os.environ, {'ATTICUS_UI': '1', 'ATTICUS_COMMIT': '', 'ATTICUS_ASK': str(self.ask)}), \
              patch.object(atticus.threading, 'Timer'), patch.object(atticus, 'preview_commands'), patch.object(atticus, 'step_screen', return_value=None), \
              contextlib.redirect_stdout(io.StringIO()) as out:
-            reply, _, steps = atticus.run('Request: fixture', p)
+            reply, _, steps = atticus.run(task, p)
         sent = [json.loads(line) for line in p.stdin.getvalue().splitlines()]
         return reply, steps, sent, out.getvalue()
 
@@ -76,6 +77,83 @@ class DoTagTests(unittest.TestCase):
                 first = f'[do {tag}]'
                 reply, _, sent, _ = self.run_turns((first, first), ('Answer from it. [done]', 'Answer from it. [done]'))
                 self.assertIn(seen, sent[1]['message']['content'][0]['text']); self.assertEqual(reply, 'Answer from it.')
+
+    RESEARCH = '[agent {"title":"Rome research","brief":"Research ancient Rome and write a note about it"%s}]\n'
+
+    def test_an_alongside_agent_starts_and_the_ask_keeps_working_here(self):
+        text = self.RESEARCH % ',"alongside":true' + 'Minimizing Safari here. [do --place Safari minimize] Safari is minimized; the agent has Rome. [done]'
+        reply, _, sent, out = self.run_turns((text, text), task='Request: minimize Safari and research ancient Rome')
+        self.assertIn('⤵ ', out); self.assertNotIn('⤴ ', out)   # started without ending the ask
+        self.assertFalse((self.ask / 'handed-off').exists())   # its tools stay live
+        self.assertEqual(self.calls, [('place_many', (['Safari', 'minimize'],))])
+        self.assertEqual(len(sent), 1)   # it worked after the tag: no nudge
+        self.assertEqual(reply, 'Minimizing Safari here. Safari is minimized; the agent has Rome.')
+        [agent] = atticus.run.alongside
+        self.assertTrue(agent['alongside'] and agent['accepted']); self.assertEqual(agent['app'], '')   # never the window this ask works in
+        self.assertEqual(agent['brief'], 'Research ancient Rome and write a note about it')
+        [pending] = Path(self.root.name, 'pending-handoffs').iterdir()   # a dead box can't lose it
+        self.assertEqual(json.loads(pending.read_text())['brief']['handoffId'], agent['handoffId'])
+
+    def test_meanwhile_makes_an_agent_alongside_and_a_stop_at_the_tag_gets_one_nudge(self):
+        first = self.RESEARCH % '' + 'Started the research.'
+        rest = 'Minimizing. [do --place Safari minimize] Safari is minimized and the agent is on Rome. [done]'
+        reply, _, sent, out = self.run_turns((first, first), (rest, rest), task='Request: minimize Safari and meanwhile research ancient Rome')
+        self.assertEqual(out.count('⤵ '), 1); self.assertNotIn('⤴ ', out); self.assertFalse((self.ask / 'handed-off').exists())
+        self.assertEqual(len(sent), 2)
+        nudge = sent[1]['message']['content'][0]['text']
+        self.assertIn('“Rome research” now runs as a background agent: never start it again', nudge)
+        self.assertIn('do every other part of the request here yourself', nudge)
+        self.assertEqual(self.calls, [('place_many', (['Safari', 'minimize'],))])
+        self.assertEqual(reply, 'Minimizing. Safari is minimized and the agent is on Rome.')
+
+    def test_the_nudge_comes_once_and_a_repeated_tag_starts_no_second_agent(self):
+        first = self.RESEARCH % ',"alongside":true' + 'Started.'
+        reply, _, sent, out = self.run_turns((first, first), (first, first), task='Request: research ancient Rome in parallel')
+        self.assertEqual(out.count('⤵ '), 1); self.assertEqual(len(atticus.run.alongside), 1)
+        self.assertEqual(len(sent), 2)   # the request, one nudge; the second stop ends the ask
+        self.assertEqual(reply, 'Started.')
+
+    def test_a_plain_agent_tag_without_parallel_words_still_hands_off_the_whole_ask(self):
+        text = self.RESEARCH % ''
+        reply, _, _, out = self.run_turns((text, text), task='Request: research ancient Rome')
+        self.assertEqual(reply, ''); self.assertIn('⤴ ', out); self.assertNotIn('⤵ ', out)
+        self.assertTrue((self.ask / 'handed-off').exists())
+        self.assertEqual(atticus.run.alongside, [])
+
+    def test_the_box_keeps_working_while_an_alongside_agent_starts(self):
+        root = Path(atticus.__file__).parent
+        swift, box = (root / 'Atticus.swift').read_text(), (root / 'ui' / 'ui.html').read_text()
+        handler = swift[swift.index('if line.hasPrefix("⤵ ")'):swift.index('if line.hasPrefix("⤴ ")')]
+        self.assertIn('agentsUI.prepare(brief)', handler)
+        for ends_the_ask in ('busy = false', '"finished"', 'moveSource'): self.assertNotIn(ends_the_ask, handler)
+        accept = swift[swift.index('    func accept(_ id:String'):swift.index('    func launch()')]
+        self.assertIn('if alongside { app.js("agentAlongside",row); return }', accept)
+        self.assertLess(accept.index('if alongside {'), accept.index('app.js("agentStarted",row)'))   # never the hand-off reply, hide or unpin
+        self.assertIn('if !alongside { app.pinned = false }', accept)
+        self.assertIn("agentAlongside(row){", box); self.assertIn("'Agent started: “'", box)
+        self.assertIn("'turn_timing', 'alongside')", Path(atticus.__file__).read_text())   # the supervisor keeps the flag on the row
+
+    def test_a_retry_is_told_which_agents_already_run(self):
+        started = [{'title': 'Rome research', 'brief': 'Research Rome'}]
+        for task in ('Request: x', 'Request: x' + atticus.MODEL_OFFER):
+            noted = atticus.alongside_note(task, started)
+            self.assertIn('Already running as background agents (never start them again; do the rest here): Rome research', noted)
+            self.assertEqual(noted.endswith(atticus.MODEL_OFFER), task.endswith(atticus.MODEL_OFFER))
+            self.assertEqual(atticus.alongside_note(noted, started), noted)   # once
+
+    def test_a_shell_command_in_a_tag_never_runs_shows_or_passes_as_done(self):
+        # Dec 9: "[do open -a Safari …]" matched no helper flag, ran nothing, was spoken, and the reply claimed Safari opened.
+        first = '[do open -a Safari "https://www.youtube.com/results?search_query=osteoporosis"]\n[do --show "https://example.com"] Opening Safari now.'
+        then = '[do --show --bg "https://www.youtube.com/results?search_query=osteoporosis"] It is open. [done]'
+        reply, _, sent, out = self.run_turns((first, first), (then, then))
+        self.assertEqual(self.calls, [('show', ('https://www.youtube.com/results?search_query=osteoporosis', True))])   # only the retried, valid tag ran
+        self.assertEqual(len(sent), 2)   # the bad tag went back as a failed action, so the model had to do it for real
+        back = sent[1]['message']['content'][0]['text']
+        self.assertIn('[do open -a Safari "https://www.youtube.com/results?search_query=osteoporosis"] failed: not run: a [do] tag takes a helper --flag', back)
+        self.assertIn('[do --show "https://example.com"] failed: not run', back)   # a failure stops the tags after it
+        self.assertEqual(reply, 'It is open.')
+        self.assertNotIn('open -a', out)   # never shown or spoken
+        self.assertEqual(atticus.unspent('[do open -a X] Hi [do --look] there [do echo hi]'), ' Hi there')
 
     def test_unlisted_flag_never_runs(self):
         self.assertEqual(atticus.do_action(['--fast', 'open Safari']), ('--fast is not an action; use Bash.', True))
