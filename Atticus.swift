@@ -782,6 +782,7 @@ struct SpeechSentences {
         return accepted
     }
 }
+let askRecordingLimit = 180.0   // seconds of one spoken ask before it stops listening
 func readAloudText(_ text: String) -> String {
     let clean = text.replacingOccurrences(of: #"(?m)^[ \t]*```graph[ \t]*(?:\n[\s\S]*?(?:^[ \t]*```[^\n]*|\z)|\z)"#, with: " Graph on screen. ", options: .regularExpression)
         .replacingOccurrences(of: #"```[\s\S]*?(?:```|$)|~~~[\s\S]*?(?:~~~|$)|`[^`]*(?:`|$)"#, with: " ", options: .regularExpression)
@@ -5280,7 +5281,7 @@ final class App: NSObject, WKScriptMessageHandler {
 
     func recordingLimit() {
         if let old = offerText { let partial = text; stopOfferInput(); text = old; if !picking { js("draft", partial) }; return }
-        if toggleTalk { review("Recording paused after 60 seconds. Review your words and press Return to send.") }
+        if toggleTalk { review("Recording paused after 3 minutes. Review your words and press Return to send.") }
         else { stop() }
     }
 
@@ -5395,7 +5396,7 @@ final class App: NSObject, WKScriptMessageHandler {
     }
 
     func rolloverSpeech(listeningID: Int) {
-        guard dictating, engine.isRunning, nextAnalyzer == nil, self.listenID == listeningID else { return }
+        guard engine.isRunning, nextAnalyzer == nil, self.listenID == listeningID else { return }   // long asks roll over too, not only dictation
         let next = beginSpeechSegment(text, listeningID: listeningID)
         nextFeed = next.feed; nextSpeechInputID = next.inputID; nextAnalyzer = next.analyzer
         nextReading = next.reading; nextSpeechSegment = next.segment
@@ -5628,8 +5629,8 @@ final class App: NSObject, WKScriptMessageHandler {
                 if clickTalk && text.isEmpty && held > 8 { t.invalidate(); if quietFollowUp { hush(); fadeIdleHandsFree(); return }; if offerText != nil { stopOfferInput(); return }; hush(); js("stopped", ""); if handsFree { fadeIdleHandsFree() }; return hide(after: 3) }   // nothing said: stop the mic quietly
                 if whisper && clickTalk && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && Date().timeIntervalSince(whisperVoice) >= 1.3 { t.invalidate(); return stop() }   // heard() is too late for the 1.3 s pause
                 if whisper { whisperTick(listeningID) }
-                else if dictating && held >= nextSpeechRollover { nextSpeechRollover += 50; rolloverSpeech(listeningID: listeningID) }
-                if !dictating && held > 60 { t.invalidate(); recordingLimit(); return }
+                else if held >= nextSpeechRollover { nextSpeechRollover += 50; rolloverSpeech(listeningID: listeningID) }
+                if !dictating && held > askRecordingLimit { t.invalidate(); recordingLimit(); return }   // a long spoken ask (a rambling first prompt) is not cut off at a minute
                 if !toggleTalk && !clickTalk && !f.isEmpty && !NSEvent.modifierFlags.isSuperset(of: f) { if dictating { dictateShortcut(false) } else { t.invalidate(); stop() } }
             }
         }

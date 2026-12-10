@@ -672,7 +672,7 @@ print("drawing reply input modes ok")
         source = (ROOT / 'Atticus.swift').read_text()
         self.assertIn('"typeRight": true, "talkMode": "hold"',source)
         self.assertNotIn('Prefs.str("input")', source)
-        self.assertIn('if !dictating && held > 60', source)
+        self.assertIn('if !dictating && held > askRecordingLimit', source)
         start=source[source.index('    func start()',source.index('final class App')):source.index('        quietAudio.begin',source.index('    func start()',source.index('final class App')))]
         self.assertIn('if typeOnly {',start)
         self.assertIn('Onboarding.permissionState($0) != 1',start)

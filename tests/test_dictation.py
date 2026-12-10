@@ -176,7 +176,7 @@ print("heard fixes ok")
         self.assertIn('let piece = tidyHeard(piece)', source[source.index('    func speechPiece('):source.index('    func rolloverSpeech(')])
         timer = source[source.index('Timer.scheduledTimer(withTimeInterval: 0.15'):source.index('    func heard(')]
         self.assertIn('rolloverSpeech(listeningID: listeningID)', timer)
-        self.assertIn('if !dictating && held > 60', timer)
+        self.assertIn('if !dictating && held > askRecordingLimit', timer)
 
     def test_verbatim_skips_ai_cleanup_uses_one_call_and_cancel_drops_result(self):
         source = (ROOT / 'Atticus.swift').read_text()
