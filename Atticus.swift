@@ -195,7 +195,7 @@ enum Prefs {
             ["name": "Technical", "text": "Precise terms, numbers and how it works. Name the tradeoff."],
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "guideSteps": "auto", "pageJS": false,
-        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
+        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196]   // say's words a minute; its own 175 dragged through spoken steps
@@ -3003,6 +3003,236 @@ final class ClickWebView: WKWebView {
 }
 
 final class KeyPanel: NSPanel { var keyable = true; override var canBecomeKey: Bool { keyable } }
+// The notch island: Atticus's status grows out of the MacBook's notch (a virtual one, top centre, on a display without one).
+// Compact: a label in the left wing and a live mark in the right. Expanded: the same band with a few lines below it.
+// Hidden: it shrinks back into the notch. Drawings, pointing and step cards stay where they point.
+enum NotchMode: Equatable { case hidden, listening, thinking, working, speaking, needsYou, done, dictating, failed }
+
+struct NotchGeometry {
+    let notchWidth: CGFloat, band: CGFloat, centerX: CGFloat, top: CGFloat, hasNotch: Bool
+    static func of(_ screen: NSScreen) -> NotchGeometry {
+        let f = screen.frame, inset = screen.safeAreaInsets.top
+        if inset > 0, let left = screen.auxiliaryTopLeftArea, let right = screen.auxiliaryTopRightArea {
+            let width = max(0, f.width - left.width - right.width)
+            return NotchGeometry(notchWidth: width, band: inset, centerX: f.minX + left.width + width / 2, top: f.maxY, hasNotch: true)
+        }
+        return NotchGeometry(notchWidth: 0, band: 32, centerX: f.midX, top: f.maxY, hasNotch: false)
+    }
+    static let wing: CGFloat = 118, expandedWidth: CGFloat = 440, radius: CGFloat = 14
+    var compactWidth: CGFloat { notchWidth + 2 * NotchGeometry.wing }
+    var restWidth: CGFloat { hasNotch ? notchWidth : 80 }   // hidden: back inside the notch
+    func frame(width: CGFloat, height: CGFloat) -> NSRect { NSRect(x: (centerX - width / 2).rounded(), y: top - height, width: width.rounded(), height: height.rounded()) }
+}
+
+// Bottom corners rounded, top edge flush with the screen's top so the black meets the notch with no seam.
+func notchPath(_ size: CGSize, radius: CGFloat) -> CGPath {
+    let r = min(radius, size.height / 2, size.width / 2), p = CGMutablePath()
+    p.move(to: CGPoint(x: 0, y: size.height)); p.addLine(to: CGPoint(x: size.width, y: size.height))
+    p.addLine(to: CGPoint(x: size.width, y: r)); p.addArc(center: CGPoint(x: size.width - r, y: r), radius: r, startAngle: 0, endAngle: -.pi / 2, clockwise: true)
+    p.addLine(to: CGPoint(x: r, y: 0)); p.addArc(center: CGPoint(x: r, y: r), radius: r, startAngle: -.pi / 2, endAngle: .pi, clockwise: true)
+    p.closeSubpath(); return p
+}
+
+func notchLabel(_ mode: NotchMode) -> String {
+    switch mode {
+    case .hidden: return ""
+    case .listening: return "Listening"
+    case .thinking: return "Thinking"
+    case .working: return "Working"
+    case .speaking: return "Speaking"
+    case .needsYou: return "Needs you"
+    case .done: return "Done"
+    case .dictating: return "Dictating"
+    case .failed: return "Something went wrong"
+    }
+}
+
+// "▸ Searching the web: Mana Mitra WhatsApp…" → "Searching the web…": a status fits the wing.
+func notchStep(_ step: String, limit: Int = 26) -> String {
+    var s = step.trimmingCharacters(in: .whitespacesAndNewlines)
+    if let colon = s.firstIndex(of: ":"), s.distance(from: s.startIndex, to: colon) >= 6 { s = String(s[..<colon]) }
+    s = s.trimmingCharacters(in: CharacterSet(charactersIn: " .…"))
+    if s.count > limit { s = String(s.prefix(limit - 1)).trimmingCharacters(in: .whitespaces) }
+    return s.isEmpty ? "Working" : s + "…"
+}
+
+final class NotchView: NSView {
+    let shape = CAShapeLayer(), glow = CAGradientLayer(), bars = (0..<4).map { _ in CALayer() }
+    let label = NSTextField(labelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
+    var band: CGFloat = 32, expanded = false
+    var entered: (() -> Void)?, exited: (() -> Void)?, clicked: (() -> Void)?
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true; layer?.masksToBounds = false
+        shape.fillColor = NSColor.black.cgColor; layer?.addSublayer(shape)
+        glow.type = .radial; glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1); glow.opacity = 0; layer?.addSublayer(glow)
+        for b in bars { b.cornerRadius = 1.5; b.backgroundColor = NSColor.white.cgColor; layer?.addSublayer(b) }
+        label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white; label.lineBreakMode = .byTruncatingTail
+        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.86, alpha: 1); detail.maximumNumberOfLines = 4
+        detail.lineBreakMode = .byTruncatingTail; detail.alphaValue = 0
+        addSubview(label); addSubview(detail)
+    }
+    required init?(coder: NSCoder) { nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func layout() {
+        super.layout()
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        shape.frame = bounds; shape.path = notchPath(bounds.size, radius: NotchGeometry.radius)
+        let y = bounds.height - band, mid = y + band / 2
+        label.frame = NSRect(x: 18, y: mid - 9, width: min(NotchGeometry.wing - 22, bounds.width / 2 - 20) + (expanded ? 120 : 0), height: 18)
+        for (i, b) in bars.enumerated() { b.bounds = CGRect(x: 0, y: 0, width: 3, height: 14); b.position = CGPoint(x: bounds.width - 46 + CGFloat(i) * 6, y: mid) }
+        glow.frame = CGRect(x: bounds.width - 70, y: mid - 30, width: 70, height: 60)
+        detail.frame = NSRect(x: 18, y: 12, width: bounds.width - 36, height: max(0, y - 16))
+        CATransaction.commit()
+    }
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas(); trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
+    }
+    override func mouseEntered(with event: NSEvent) { entered?() }
+    override func mouseExited(with event: NSEvent) { exited?() }
+    override func mouseDown(with event: NSEvent) { clicked?() }
+    // The live mark: bars that bounce (listening, speaking), breathe (thinking, working), or rest (done, needs you).
+    func mark(_ mode: NotchMode) {
+        let color: NSColor = switch mode {
+        case .speaking: NSColor(red: 1, green: 0.62, blue: 0.27, alpha: 1)
+        case .listening, .dictating: NSColor(red: 0.45, green: 0.78, blue: 1, alpha: 1)
+        case .thinking, .working: NSColor(red: 0.74, green: 0.62, blue: 1, alpha: 1)
+        case .needsYou: NSColor(red: 1, green: 0.84, blue: 0.3, alpha: 1)
+        case .done: NSColor(red: 0.4, green: 0.9, blue: 0.5, alpha: 1)
+        case .failed: NSColor(red: 1, green: 0.42, blue: 0.4, alpha: 1)
+        case .hidden: .clear
+        }
+        glow.colors = [color.withAlphaComponent(0.55).cgColor, color.withAlphaComponent(0).cgColor]
+        glow.opacity = mode == .speaking ? 1 : 0
+        let lively = [.listening, .speaking, .dictating].contains(mode), breathing = [.thinking, .working, .needsYou].contains(mode)
+        for (i, b) in bars.enumerated() {
+            b.removeAllAnimations(); b.backgroundColor = color.cgColor
+            guard lively || breathing else { b.transform = CATransform3DMakeScale(1, [0.35, 0.6, 0.6, 0.35][i], 1); continue }
+            let a = CABasicAnimation(keyPath: "transform.scale.y")
+            a.fromValue = lively ? 0.25 : 0.3; a.toValue = lively ? [0.8, 1, 0.65, 0.9][i] : 0.55
+            a.duration = lively ? [0.42, 0.33, 0.5, 0.38][i] : 0.9; a.autoreverses = true; a.repeatCount = .infinity
+            a.timeOffset = Double(i) * (lively ? 0.11 : 0.18); a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            b.add(a, forKey: "live")
+        }
+    }
+}
+
+final class NotchIsland: NSObject {
+    let panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 32), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
+    let view = NotchView(frame: NSRect(x: 0, y: 0, width: 300, height: 32))
+    private(set) var mode: NotchMode = .hidden
+    private(set) var text = "", detail = ""
+    private var geometry: NotchGeometry?, hovering = false, lastTap = Date.distantPast, gen = 0
+    var onClick: (() -> Void)?
+    var enabled: Bool { Prefs.bool("notch") }
+    override init() {
+        super.init()
+        panel.keyable = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
+        panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false; panel.isMovable = false
+        panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // over the menu bar and Atticus's box
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
+        panel.contentView = view; applySharing(panel)
+        view.entered = { [weak self] in self?.hover(true) }
+        view.exited = { [weak self] in self?.hover(false) }
+        view.clicked = { [weak self] in self?.tap(.levelChange); if let open = self?.onClick { open() } else { app.show() } }   // the full chat opens from the notch
+    }
+    // A light tap on the Force Touch trackpad as the notch peeks; at most one per 0.3 s, so passing over it never buzzes.
+    func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
+        guard Prefs.bool("notchHaptics"), Date().timeIntervalSince(lastTap) > 0.3 else { return }
+        lastTap = Date(); NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+    }
+    func hover(_ on: Bool) {
+        guard hovering != on else { return }
+        hovering = on
+        if on { tap() }
+        layout(animate: true)
+    }
+    func set(_ mode: NotchMode, _ text: String? = nil, detail: String? = nil) {
+        guard enabled || mode == .hidden else { return }
+        gen += 1
+        let changed = mode != self.mode
+        self.mode = mode; self.text = text ?? notchLabel(mode)
+        if let detail { self.detail = detail } else if changed && [.listening, .dictating].contains(mode) { self.detail = "" }
+        view.label.stringValue = self.text; view.detail.stringValue = self.detail
+        if changed { view.mark(mode) }
+        if changed && mode == .needsYou { tap(.generic) }
+        layout(animate: true)
+    }
+    func setDetail(_ s: String) {
+        guard mode != .hidden, s != detail else { return }
+        detail = s; view.detail.stringValue = s; layout(animate: true)
+    }
+    func finish(_ mode: NotchMode = .done, _ text: String? = nil, after seconds: Double = 2.5) {
+        set(mode, text)
+        let g = gen
+        DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
+            guard let self, g == gen, !hovering else { return }
+            set(.hidden)
+        }
+    }
+    func collapse() { if mode != .hidden { set(.hidden) } }
+    private var expanded: Bool { mode != .hidden && !detail.isEmpty && (hovering || [.listening, .needsYou].contains(mode)) }
+    func layout(animate: Bool) {
+        let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
+        guard let screen else { return }
+        let g = NotchGeometry.of(screen); geometry = g
+        view.band = g.band; view.expanded = expanded
+        let f: NSRect
+        if mode == .hidden {
+            f = g.frame(width: g.restWidth, height: g.band)
+        } else if expanded {
+            let width = max(g.compactWidth, NotchGeometry.expandedWidth)
+            let size = view.detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width - 36, height: 200)).height ?? 18
+            f = g.frame(width: width, height: g.band + min(size, 72) + 20)
+        } else {
+            f = g.frame(width: g.compactWidth, height: g.band)
+        }
+        if mode != .hidden && !panel.isVisible {   // grows out of the notch
+            panel.setFrame(g.frame(width: g.restWidth, height: g.band), display: false); panel.alphaValue = 1; panel.orderFrontRegardless()
+        }
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        NSAnimationContext.runAnimationGroup({ c in
+            c.duration = animate && !reduce ? 0.32 : 0; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1.05)
+            c.allowsImplicitAnimation = true
+            panel.animator().setFrame(f, display: true)
+            view.label.animator().alphaValue = mode == .hidden ? 0 : 1
+            view.detail.animator().alphaValue = expanded ? 1 : 0
+            if !g.hasNotch { panel.animator().alphaValue = mode == .hidden ? 0 : 1 }
+        }) { [weak self] in
+            guard let self, mode == .hidden else { return }
+            panel.orderOut(nil); hovering = false
+        }
+    }
+    // The box's messages, read for the notch: one place follows every status the box shows.
+    func observe(_ call: String, _ arg: Any?) {
+        let s = arg as? String
+        switch call {
+        case "listen": if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
+        case "words", "heard": if [.listening, .dictating].contains(mode), let s { setDetail(s) }
+        case "think", "thinking": if mode != .speaking { set(.thinking, detail: detail) }
+        case "line":
+            guard let s else { return }
+            if s.hasPrefix("▸ ") { if mode != .speaking { set(.working, notchStep(String(s.dropFirst(2)))) } }
+            else if s.hasPrefix("✓") { let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines); if mode != .speaking { finish(.done, nil, after: 3) }; detail = String(a.prefix(240)); view.detail.stringValue = detail }
+        case "ask", "pick", "question": set(.needsYou, nil, detail: (arg as? [Any])?.first as? String ?? (arg as? [String: Any])?["q"] as? String ?? detail)
+        case "permission": if let s, !s.isEmpty { set(.needsYou, nil, detail: s) }
+        case "drawing": if arg as? Bool == true, mode != .speaking { set(.working, "Drawing…") }
+        case "dictate": if arg as? Bool == true { set(.dictating) } else if mode == .dictating { collapse() }
+        case "dictated": finish(.done, "Typed", after: 1.2)
+        case "error": finish(.failed, nil, after: 3)
+        case "stopped": collapse()
+        case "finished": if mode == .thinking || mode == .working { finish(.done, nil, after: 3) }
+        case "visible": if arg as? Bool == false, mode != .speaking { collapse() }
+        default: break
+        }
+    }
+    func speaking(_ on: Bool) {
+        if on { if mode != .speaking { set(.speaking) } }
+        else if mode == .speaking { finish(.done, nil, after: 1.5) }
+    }
+}
+
 
 // Mini screen: local window-only buffers stay in a native layer, underneath the transparent web controls.
 final class PassView: NSView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }   // shows, never takes the click
@@ -4061,6 +4291,7 @@ enum Motion {
 
 final class App: NSObject, WKScriptMessageHandler {
     let mini = MiniScreen()
+    let notch = NotchIsland()
     let quietAudio = AudioQuiet(layer: CoreAudioVolume(), changed: AudioRecovery.changed)
     let panel = KeyPanel(contentRect: NSRect(x: 0, y: 0, width: boxWidth(Prefs.num("boxW"), mouseScreen.visibleFrame), height: 76),
                         styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
@@ -4432,11 +4663,12 @@ final class App: NSObject, WKScriptMessageHandler {
         voiceAhead = nil; voice = v
         v.play(started: { [weak self] in
             guard let self else { return }
-            speechTrace?.mark("first_sound"); makeAhead()
+            speechTrace?.mark("first_sound"); makeAhead(); notch.speaking(true)
             if !voiceTimed { voiceTimed = true; NSLog("Ask timing: first sentence sounding at %.3f", Date().timeIntervalSince1970) }
         }) { [weak self] in
             guard let self, self.voice === v else { return }
             self.voice = nil; self.speakNext()
+            if self.voice == nil && self.speechQueue.isEmpty { self.notch.speaking(false) }
             self.cueEnds = max(self.cueEnds, Date().addingTimeInterval(0.3)); self.hide(after: 2)
         }
     }
@@ -4458,6 +4690,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if v?.isRunning == true { v?.terminate() }
         voiceAhead?.terminate(); voiceAhead = nil
         if inlineVoice { drawing.stopVoice() }
+        notch.speaking(false)
         drawing.driven = false   // a drawing that was waiting on the voice steps on by its reading time
         let data = pendingDrawings[drawQueued.guide]; pendingDrawings.removeAll()
         if let data, drawing.update(data) { leadToDrawing() }
@@ -4936,6 +5169,7 @@ final class App: NSObject, WKScriptMessageHandler {
 
     func js(_ call: String, _ arg: Any? = nil) {
         callJS(web, "ui." + call, arg.map { [$0] } ?? [])
+        notch.observe(call, arg)
         if onboarding.win != nil { callJS(onboarding.web, "ob.app", [call] + (arg.map { [$0] } ?? [])) }   // setup's Try it step follows the box
     }
     var pointerNext: String?, pointerBusy = false, pointerHand = false
@@ -8345,6 +8579,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "improve" { Prefs.set("improveAsked", true) }   // any answer, here or in setup or the card, is the answer
         if k == "speak" { app.unwarm(); if v as? Bool == false { app.shush() } }
         if k == "hideWhenSharing" { NSApp.windows.forEach(applySharing) }
+        if k == "notch", v as? Bool == false { app.notch.collapse() }
         if k == "menuIcon" { bar.item.isVisible = v as? Bool == true }
         if k == "paused" { if v as? Bool == true { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; bar.paint() }
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
