@@ -3003,7 +3003,7 @@ final class ClickWebView: WKWebView {
     }
 }
 
-final class KeyPanel: NSPanel { var keyable = true; override var canBecomeKey: Bool { keyable } }
+final class KeyPanel: NSPanel { var keyable = true; var held: (() -> Bool)?; override var canBecomeKey: Bool { keyable }; override func orderFrontRegardless() { if held?() == true { return }; super.orderFrontRegardless() } }   // held: the notch shows it instead
 // The notch island: Atticus's status grows out of the MacBook's notch (a virtual one, top centre, on a display without one).
 // Compact: a label in the left wing and a live mark in the right. Expanded: the same band with a few lines below it.
 // Hidden: it shrinks back into the notch. Drawings, pointing and step cards stay where they point.
@@ -3070,7 +3070,7 @@ final class NotchView: NSView {
         glow.type = .radial; glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1); glow.opacity = 0; layer?.addSublayer(glow)
         for b in bars { b.cornerRadius = 1.5; b.backgroundColor = NSColor.white.cgColor; layer?.addSublayer(b) }
         label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white; label.lineBreakMode = .byTruncatingTail
-        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.86, alpha: 1); detail.maximumNumberOfLines = 4
+        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.86, alpha: 1); detail.maximumNumberOfLines = 9
         detail.lineBreakMode = .byTruncatingTail; detail.alphaValue = 0
         addSubview(label); addSubview(detail)
     }
@@ -3129,6 +3129,11 @@ final class NotchIsland: NSObject {
     private var geometry: NotchGeometry?, hovering = false, lastTap = Date.distantPast, gen = 0
     var onClick: (() -> Void)?
     var enabled: Bool { Prefs.bool("notch") }
+    private(set) var boxWanted = false   // Allow, Pick one and questions still need their buttons: only then does the box appear
+    func wantBox() {
+        boxWanted = true
+        DispatchQueue.main.async { if !app.panel.isVisible { app.show() } }
+    }
     override init() {
         super.init()
         panel.keyable = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
@@ -3139,7 +3144,8 @@ final class NotchIsland: NSObject {
         let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
-        view.clicked = { [weak self] in self?.tap(.levelChange); if let open = self?.onClick { open() } else { app.show() } }   // the full chat opens from the notch
+        view.clicked = { [weak self] in self?.tap(.levelChange); if let open = self?.onClick { open() } else { app.interruptToListen() } }   // a click talks, as the shortcut does
+        DispatchQueue.main.async { app.panel.held = { [weak self] in Prefs.str("corner") == "notch" && self?.boxWanted != true } }   // no chat box: the notch is the box
     }
     // A light tap on the Force Touch trackpad as the notch peeks; at most one per 0.3 s, so passing over it never buzzes.
     func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
@@ -3179,6 +3185,7 @@ final class NotchIsland: NSObject {
     func set(_ mode: NotchMode, _ text: String? = nil, detail: String? = nil) {
         guard enabled || mode == .hidden else { return }
         gen += 1
+        if [.hidden, .listening, .dictating].contains(mode) { boxWanted = false }
         let changed = mode != self.mode
         self.mode = mode; self.text = text ?? notchLabel(mode)
         if let detail { self.detail = detail } else if changed && [.listening, .dictating].contains(mode) { self.detail = "" }
@@ -3200,7 +3207,7 @@ final class NotchIsland: NSObject {
         }
     }
     func collapse() { if mode != .hidden { set(.hidden) } }
-    private var expanded: Bool { mode != .hidden && !detail.isEmpty && (hovering || [.peek, .listening, .needsYou].contains(mode)) }
+    private var expanded: Bool { mode != .hidden && !detail.isEmpty && (hovering || [.peek, .listening, .needsYou, .speaking, .done].contains(mode)) }
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
@@ -3212,7 +3219,7 @@ final class NotchIsland: NSObject {
         } else if expanded {
             let width = max(g.compactWidth, NotchGeometry.expandedWidth)
             let size = view.detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width - 36, height: 200)).height ?? 18
-            f = g.frame(width: width, height: g.band + min(size, 72) + 20)
+            f = g.frame(width: width, height: g.band + min(size, 168) + 20)
         } else {
             f = g.frame(width: g.compactWidth, height: g.band)
         }
@@ -3241,10 +3248,15 @@ final class NotchIsland: NSObject {
         case "think", "thinking": if mode != .speaking { set(.thinking, detail: detail) }
         case "line":
             guard let s else { return }
+            if s.hasPrefix("… ") { let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n"); if !a.isEmpty { detail = String(a.suffix(600)); view.detail.stringValue = detail; if mode == .speaking || hovering { layout(animate: false) } }; return }   // the answer as it streams
             if s.hasPrefix("▸ ") { if mode != .speaking { set(.working, notchStep(String(s.dropFirst(2)))) } }
-            else if s.hasPrefix("✓") { let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines); if mode != .speaking { finish(.done, nil, after: 3) }; detail = String(a.prefix(240)); view.detail.stringValue = detail }
-        case "ask", "pick", "question": set(.needsYou, nil, detail: (arg as? [Any])?.first as? String ?? (arg as? [String: Any])?["q"] as? String ?? detail)
-        case "permission": if let s, !s.isEmpty { set(.needsYou, nil, detail: s) }
+            else if s.hasPrefix("✓") {   // the answer itself, in the notch: it stays long enough to read
+                let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
+                detail = String(a.prefix(600)); view.detail.stringValue = detail
+                if mode != .speaking { finish(.done, nil, after: readingTime) } else { layout(animate: true) }
+            }
+        case "ask", "pick", "question": set(.needsYou, nil, detail: (arg as? [Any])?.first as? String ?? (arg as? [String: Any])?["q"] as? String ?? detail); wantBox()
+        case "permission": if let s, !s.isEmpty { set(.needsYou, nil, detail: s); wantBox() }
         case "drawing": if arg as? Bool == true, mode != .speaking { set(.working, "Drawing…") }
         case "dictate": if arg as? Bool == true { set(.dictating) } else if mode == .dictating { collapse() }
         case "dictated": finish(.done, "Typed", after: 1.2)
@@ -3255,9 +3267,10 @@ final class NotchIsland: NSObject {
         default: break
         }
     }
+    var readingTime: Double { max(4, min(20, Double(detail.count) / 14)) }
     func speaking(_ on: Bool) {
-        if on { if mode != .speaking { set(.speaking) } }
-        else if mode == .speaking { finish(.done, nil, after: 1.5) }
+        if on { if mode != .speaking { set(.speaking, nil, detail: detail) } }
+        else if mode == .speaking { finish(.done, nil, after: max(3, readingTime / 2)) }
     }
 }
 
