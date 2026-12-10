@@ -220,6 +220,7 @@ enum Prefs {
         if values["dictateHotkeyLabel"] as? String == "", values["dictateHotkeyOff"] as? Bool != true, (values["hotkeyMods"] as? Int ?? 0) & (1 << 20) == 0 {
             values["dictateHotkeyCode"] = -2; values["dictateHotkeyMods"] = 1 << 20; values["dictateHotkeyLabel"] = "fn"
         }
+        values["corner"] = values["notch"] as? Bool == false ? (saved["corner"] as? String ?? "top-left") : "notch"   // the box hangs from the notch while the notch shows status
         return values   // persisted with the next preference write; legacy keys remain readable
     }()
     @discardableResult static func set(_ k: String, _ v: Any) -> Bool {   // false: not on disk, so the old value stays too
@@ -3006,7 +3007,7 @@ final class KeyPanel: NSPanel { var keyable = true; override var canBecomeKey: B
 // The notch island: Atticus's status grows out of the MacBook's notch (a virtual one, top centre, on a display without one).
 // Compact: a label in the left wing and a live mark in the right. Expanded: the same band with a few lines below it.
 // Hidden: it shrinks back into the notch. Drawings, pointing and step cards stay where they point.
-enum NotchMode: Equatable { case hidden, listening, thinking, working, speaking, needsYou, done, dictating, failed }
+enum NotchMode: Equatable { case hidden, peek, listening, thinking, working, speaking, needsYou, done, dictating, failed }
 
 struct NotchGeometry {
     let notchWidth: CGFloat, band: CGFloat, centerX: CGFloat, top: CGFloat, hasNotch: Bool
@@ -3036,6 +3037,7 @@ func notchPath(_ size: CGSize, radius: CGFloat) -> CGPath {
 func notchLabel(_ mode: NotchMode) -> String {
     switch mode {
     case .hidden: return ""
+    case .peek: return "Atticus"
     case .listening: return "Listening"
     case .thinking: return "Thinking"
     case .working: return "Working"
@@ -3102,6 +3104,7 @@ final class NotchView: NSView {
         case .done: NSColor(red: 0.4, green: 0.9, blue: 0.5, alpha: 1)
         case .failed: NSColor(red: 1, green: 0.42, blue: 0.4, alpha: 1)
         case .hidden: .clear
+        case .peek: NSColor(white: 1, alpha: 0.7)
         }
         glow.colors = [color.withAlphaComponent(0.55).cgColor, color.withAlphaComponent(0).cgColor]
         glow.opacity = mode == .speaking ? 1 : 0
@@ -3133,14 +3136,39 @@ final class NotchIsland: NSObject {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // over the menu bar and Atticus's box
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.contentView = view; applySharing(panel)
-        view.entered = { [weak self] in self?.hover(true) }
-        view.exited = { [weak self] in self?.hover(false) }
+        let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
+        NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
+        NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
         view.clicked = { [weak self] in self?.tap(.levelChange); if let open = self?.onClick { open() } else { app.show() } }   // the full chat opens from the notch
     }
     // A light tap on the Force Touch trackpad as the notch peeks; at most one per 0.3 s, so passing over it never buzzes.
     func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
         guard Prefs.bool("notchHaptics"), Date().timeIntervalSince(lastTap) > 0.3 else { return }
         lastTap = Date(); NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
+        NSLog("Notch: haptic tap (%@)", NSApp.isActive ? "active" : "in background")   // app.err shows whether the tap was asked for
+    }
+    // The pointer reaching the notch: an idle notch peeks with a hint; a live one shows its words. Leaving folds a peek away.
+    private var leaving: DispatchWorkItem?
+    func pointerMoved() {
+        guard enabled else { return }
+        let p = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return }
+        let g = NotchGeometry.of(screen)
+        let hot = mode == .hidden
+            ? NSRect(x: g.centerX - max(g.notchWidth, 160) / 2, y: g.top - (g.hasNotch ? g.band : 4), width: max(g.notchWidth, 160), height: g.hasNotch ? g.band : 4)
+            : panel.frame.insetBy(dx: -2, dy: -2)
+        let inside = NSMouseInRect(p, hot, false)
+        if inside {
+            leaving?.cancel(); leaving = nil
+            if mode == .hidden { hovering = true; tap(); set(.peek, nil, detail: "Hold \(Prefs.str("hotkeyLabel")) to talk, or click to type") }
+            else if !hovering { hover(true) }
+        } else if hovering, leaving == nil {
+            let w = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                leaving = nil; hover(false); if mode == .peek { set(.hidden) }
+            }
+            leaving = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+        }
     }
     func hover(_ on: Bool) {
         guard hovering != on else { return }
@@ -3172,7 +3200,7 @@ final class NotchIsland: NSObject {
         }
     }
     func collapse() { if mode != .hidden { set(.hidden) } }
-    private var expanded: Bool { mode != .hidden && !detail.isEmpty && (hovering || [.listening, .needsYou].contains(mode)) }
+    private var expanded: Bool { mode != .hidden && !detail.isEmpty && (hovering || [.peek, .listening, .needsYou].contains(mode)) }
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
@@ -4553,7 +4581,8 @@ final class App: NSObject, WKScriptMessageHandler {
         // A temporary screen clamp is not a resize: restore the preferred width when space returns.
         if !pillOn && !tiny && !dragging {
             let w = boxWidth(Prefs.num("boxW"), screen.visibleFrame)
-            if Prefs.str("corner") == "top-right" { f.origin.x = f.maxX - w }
+            if Prefs.str("corner") == "notch" { f.origin.x = screen.frame.midX - w / 2 }   // stays centred under the notch as it resizes
+            else if Prefs.str("corner") == "top-right" { f.origin.x = f.maxX - w }
             f.size.width = w
         }
         let height = drawing.active && !dragging ? max(76,min(bounds.height,f.maxY-bounds.minY)) : bounds.height
@@ -5210,6 +5239,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if !pillOn && !tiny { f.size.width = boxWidth(Prefs.num("boxW"), vf) }   // tiny: minimized to the 36 px circle
         f.origin = NSPoint(x: Prefs.str("corner") == "top-right" ? vf.maxX - f.width - 14 : vf.minX + 14, y: vf.maxY - f.height - 10)
         if !pillOn, let p = spot?.0 { f.origin = NSPoint(x: p.x, y: p.y - f.height) }
+        if Prefs.str("corner") == "notch" { f.origin = NSPoint(x: screen.frame.midX - f.width / 2, y: vf.maxY - f.height - 6) }   // the chat hangs from the notch (a MacBook notch is centred)
         frame(f, on: screen)
         panel.alphaValue = 0
         panel.orderFrontRegardless()
@@ -8579,7 +8609,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "improve" { Prefs.set("improveAsked", true) }   // any answer, here or in setup or the card, is the answer
         if k == "speak" { app.unwarm(); if v as? Bool == false { app.shush() } }
         if k == "hideWhenSharing" { NSApp.windows.forEach(applySharing) }
-        if k == "notch", v as? Bool == false { app.notch.collapse() }
+        if k == "notch" { Prefs.d["corner"] = v as? Bool == false ? "top-left" : "notch"; if v as? Bool == false { app.notch.collapse() } }
         if k == "menuIcon" { bar.item.isVisible = v as? Bool == true }
         if k == "paused" { if v as? Bool == true { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; bar.paint() }
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
