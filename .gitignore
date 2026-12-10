@@ -38,3 +38,7 @@ docs/film-poster.png
 /test-artifacts/
 # Devbox generated artifacts
 .devbox/
+
+# Local reference material and generated output
+video ref/
+graphify-out/

@@ -1616,6 +1616,7 @@ final class DrawingPanel: NSPanel {
 struct DrawingShape: Codable {
     let kind: String
     var rect: [Double]?, at: [Double]?, points: [[Double]]?, text: String?, color: String?, size: String?, fill: Bool?, curve: Bool?, smooth: Bool?, dashed: Bool?
+    var loop: Bool? = nil   // move: act the path out there and back
     var geometry: String?   // coordinate-only provenance from the model boundary
     func logGeometry(ink: CGRect?, step: Int, backingScale: CGFloat?) {
         guard let raw = geometry?.data(using:.utf8),
@@ -1838,6 +1839,8 @@ final class DrawingView: NSView {
         for (i, shape) in shapes.enumerated() where shape.kind != "text" {
             currentShape = i
             let color = colors[shape.color ?? "red"] ?? .systemRed
+            if shape.kind == "clicks" { continue }   // showStep expands a run into rings and the pointer
+            if ScreenDrawing.motion(shape) { pen += motion(shape,color:color,animate:animate,at:start+pen,dim:dim,add:{ add($0,$1) }); continue }
             let path = CGMutablePath()
             var hand = ScreenDrawing.Hand((shape.rect.map { [[$0[0],$0[1]],[$0[2],$0[3]]] } ?? shape.points ?? []).map { CGPoint(x:$0[0],y:$0[1]) })
             if let v = shape.rect {
@@ -1952,9 +1955,88 @@ final class DrawingView: NSView {
         return drawn
     }
 }
+extension DrawingView {
+    // Motion marks teach how something moves: `move` glides a pointer along the path (a muscle shortening, the order to click),
+    // `flow` streams arrowheads along it until the step changes (blood, air, current). They take no clicks: the user's app keeps them.
+    // Returns the pen time this mark holds before the next one draws.
+    func motion(_ shape: DrawingShape, color: NSColor, animate: Bool, at begin: CFTimeInterval, dim: Bool, add: (CALayer, CGRect) -> Void) -> CFTimeInterval {
+        guard let samples = shape.points, samples.count >= 2 else { return 0 }
+        let points = ScreenDrawing.pathPoints(samples,smooth:true).map { CGPoint(x:$0.x-origin.x,y:$0.y-origin.y) }
+        let track = CGMutablePath(); track.move(to:points[0])
+        for j in stride(from:1,to:points.count-2,by:3) { track.addCurve(to:points[j+2],control1:points[j],control2:points[j+1]) }
+        let length = ScreenDrawing.length(shape), still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let guide = CAShapeLayer(); guide.path = track; guide.fillColor = NSColor.clear.cgColor
+        guide.strokeColor = color.withAlphaComponent(shape.kind == "flow" ? 0.4 : 0.55).cgColor; guide.lineWidth = shape.kind == "flow" ? 5 : 2.5
+        guide.lineCap = .round; guide.lineDashPattern = shape.kind == "flow" ? nil : [1,7]
+        add(guide,track.boundingBoxOfPath.insetBy(dx:-4,dy:-4))
+        if shape.kind == "flow" {
+            let count = Int(min(14,max(4,length/48))), seconds = Double(min(6,max(1.6,length/130)))
+            for k in 0..<count {
+                let head = CAShapeLayer(), wing = CGMutablePath()   // a small arrowhead that turns with the path
+                wing.move(to:CGPoint(x:6,y:0)); wing.addLine(to:CGPoint(x:-5,y:-5)); wing.addLine(to:CGPoint(x:-2,y:0)); wing.addLine(to:CGPoint(x:-5,y:5)); wing.closeSubpath()
+                head.path = wing; head.fillColor = color.cgColor; head.strokeColor = NSColor.white.withAlphaComponent(0.9).cgColor; head.lineWidth = 1
+                head.shadowColor = NSColor.black.cgColor; head.shadowOpacity = 0.4; head.shadowRadius = 1.5
+                let fraction = Double(k)/Double(count)
+                let (spot,angle) = point(on:points,at:fraction)
+                head.position = spot; head.setAffineTransform(CGAffineTransform(rotationAngle:angle))   // a still head still faces downstream
+                add(head,CGRect(x:head.position.x-7,y:head.position.y-7,width:14,height:14))
+                guard !still, !dim else { continue }
+                let ride = CAKeyframeAnimation(keyPath:"position"); ride.path = track; ride.calculationMode = .paced; ride.rotationMode = .rotateAuto
+                let fade = CAKeyframeAnimation(keyPath:"opacity"); fade.values = [0,1,1,0]; fade.keyTimes = [0,0.08,0.9,1]
+                let group = CAAnimationGroup(); group.animations = [ride,fade]; group.duration = seconds; group.repeatCount = .infinity
+                group.timeOffset = seconds*fraction; group.beginTime = animate ? begin : 0; group.isRemovedOnCompletion = false
+                head.add(group,forKey:"flow")
+            }
+            if animate {   // the stream's channel draws in first, quickly
+                let draw = CABasicAnimation(keyPath:"strokeEnd"); draw.fromValue = 0; draw.toValue = 1; draw.duration = 0.35; draw.beginTime = begin; draw.fillMode = .backwards
+                guide.add(draw,forKey:"draw")
+            }
+            return animate ? 0.35 : 0
+        }
+        // move: the macOS arrow, its tip on the path, with a soft ring where it touches
+        let arrow = CGMutablePath()
+        arrow.addLines(between:[CGPoint(x:0,y:0),CGPoint(x:0,y:19),CGPoint(x:5,y:14.5),CGPoint(x:8.5,y:22),CGPoint(x:11.5,y:20.7),CGPoint(x:8.2,y:13.4),CGPoint(x:14.5,y:13.4)]); arrow.closeSubpath()
+        let hand = CALayer(), glow = CAShapeLayer(), body = CAShapeLayer()
+        glow.path = CGPath(ellipseIn:CGRect(x:-11,y:-11,width:22,height:22),transform:nil); glow.fillColor = color.withAlphaComponent(0.28).cgColor
+        glow.strokeColor = color.withAlphaComponent(0.8).cgColor; glow.lineWidth = 1.5
+        body.path = arrow; body.fillColor = color.cgColor; body.strokeColor = NSColor.white.cgColor; body.lineWidth = 1.6; body.lineJoin = .round
+        body.shadowColor = NSColor.black.cgColor; body.shadowOpacity = 0.5; body.shadowRadius = 2.5; body.shadowOffset = CGSize(width:0,height:1.5)
+        hand.addSublayer(glow); hand.addSublayer(body); hand.zPosition = 2
+        let end = shape.loop == true ? points[0] : points[points.count-1]
+        hand.position = end
+        add(hand,CGRect(x:end.x-12,y:end.y-12,width:30,height:36))
+        guard animate, !still else { return 0 }
+        let seconds = Double(min(5,max(1.1,length/200))), rounds: Float = shape.loop == true ? 3 : 1
+        let ride = CAKeyframeAnimation(keyPath:"position"); ride.path = track; ride.calculationMode = .paced
+        ride.timingFunction = ScreenDrawing.penEase; ride.duration = seconds; ride.beginTime = begin; ride.fillMode = .backwards
+        ride.autoreverses = shape.loop == true; ride.repeatCount = rounds
+        hand.add(ride,forKey:"move")
+        let pulse = CABasicAnimation(keyPath:"transform.scale"); pulse.fromValue = 1; pulse.toValue = 1.35; pulse.duration = 0.5; pulse.autoreverses = true
+        pulse.repeatCount = .infinity; pulse.beginTime = begin; glow.add(pulse,forKey:"pulse")
+        if shape.loop != true {   // the trail inks in behind the pointer
+            let draw = CABasicAnimation(keyPath:"strokeEnd"); draw.fromValue = 0; draw.toValue = 1; draw.duration = seconds; draw.timingFunction = ScreenDrawing.penEase
+            draw.beginTime = begin; draw.fillMode = .backwards; guide.add(draw,forKey:"draw")
+        }
+        return seconds * Double(rounds) * (shape.loop == true ? 2 : 1)
+    }
+    // A point part way along the smoothed path (through its controls' ends), and the way it heads there, for a still arrowhead.
+    func point(on points: [CGPoint], at fraction: Double) -> (CGPoint, CGFloat) {
+        let ends = stride(from:0,to:points.count,by:3).map { points[$0] }
+        let runs = zip(ends,ends.dropFirst()).map { hypot($1.x-$0.x,$1.y-$0.y) }, total = runs.reduce(0,+)
+        var left = CGFloat(fraction)*total
+        for (i,run) in runs.enumerated() {
+            let a = ends[i], b = ends[i+1]
+            if left <= run, run > 0 { let t = left/run; return (CGPoint(x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t),atan2(b.y-a.y,b.x-a.x)) }
+            left -= run
+        }
+        let n = ends.count
+        return (ends.last ?? .zero, n > 1 ? atan2(ends[n-1].y-ends[n-2].y,ends[n-1].x-ends[n-2].x) : 0)
+    }
+}
 // One step's text beside its marks: a dark card whose notch points at them, with Back / Next.
 final class DrawingCalloutView: NSView {
     var onBack: (() -> Void)?, onNext: (() -> Void)?, onClose: (() -> Void)?
+    static var finishTitle = "Done"   // "I did it" while a walkthrough waits on the user: it reports the step, never closes the guide
     static let font = NSFont.systemFont(ofSize:14,weight:.medium), notch: CGFloat = 7, margin: CGFloat = 12
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -2048,9 +2130,10 @@ final class DrawingCalloutView: NSView {
             y += height + 12
         }
         let last = step >= total && page >= pages
-        let next = NSButton(title:last ? "Done" : "Next",target:self,action:#selector(nextStep))
-        next.bezelStyle = .rounded; next.bezelColor = .systemBlue; next.frame = CGRect(x:card.maxX-16-68,y:y,width:68,height:26)
-        next.setAccessibilityLabel(last ? "Done" : "Next step"); addSubview(next)
+        let finish = last ? Self.finishTitle : "Next", wide: CGFloat = finish.count > 6 ? 84 : 68
+        let next = NSButton(title:finish,target:self,action:#selector(nextStep))
+        next.bezelStyle = .rounded; next.bezelColor = .systemBlue; next.frame = CGRect(x:card.maxX-16-wide,y:y,width:wide,height:26)
+        next.setAccessibilityLabel(last ? (Self.finishTitle == "Done" ? "Done" : "I did this step") : "Next step"); addSubview(next)
         if total > 1 || pages > 1 {
             let back = NSButton(title:"Back",target:self,action:#selector(backStep))
             back.bezelStyle = .rounded; back.isEnabled = step > 1 || page > 1; back.frame = CGRect(x:next.frame.minX-8-68,y:y,width:68,height:26)
@@ -2079,9 +2162,12 @@ final class ScreenDrawing {
     var driven = false   // the answer's read-aloud shows each step as its sentence starts: no own voice or timed steps
     var dismissedGuide: String?   // Plip Scene.dismiss: late marks from the dismissed scene stay gone
     var autoSteps: () -> Bool = { true }
+    var inWalkthrough: (() -> Bool)?
+    var tapIndex = 0   // a `clicks` step: which of its spots the user clicks next
     var passed = -1   // the last waiting step the user did: a streamed answer's step after it may come later
     var waited: (() -> Void)?   // narration held at a waiting step goes on
     var waiting: Bool { request.map { $0.steps.indices.contains(index) && $0.steps[index].wait == true } == true && passed < index }
+    static func holdFile(_ cancel: String) -> String { (cancel as NSString).deletingLastPathComponent + "/guide-hold" }
     static func clickFile(_ cancel: String) -> String { (cancel as NSString).deletingLastPathComponent + "/guide-clicked" }   // a walkthrough's watch counts the click as the change
     var timer: Timer?, monitors: [Any] = [], voice: Process?, element: AXUIElement?, originalValue: CFTypeRef?
     var target: DrawingWindow?, hit: CGRect?, deadline = Date.distantPast, ready = Date.distantPast, shownAt = Date.distantPast
@@ -2219,6 +2305,23 @@ final class ScreenDrawing {
             return nil
         }
     }
+    static func motion(_ s: DrawingShape) -> Bool { s.kind == "move" || s.kind == "flow" || s.kind == "clicks" }
+    // A `clicks` run as it stands: a small ring on each spot still to click, numbered, and the pointer flying to the next one.
+    // A finished run (an earlier step) leaves nothing: what the user clicked is on screen in their app.
+    static func expandClicks(_ shapes: [DrawingShape], progress: Int, from: CGPoint?) -> [DrawingShape] {
+        shapes.flatMap { s -> [DrawingShape] in
+            guard s.kind == "clicks", let spots = s.points else { return [s] }
+            guard spots.indices.contains(progress) else { return [] }
+            let color = s.color ?? "green"
+            var out = spots.enumerated().dropFirst(progress).flatMap { i, p -> [DrawingShape] in
+                [DrawingShape(kind:"circle",rect:[p[0]-7,p[1]-7,14,14],color:color,dashed:i > progress ? true : nil),
+                 DrawingShape(kind:"word",at:[p[0]+26,p[1]-24],text:"\(i+1)",color:color,size:"s")]
+            }
+            let start = progress > 0 ? CGPoint(x:spots[progress-1][0],y:spots[progress-1][1]) : from ?? CGPoint(x:spots[0][0]+60,y:spots[0][1]+60)
+            out.append(DrawingShape(kind:"move",points:[[start.x,start.y],spots[progress]],color:color))
+            return out
+        }
+    }
     static func numbers(_ v: [Double], _ n: Int) -> Bool { v.count == n && v.allSatisfy { $0.isFinite && abs($0) <= 100000 } }
     static func validRect(_ v: [Double]) -> Bool { numbers(v,4) && v[2] > 0 && v[3] > 0 }
     static func rect(_ v: [Double]) -> CGRect { CGRect(x:v[0],y:v[1],width:v[2],height:v[3]) }
@@ -2256,7 +2359,7 @@ final class ScreenDrawing {
             if s.kind == "circle" { return (CGPath(ellipseIn:r,transform:nil),(0..<64).map { CGPoint(x:r.midX+r.width/2*cos(Double($0) * .pi/32),y:r.midY+r.height/2*sin(Double($0) * .pi/32)) }) }
             return (CGPath(rect:r,transform:nil),[CGPoint(x:r.minX,y:r.minY),CGPoint(x:r.maxX,y:r.minY),CGPoint(x:r.maxX,y:r.maxY),CGPoint(x:r.minX,y:r.maxY)])
         }
-        guard let samples = s.points, samples.count >= 2 else { return nil }
+        guard let samples = s.points, samples.count >= 2, !Self.motion(s) else { return nil }   // motion is not part of a figure's outline
         let p = pathPoints(samples,smooth:s.smooth == true), path = CGMutablePath()
         guard s.curve == true || s.smooth == true else { path.addLines(between:p); return (path,p) }
         path.move(to:p[0])
@@ -2458,7 +2561,7 @@ final class ScreenDrawing {
             return step.shapes.allSatisfy { s in
                 guard ["red","blue","green","yellow","white"].contains(s.color ?? "red"),
                       s.rect == nil || ["rect","circle"].contains(s.kind), s.at == nil || ["pointer","label","text","word"].contains(s.kind),
-                      s.points == nil || ["arrow","line","path"].contains(s.kind), s.text == nil || ["label","text","word"].contains(s.kind),
+                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word"].contains(s.kind),
                       s.size == nil || ["label","text","word"].contains(s.kind) && ["s","m","l"].contains(s.size!),
                       s.fill == nil || ["rect","circle","path"].contains(s.kind),
                       s.curve == nil || s.kind == "path", s.smooth == nil || s.kind == "path",
@@ -2468,6 +2571,7 @@ final class ScreenDrawing {
                 case "pointer","label": return (s.at.map { numbers($0,2) } ?? (step.target != nil)) && (s.kind != "label" || (1...120).contains(s.text?.count ?? 0))
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
+                case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
                 default: return false
                 }
@@ -2564,6 +2668,7 @@ final class ScreenDrawing {
         if wasActive && !replacing { navigated?(true) }
         if !replacing, let guide = request?.guide { dismissedGuide = guide }
         if !replacing, let path = request?.cancelFile { try? "cancelled".write(toFile:path,atomically:true,encoding:.utf8) }
+        if let path = request?.cancelFile { try? FileManager.default.removeItem(atPath:Self.holdFile(path)) }
         DrawingMath.reset()
         timer?.invalidate(); timer = nil; monitors.forEach(NSEvent.removeMonitor); monitors.removeAll()
         stopVoice(); panels.forEach { $0.close() }; panels.removeAll(); calloutPanel?.close(); calloutPanel = nil
@@ -2693,6 +2798,7 @@ final class ScreenDrawing {
         panel.appearance = NSAppearance(named:.darkAqua)
         panel.ignoresMouseEvents = false; panel.hidesOnDeactivate = false; panel.level = .statusBar
         panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]; applySharing(panel)
+        DrawingCalloutView.finishTitle = inWalkthrough?() == true ? "I did it" : "Done"
         let callout = DrawingCalloutView(frame:CGRect(origin:.zero,size:frame.size),card:local,side:side,tip:tip,text:pages[textPage],step:step,total:total,page:textPage+1,pages:pages.count)
         callout.onClose = { [weak self] in self?.clear() }
         callout.onNext = { [weak self] in self?.next() }
@@ -2700,14 +2806,30 @@ final class ScreenDrawing {
         panel.contentView = callout; calloutPanel = panel
         if fade { Motion.fade(panel, in: true) } else { panel.orderFrontRegardless() }   // Reduce Motion keeps the fade: it does not move
     }
-    func showStep(forward: Bool = true, mathOnly: Bool = false) {
+    func showStep(forward: Bool = true, mathOnly: Bool = false, tapping: Bool = false) {
         guard let r = request, r.steps.indices.contains(index) else { clear(); return }
-        if !mathOnly {   // remove the old card before the next step's marks can appear under it
+        if !mathOnly && !tapping { tapIndex = 0 }
+        if !mathOnly && !tapping {   // remove the old card before the next step's marks can appear under it
             calloutLayout = nil
             stopVoice(); calloutPanel?.close(); calloutPanel = nil; textPageCount = 1
         }
         let step = r.steps[index]; target = r.target; hit = step.hit.map(Self.rect); element = nil; originalValue = nil
-        var shapes = step.shapes
+        var shapes = Self.expandClicks(step.shapes,progress:tapIndex,from:previousPointer)
+        if let path = r.cancelFile {   // the watch ignores the canvas changing under a run of clicks until its last one
+            if step.shapes.contains(where: { $0.kind == "clicks" }) && passed < index { FileManager.default.createFile(atPath:Self.holdFile(path),contents:nil) }
+            else { try? FileManager.default.removeItem(atPath:Self.holdFile(path)) }
+        }
+        if let spots = step.shapes.first(where: { $0.kind == "clicks" })?.points, spots.indices.contains(tapIndex) {
+            hit = CGRect(x:spots[tapIndex][0]-20,y:spots[tapIndex][1]-20,width:40,height:40)
+        } else if step.wait == true, let hit, step.target == nil, !shapes.contains(where: { ["pointer","move"].contains($0.kind) }) {
+            // Clicky's buddy: a pointer flies to what to click and waits beside it
+            let to = CGPoint(x:hit.midX+min(14,hit.width*0.2),y:hit.midY+min(12,hit.height*0.2))
+            let from = previousPointer ?? {
+                let m = NSEvent.mouseLocation, top = NSScreen.screens.first?.frame.maxY ?? 0
+                return CGPoint(x:m.x+40,y:top-m.y+40)
+            }()
+            shapes.append(DrawingShape(kind:"move",points:[[from.x,from.y],[to.x,to.y]],color:shapes.first(where: { $0.color != nil })?.color ?? "green"))
+        }
         if let label = step.target {
             do {
                 guard let resolve else { clear(); return }
@@ -2747,7 +2869,7 @@ final class ScreenDrawing {
         let page = board.flatMap { Self.boardPage($0, through: index) }
         let lines = page?.lines ?? []
         let boardFrame = page?.frame
-        let visibleShapes = r.steps[..<index].flatMap { $0.shapes } + shapes
+        let visibleShapes = r.steps[..<index].flatMap { Self.expandClicks($0.shapes,progress:.max,from:nil) } + shapes
         let textObstacles = Self.markBounds(visibleShapes) + Self.markBounds(shapes,avoiding:hit.map { [$0] } ?? [])
             + [boardFrame,hit].compactMap { $0 }
             + r.steps.compactMap { $0.hit.map(Self.rect) }
@@ -2755,7 +2877,7 @@ final class ScreenDrawing {
         for panel in panels {
             guard let view = panel.contentView as? DrawingView else { continue }
             view.reset(); view.renderCard(card)
-            earlier += r.steps[..<index].enumerated().map { view.render($0.element.shapes,animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }.filter { !$0.isNull }
+            earlier += r.steps[..<index].enumerated().map { view.render(Self.expandClicks($0.element.shapes,progress:.max,from:nil),animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }.filter { !$0.isNull }
             if let boardFrame { view.renderBoard(boardFrame,lines,current:index,animate:animate) }
             for (i,shape) in shapes.enumerated() where shape.kind == "text" {
                 let rect = lines.first { $0.step == index && $0.shape == i }?.rect.intersection(view.workArea)
@@ -2771,16 +2893,16 @@ final class ScreenDrawing {
         }
         guard !marks.isNull else { clear(); return }
         focus = marks
-        if let point = shapes.last(where: { $0.kind == "pointer" })?.at { previousPointer = CGPoint(x:point[0],y:point[1]) }
+        if let point = shapes.last(where: { $0.kind == "pointer" })?.at ?? shapes.last(where: { $0.kind == "move" })?.points?.last { previousPointer = CGPoint(x:point[0],y:point[1]) }
         let now = Date()
         if !mathOnly { deadline = r.teaching ? .distantFuture : now.addingTimeInterval(step.timeout ?? 60); ready = now.addingTimeInterval(0.35); shownAt = now }
         if !mathOnly, let guide = r.guide { NSLog("Ask timing: step %d of %@ shown at %.3f", index, guide, now.timeIntervalSince1970) }   // beside log.jsonl's started and draw_step_secs
         let words = cardText(step.say,shapes)
         calloutAvoid = earlier + [boardFrame,hit,card].compactMap { $0 } + panels.flatMap { ($0.contentView as? DrawingView)?.hitBounds ?? [] }
-        if !words.isEmpty || r.steps.count > 1 {
+        if !tapping, !words.isEmpty || r.steps.count > 1 {
             showCallout(words,step:index+1,total:r.steps.count,marks:marks.isNull ? shapeBounds(shapes) ?? target.bounds : marks,avoid:calloutAvoid)
         }
-        if !mathOnly, !driven, let caption = step.say, !caption.isEmpty, speechEnabled() {
+        if !mathOnly, !tapping, !driven, let caption = step.say, !caption.isEmpty, speechEnabled() {
             let p = Process(); p.executableURL = URL(fileURLWithPath:"/usr/bin/say"); p.arguments = plainSayArguments(sayArguments(caption))
             if (try? p.run()) != nil { voice = p }
         }
@@ -2800,7 +2922,7 @@ final class ScreenDrawing {
         if textPage+1 < textPageCount { textPage += 1; showStep(forward:false,mathOnly:true); return }
         navigated?(false); driven = false; manual = true
         textPage = 0
-        if index+1 < r.steps.count { index += 1; showStep() } else { clear() }
+        if index+1 < r.steps.count { index += 1; showStep() } else if inWalkthrough?() == true { stepDone() } else { clear() }
     }
     func back() {
         guard request != nil else { return }
@@ -2811,13 +2933,23 @@ final class ScreenDrawing {
     }
     func clicked(_ point: CGPoint) {
         guard Date() >= ready, waiting, hit?.contains(point) == true else { return }
+        if let r = request, let spots = r.steps[index].shapes.first(where: { $0.kind == "clicks" })?.points, tapIndex+1 < spots.count {
+            tapIndex += 1; showStep(tapping:true); return   // the next spot at once: no AI between clicks
+        }
         done()
     }
     func done() {   // the user did the waiting step: like its narration ending, so later explanation steps still follow the voice
         guard let r = request else { return }
         passed = index; textPage = 0
-        if let path = r.cancelFile { try? "clicked".write(toFile:Self.clickFile(path),atomically:true,encoding:.utf8) }
+        if let path = r.cancelFile { try? FileManager.default.removeItem(atPath:Self.holdFile(path)); try? "clicked".write(toFile:Self.clickFile(path),atomically:true,encoding:.utf8) }
         if index+1 < r.steps.count { index += 1; showStep(); waited?() } else if !r.teaching { clear() }
+    }
+    // "I did it": the walkthrough's watch takes this like a click on the step's mark and checks the screen now.
+    func stepDone() {
+        guard let r = request else { return }
+        passed = index
+        if let path = r.cancelFile { try? FileManager.default.removeItem(atPath:Self.holdFile(path)); try? "clicked".write(toFile:Self.clickFile(path),atomically:true,encoding:.utf8) }
+        status?("Checking your step…")
     }
     static func current(_ target: DrawingWindow) -> Bool {
         let infos = CGWindowListCopyWindowInfo(.optionOnScreenOnly,kCGNullWindowID) as? [[String:Any]] ?? []
@@ -4506,6 +4638,7 @@ final class App: NSObject, WKScriptMessageHandler {
         drawing.sayArguments = { [weak self] words in self?.stopWake(); return readAloudArguments(readAloudText(words)) { self?.voiceQualityTip() } }
         drawing.autoSteps = { [weak self] in Prefs.str("guideSteps") != "next" && self?.voice == nil }   // never step past the sentence still being read aloud
         drawing.waited = { [weak self] in self?.speakNext() }
+        drawing.inWalkthrough = { [weak self] in self?.walkthroughActive == true }
         drawing.inputCleared = { [weak self] in self?.clearPointContext() }
         drawing.inputAway = { [weak self] in self?.finishPointing() }
         drawing.picked = { [weak self] r, words in self?.finishPoint([CGPoint(x:r.minX,y:r.minY),CGPoint(x:r.maxX,y:r.maxY)],mark:words) }
@@ -6124,8 +6257,12 @@ final class App: NSObject, WKScriptMessageHandler {
                         let phase = value["phase"] as? String ?? ""
                         self.walkthroughActive = ["starting", "waiting", "checking"].contains(phase)
                         self.walkthroughWaiting = phase == "waiting"
-                        if phase != "waiting" {
+                        // The user acting while Atticus talks moves the walkthrough to checking: the sentence being read finishes and
+                        // the next step's words follow it. Done keeps the last step's words and marks. Only a stop goes quiet at once.
+                        if phase == "stopped" {
                             self.shush(); self.drawing.clear(replacing:true); self.pendingDrawings.removeAll(); self.drawQueued = ("",0)
+                        } else if phase == "checking" {
+                            self.drawing.clear(replacing:true); self.pendingDrawings.removeAll(); self.drawQueued = ("",0)
                         }
                         if phase == "checking" || phase == "done" {
                             self.speechSentences = SpeechSentences(); self.spokenSoFar = ""; self.speechMuted = false
@@ -10167,21 +10304,24 @@ enum Hands {
         return zip(before, after).reduce(0.0) { $0 + abs(Double($1.0) - Double($1.1)) } / Double(before.count) >= threshold
     }
     // Plip ScreenWatcher: tiny local fingerprints at 0.7 s, changed then settled; no images go to a model while waiting.
-    static func guideWatch(_ target: DrawingWindow, cancel: String, timeout: Double = 90) -> Bool {
+    static func guideWatch(_ target: DrawingWindow, cancel: String, timeout: Double = 300) -> Bool {   // time to do a step by hand: a drawing, a form
         let owner = getppid(), end = Date().addingTimeInterval(timeout)
         func stopped() -> Bool { Date() >= end || getppid() != owner || FileManager.default.fileExists(atPath:cancel) }
         guard owner > 1, !stopped() else { return false }
         let map = Map(pid:target.pid,app:"",window:"",windowFrame:target.windowFrame,nodes:[],texts:[],page:"",focused:"",scroll:[],windowID:target.windowID)
-        let baseline = fingerprint(map,screen:true)
+        var baseline = fingerprint(map,screen:true)
         guard !baseline.isEmpty else { return false }
         var previous = baseline, changed = false
         let clicked = (cancel as NSString).deletingLastPathComponent + "/guide-clicked"   // ScreenDrawing.clickFile: the user did the waiting step
+        let hold = (cancel as NSString).deletingLastPathComponent + "/guide-hold"   // ScreenDrawing.holdFile: a run of clicks is under way
         while !stopped() {
             usleep(700_000)
             guard !stopped() else { return false }
             let current = fingerprint(map,screen:true)
             guard !stopped(), !current.isEmpty else { return false }
-            if !changed && ((try? FileManager.default.removeItem(atPath:clicked)) != nil || pixelsChanged(baseline,current)) { changed = true }
+            let held = FileManager.default.fileExists(atPath:hold)
+            if held && !changed { baseline = current }   // each click of the run changes the canvas; only its last click ends the step
+            if !changed && ((try? FileManager.default.removeItem(atPath:clicked)) != nil || !held && pixelsChanged(baseline,current)) { changed = true }
             else if changed && !pixelsChanged(previous,current,threshold:1.5) { return true }
             previous = current
         }
@@ -10200,6 +10340,27 @@ enum Hands {
         }
         guard NSWorkspace.shared.frontmostApplication?.processIdentifier == a.processIdentifier else { throw Failure("Could not focus the mapped app.") }
     }
+    // "Do it while I watch": the real pointer glides where the user can follow it, and any move of theirs or Esc takes over.
+    static let watching = env["ATTICUS_WATCH"] == "1"
+    static func takenOver(_ expected: CGPoint) -> Bool {
+        let escape = CGEventSource.keyState(.combinedSessionState, key: 53)
+        guard let now = CGEvent(source: nil)?.location else { return escape }
+        return escape || hypot(now.x - expected.x, now.y - expected.y) > 12   // past our own last step: the user's hand
+    }
+    static func glide(to p: CGPoint, source: CGEventSource, type: CGEventType = .mouseMoved, button: CGMouseButton = .left, seconds: Double) throws {
+        guard let start = CGEvent(source: nil)?.location else { return }
+        let steps = max(8, Int(seconds * 60)), distance = hypot(p.x - start.x, p.y - start.y)
+        guard distance > 1 else { return }
+        var last = start
+        for i in 1...steps {
+            try checkStopped()
+            if takenOver(last) { throw Failure("You took over, so I stopped.") }
+            let t = Double(i) / Double(steps), e = t < 0.5 ? 4*t*t*t : 1 - pow(-2*t + 2, 3)/2   // ease in and out, like a hand
+            last = CGPoint(x: start.x + (p.x - start.x) * e, y: start.y + (p.y - start.y) * e)
+            guard let move = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: last, mouseButton: button) else { throw Failure("Could not create mouse event.") }
+            move.flags = []; move.post(tap: .cghidEventTap); usleep(useconds_t(seconds / Double(steps) * 1_000_000))
+        }
+    }
     static func frontMouse(_ from: CGPoint, _ a: NSRunningApplication, double: Bool, right: Bool, to: CGPoint?) throws {
         _ = NSApplication.shared   // the real pointer needs a window-server connection; the hands helper has none until now
         let lease = try screenLease(); defer { unlock(lease) }
@@ -10207,10 +10368,16 @@ enum Hands {
         try raise(a)
         guard let source = CGEventSource(stateID: .privateState), let saved = CGEvent(source: source)?.location else { throw Failure("Could not create mouse event.") }
         let button: CGMouseButton = right ? .right : .left
-        defer { CGWarpMouseCursorPosition(saved) }
+        defer { if !watching { CGWarpMouseCursorPosition(saved) } }   // watched work leaves the pointer where it acted, as a hand would
         func post(_ type: CGEventType, _ p: CGPoint, _ count: Int) throws {
             guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: p, mouseButton: button) else { throw Failure("Could not create mouse event.") }
             e.flags = []; e.setIntegerValueField(.mouseEventClickState, value: Int64(count)); e.post(tap: .cghidEventTap)
+        }
+        if watching {
+            let distance = hypot(from.x - saved.x, from.y - saved.y)
+            try glide(to: from, source: source, seconds: min(1.1, max(0.35, Double(distance) / 900)))
+            usleep(180_000)   // a beat on the spot, so the eye lands before the click
+            if takenOver(from) { throw Failure("You took over, so I stopped.") }
         }
         var held = false
         defer { if held { try? post(right ? .rightMouseUp : .leftMouseUp, to ?? from, 1) } }
@@ -10219,7 +10386,8 @@ enum Hands {
             try post(right ? .rightMouseDown : .leftMouseDown, from, count)
             held = true
             if let to {
-                for i in 1...20 { try checkStopped(); let t = Double(i) / 20; try post(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), count); usleep(8_000) }
+                if watching { try glide(to: to, source: source, type: .leftMouseDragged, button: button, seconds: min(1.6, max(0.5, Double(hypot(to.x - from.x, to.y - from.y)) / 500))) }
+                else { for i in 1...20 { try checkStopped(); let t = Double(i) / 20; try post(.leftMouseDragged, CGPoint(x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t), count); usleep(8_000) } }
             }
             try post(right ? .rightMouseUp : .leftMouseUp, to ?? from, count)
             held = false
@@ -10721,7 +10889,7 @@ enum Hands {
                 else {
                     let (near,double,right,front) = try clickOptions(Array(input.dropFirst())), (n,e) = try resolve(input[1],map:before,a:a,near:near), at = exact ?? n.spot; spot = at
                     // Pressing the element around an unmapped point clicks its center, not the point.
-                    if let e, exact == nil || n.id != 0, !double && !right && !front, perform(e,["AXPress","AXPick","AXConfirm","AXOpen"]) { }
+                    if let e, !watching, exact == nil || n.id != 0, !double && !right && !front, perform(e,["AXPress","AXPick","AXConfirm","AXOpen"]) { }   // watched: the pointer goes there and clicks
                     else {
                         // A mouse click can change only pixels (a canvas, a map, a video); they show whether it took.
                         if env["ATTICUS_AX_ONLY"] != "1" { spotPixels = fingerprint(before, around: at) }

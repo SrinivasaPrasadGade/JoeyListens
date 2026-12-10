@@ -78,6 +78,8 @@ final class Guide {
 var request: Request? = Request(), index = 0, textPage = 0, textPageCount = 3, manual = false
 var cleared = false, driven = false
 var navigated: ((Bool) -> Void)?
+var inWalkthrough: (() -> Bool)? = nil
+func stepDone() {}
 func clear() { cleared = true }
 func showStep(forward: Bool = true, mathOnly: Bool = false) {}
 ''' + methods + r''' }

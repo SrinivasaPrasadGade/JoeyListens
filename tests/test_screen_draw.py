@@ -560,7 +560,7 @@ class DrawingTests(unittest.TestCase):
     def test_guide_steps_callouts_and_voice_policy(self):
         source = (ROOT/'Atticus.swift').read_text()
         drawing = source.split('final class ScreenDrawing {',1)[1].split('// The box can take typing',1)[0]
-        self.assertIn('earlier += r.steps[..<index].enumerated().map { view.render($0.element.shapes,animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }',drawing)   # every multi-step guide builds up
+        self.assertIn('earlier += r.steps[..<index].enumerated().map { view.render(Self.expandClicks($0.element.shapes,progress:.max,from:nil),animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }',drawing)   # every multi-step guide builds up
         self.assertIn('marks:marks,avoid:calloutAvoid,fade:false)',drawing)   # a streamed caption's card stays off the earlier steps too
         for wiring in ('callout.onClose = { [weak self] in self?.clear() }','callout.onNext = { [weak self] in self?.next() }',
                        'callout.onBack = { [weak self] in self?.back() }'):
@@ -570,7 +570,7 @@ class DrawingTests(unittest.TestCase):
         self.assertIn('drawing.waited = { [weak self] in self?.speakNext() }',source)
         self.assertIn('deadline = r.teaching ? .distantFuture',drawing)
         self.assertIn('else if !r.teaching { clear() }',drawing)
-        self.assertIn('if !mathOnly, !driven, let caption = step.say, !caption.isEmpty, speechEnabled()',drawing)
+        self.assertIn('if !mathOnly, !tapping, !driven, let caption = step.say, !caption.isEmpty, speechEnabled()',drawing)
         self.assertIn('shown = active && (!r.teaching || calloutPanel?.isVisible == true)',drawing)
         tick = drawing.split('func tick()',1)[1]
         self.assertIn('!manual, !driven, autoSteps(), index+1 < r.steps.count, voice?.isRunning != true',tick)   # Next / Back owns the guide; never over a sentence

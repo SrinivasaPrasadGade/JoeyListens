@@ -853,7 +853,7 @@ Each caption must describe marks already visible in that step (including earlier
 For real objects, draw recognizable silhouettes and important internal parts with several path strokes, not labeled boxes. Use a few strokes per part (aim for 4-12 per object), curves for rounded contours, and arrows only for motion or connections. Build parts across steps; use the transparent screen overlay, never an image card. Limits: 1-12 steps, 1-40 shapes per step; keep coordinates compact and omit tiny details.
 Generic outline + detail example (place in clear screen space): {{"steps":[{{"say":"The curved outline encloses the inner stroke.","shapes":[{{"kind":"path","curve":true,"fill":true,"points":[[100,160],[100,100],[220,100],[220,160],[220,220],[100,220],[100,160]]}},{{"kind":"path","points":[[130,160],[190,160]]}}]}}]}}.
 Speech follows the voice-output setting. Drawn text/labels accept Unicode and TeX math inside $…$ or $$…$$ (fractions, roots, scripts, aligned steps); escape backslashes in JSON. Target anchors rect/circle/label/pointer to fresh AX frames. Otherwise use Quartz top-left screen points, or put "screen":N on the step (never in a shape) for last --look pixels.
-Shape keys, no others: rect/circle "rect":[x,y,w,h] (circle may be an ellipse; add "fill":true for a translucent diagram part at those exact bounds); arrow/line "points":[[x,y],[x,y]] (exactly 2; path for more); path "points":[[x,y],...] (2-256 points; use "smooth":true for a smooth curve through these points, omit for sharp corners; optional "curve":true instead uses cubic Béziers: start, control1, control2, end, then groups of control1, control2, end, 4-64 points total; optional "fill":true closes the outline with translucent fill); label "at":[x,y],"text" (short tag), optional "size":"s"|"m"|"l"; pointer "at"; word "at":[x,y],"text" (1-3 words centered on that point inside a figure: table cells, axis numbers); text "text" (one large line; every step's text lines stack on one panel, whiteboard style: use them for practice problems and worked math, one step per line; "size":"s"|"m"|"l", default m; the first may set "at":[x,y], the panel's top-left in empty space); any shape "color": red/blue/green/yellow/white. Optional step "hit":[x,y,w,h] (screenshot area); "timeout" 5-120. Drawings stay through later asks until Close, Esc or your next draw, which replaces them. Don't repeat captions or claim it appeared unless this returns "Guide shown". Re-read after layout changes.
+Shape keys, no others: rect/circle "rect":[x,y,w,h] (circle may be an ellipse; add "fill":true for a translucent diagram part at those exact bounds); arrow/line "points":[[x,y],[x,y]] (exactly 2; path for more); path "points":[[x,y],...] (2-256 points; use "smooth":true for a smooth curve through these points, omit for sharp corners; optional "curve":true instead uses cubic Béziers: start, control1, control2, end, then groups of control1, control2, end, 4-64 points total; optional "fill":true closes the outline with translucent fill); label "at":[x,y],"text" (short tag), optional "size":"s"|"m"|"l"; pointer "at"; move/flow "points" (2-64, a smooth path; move glides a pointer along it, flow streams dots; "loop":true repeats move back and forth) to show motion; word "at":[x,y],"text" (1-3 words centered on that point inside a figure: table cells, axis numbers); text "text" (one large line; every step's text lines stack on one panel, whiteboard style: use them for practice problems and worked math, one step per line; "size":"s"|"m"|"l", default m; the first may set "at":[x,y], the panel's top-left in empty space); any shape "color": red/blue/green/yellow/white. Optional step "hit":[x,y,w,h] (screenshot area); "timeout" 5-120. Drawings stay through later asks until Close, Esc or your next draw, which replaces them. Don't repeat captions or claim it appeared unless this returns "Guide shown". Re-read after layout changes.
 """
 
 DRAW_TOOL = f"""
@@ -866,6 +866,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 [DRAW:shape points style:label] e.g. [DRAW:circle 420,180 40 yellow:Sun], [DRAW:circle 140,30 20 yellow click:Insert] Click Insert., [DRAW:circle 300,190 90 blue fill:Gear:card] (your own figure).
 - points: x,y picture pixels; add :screenN unless on Request screen. No picture yet: --look first.
 - arrow x1,y1 x2,y2 (a middle point bends it) · line x1,y1 x2,y2 ... · curve x1,y1 x2,y2 ... (graphs) · circle x,y r or x1,y1 x2,y2 · box x1,y1 x2,y2 · highlight x1,y1 x2,y2 (a whole term) · dot x,y · angle vx,vy ax,ay bx,by.
+- Motion (how it moves or flows): move x1,y1 ... glides a pointer (a muscle shortening, click order; loop = back and forth) · flow x1,y1 ... streams arrows (blood, air, current). Trace the real figure in order.
 - text x,y:words: one line of working (<45 chars; $TeX$ ok). Lines stack below the first, one step each (a synthetic division row, the next equation), signs kept; never in a figure.
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
@@ -875,9 +876,10 @@ Check every number first. Mark exactly what each sentence names: rings hug, arro
 
 # Plip buddy/prompt.py guided walkthroughs and GUIDE_FOLLOWUP (MIT), fitted to our box and DRAW tags.
 WALKTHROUGH = """
-Multi-action tutorials: [STEPS:n][PLAN:step | step] (2–8). Give only the current step with a DRAW tag.
-Each reply: [STEP:n] names its current step, including recovery.
-On check-in, verify it worked; recover or advance. Finish [DONE]. Single actions: answer normally.
+Doing something in an app that takes 2+ actions (help me make/draw/edit X, how do I, step by step): guide their hands, never do or draw the result yourself. First reply: [STEPS:n][PLAN:step | step] (2-12, one action each), then only step 1.
+Every reply: [STEP:n], then one action: one short sentence with one tag on the exact control (circle ... click), a drag (move from,to click) or a run of clicks in order (clicks x1,y1 x2,y2 ...: a shape's corners with the pen). Never tell later steps in words.
+Asked for help doing it, not said teach me or do it: first --pick "Want me to do it while you watch?" "Do it while I watch" "Teach me step by step".
+Check-in (screen changed): did it work? Yes: next step. No: show the same step again more simply. Finish with [DONE].
 """
 
 
@@ -1366,7 +1368,11 @@ def pick(question, options):
         return print('The user did not pick. Do not guess; say you need them to pick one.')
     if s.startswith('='):
         return print(f'None of these. The user typed their own answer instead: "{s[1:301]}". Go with that.')
-    print(options[int(s)] if s.isdigit() and int(s) < len(options) else 'None of these, the user said. Do not guess; say so in one line.')
+    chosen = options[int(s)] if s.isdigit() and int(s) < len(options) else None
+    if chosen and re.search(r'while (?:i|you) watch', chosen, re.I) and os.environ.get('ATTICUS_ASK'):   # the offer to do it in front of them
+        for name in ('watch-requested', 'focus-requested'): open(os.path.join(os.environ['ATTICUS_ASK'], name), 'a').close()
+        return print(f'{chosen}. Act with {HANDS} now, one action per call, saying each in a few words first; the user sees the pointer move. {TAKEOVER!r} from a call means stop at once and say so.')
+    print(chosen or 'None of these, the user said. Do not guess; say so in one line.')
 
 
 def agent_show(identifier):
@@ -1468,8 +1474,25 @@ def osa_quote(text):
     return str(text).replace('\\', '\\\\').replace('"', '\\"')
 
 
+WATCH_ASK = re.compile(r"\b(while i (?:watch|see)|(?:do|draw|make|add) it for me|you do it|show me by doing|let me watch|i.ll watch)\b", re.I)
+TAKEOVER = 'You took over, so I stopped.'
+
+
+def watching():
+    """Do it while the user watches: the real pointer glides to each spot in front of them, and moving it or Esc takes over."""
+    ask = os.environ.get('ATTICUS_ASK')
+    if ask and os.path.exists(os.path.join(ask, 'watch-requested')): return True
+    task = os.environ.get('ATTICUS_REQUEST', '')
+    if ask:
+        try:
+            with open(request_file(ask)) as f: task = f.read()
+        except OSError: pass
+    return bool(WATCH_ASK.search(task))
+
+
 def wants_focus(task=None, sites=False):
     ask = os.environ.get('ATTICUS_ASK')
+    if task is None and not os.environ.get('ATTICUS_AGENT') and watching(): return True
     if os.environ.get('ATTICUS_AGENT') and not sites:   # agents stay behind unless the user's own words asked for front work
         return bool(ask) and os.path.exists(os.path.join(agent_gate_dir(ask), 'focus-requested'))
     if ask and os.path.exists(os.path.join(ask, 'focus-requested')): return True
@@ -4470,6 +4493,8 @@ def hands_env(args, target=None, state=None):
     window, strict = hands_pin(args, target, state)
     if window is None: return None, False
     env = {**os.environ, 'ATTICUS_DIR': DIR, 'ATTICUS_FOCUS_REQUESTED': '1' if wants_focus() else '0'}
+    if watching() and not os.environ.get('ATTICUS_AGENT'): env['ATTICUS_WATCH'] = '1'
+    else: env.pop('ATTICUS_WATCH', None)
     if window.isdigit() and int(window) > 0: env['ATTICUS_HANDS_WINDOW'] = window
     else: env.pop('ATTICUS_HANDS_WINDOW', None)
     try:   # the window the last picture showed: native moves its spots with it, or refuses after a resize
@@ -4551,6 +4576,9 @@ def hands(*args):
         return 'Use --hands see|menu|click|scroll|scroll-to|press|drag|type|type-after|wait; no flags.', False
     if not wait_commit():
         return 'The request was cancelled before the transcript was confirmed.', False
+    stop = os.path.join(os.environ.get('ATTICUS_ASK', ''), 'watch-stopped')
+    if os.environ.get('ATTICUS_ASK') and args[0] != 'see' and os.path.exists(stop):
+        return TAKEOVER + ' Do nothing more; tell the user in one line they have control.', False
     try:
         if args[0] == 'see':
             r = hands_call(list(args), timeout=2)
@@ -4601,6 +4629,9 @@ def hands(*args):
             if bar:
                 return bar
         if check is None or r.returncode:
+            if TAKEOVER in r.stdout and os.environ.get('ATTICUS_ASK'):
+                open(stop, 'a').close(); say('▸', 'You took over')
+                return TAKEOVER + ' Do nothing more; tell the user in one line they have control.', False
             return need('accessibility', 'To click and type in apps for this task.') if 'Accessibility' in r.stdout else r.stdout.strip(), False
         if not r.returncode and check.get('windowID'):
             target = {k: check[k] for k in ('pid', 'windowID', 'windowFrame', 'window', 'app')}
@@ -8587,10 +8618,10 @@ def drawing(data, mappings=None, *, trace=False, raw_shapes=None):
         if not isinstance(shapes,list) or not 1 <= len(shapes) <= 40: raise ValueError('Use 1-40 shapes per step')
         out['shapes'] = []
         for shape in shapes:
-            if not isinstance(shape,dict) or set(shape) - {'kind','rect','at','points','text','color','size','fill','curve','smooth','dashed'}: raise ValueError('Invalid shape')
+            if not isinstance(shape,dict) or set(shape) - {'kind','rect','at','points','text','color','size','fill','curve','smooth','dashed','loop'}: raise ValueError('Invalid shape')
             kind = shape.get('kind')
-            if kind not in ('rect','circle','arrow','line','path','label','pointer','text','word'): raise ValueError('Invalid shape kind')
-            fields = {'rect','fill','dashed'} if kind in ('rect','circle') else {'at','text','size'} if kind in ('label','text','word') else {'at'} if kind == 'pointer' else {'points','curve','smooth','fill','dashed'} if kind == 'path' else {'points','dashed'}
+            if kind not in ('rect','circle','arrow','line','path','label','pointer','text','word','move','flow','clicks'): raise ValueError('Invalid shape kind')
+            fields = {'rect','fill','dashed'} if kind in ('rect','circle') else {'at','text','size'} if kind in ('label','text','word') else {'at'} if kind == 'pointer' else {'points','curve','smooth','fill','dashed'} if kind == 'path' else {'points','loop'} if kind in ('move','flow') else {'points'} if kind == 'clicks' else {'points','dashed'}
             if set(shape) - {'kind','color'} - fields: raise ValueError('Coordinates do not match shape kind')
             if shape.get('color','red') not in ('red','blue','green','yellow','white'): raise ValueError('Invalid color')
             if 'fill' in shape and type(shape['fill']) is not bool: raise ValueError('Fill must be true or false')
@@ -8598,6 +8629,7 @@ def drawing(data, mappings=None, *, trace=False, raw_shapes=None):
             if 'curve' in shape and type(shape['curve']) is not bool: raise ValueError('Curve must be true or false')
             if 'smooth' in shape and type(shape['smooth']) is not bool: raise ValueError('Smooth must be true or false')
             if shape.get('curve') and shape.get('smooth'): raise ValueError('Choose smooth samples or cubic controls')
+            if 'loop' in shape and type(shape['loop']) is not bool: raise ValueError('Loop must be true or false')
             value = {**shape}
             if kind in ('rect','circle'):
                 if 'rect' in shape: value['rect'] = rect(shape['rect'])
@@ -8615,7 +8647,7 @@ def drawing(data, mappings=None, *, trace=False, raw_shapes=None):
                 elif not step.get('target'): raise ValueError('Shape needs at or AX target')
             else:
                 points = shape.get('points')
-                if not isinstance(points,list) or not 2 <= len(points) <= (256 if kind == 'path' else 2): raise ValueError('Invalid path')
+                if not isinstance(points,list) or not 2 <= len(points) <= {'path': 256, 'move': 64, 'flow': 64, 'clicks': 24}.get(kind, 2): raise ValueError('Invalid path')
                 if shape.get('curve') and (len(points) > 64 or len(points) < 4 or (len(points)-1) % 3): raise ValueError('Cubic path needs 4-64 points: start then groups of 3')
                 value['points'] = [point(v) for v in points]
             if kind == 'label' and (not isinstance(shape.get('text'),str) or not 1 <= len(shape['text']) <= 120): raise ValueError('Invalid label')
@@ -8681,10 +8713,11 @@ def guide_reply(observations, reply):
 # Inline [DRAW:…] tags. Ported from Plip v0.12.1 (MIT License, Copyright (c) 2026 Hussain): buddy/draw.py parse_draw,
 # _short and its patterns; buddy/pointing.py _balanced_end, _draw_end and ReplyStream's tag-before-sentence release.
 _DRAW_ALIASES = {'underline': 'line', 'ring': 'circle', 'oval': 'circle', 'ellipse': 'circle', 'rect': 'box', 'square': 'box', 'mark': 'highlight',
-                 'marker': 'highlight', 'point': 'dot', 'label': 'text', 'note': 'text', 'path': 'curve', 'erase': 'clear'}
+                 'marker': 'highlight', 'point': 'dot', 'label': 'text', 'note': 'text', 'path': 'curve', 'erase': 'clear',
+                 'trace': 'move', 'glide': 'move', 'stream': 'flow', 'current': 'flow', 'taps': 'clicks'}
 _DRAW_TONES = {'blue': 'blue', 'green': 'green', 'good': 'green', 'red': 'red', 'bad': 'red', 'threat': 'red', 'white': 'white', 'yellow': 'yellow',
                'purple': 'yellow', 'violet': 'yellow', 'amber': 'yellow', 'orange': 'yellow', 'warn': 'yellow'}   # Atticus's own five colors
-_DRAW_NEEDS = {'arrow': 2, 'line': 2, 'curve': 2, 'box': 2, 'highlight': 2, 'dot': 1, 'angle': 3, 'text': 1, 'word': 1, 'circle': 1}
+_DRAW_NEEDS = {'clicks': 2, 'move': 2, 'flow': 2, 'arrow': 2, 'line': 2, 'curve': 2, 'box': 2, 'highlight': 2, 'dot': 1, 'angle': 3, 'text': 1, 'word': 1, 'circle': 1}
 _GUIDE_START = re.compile(r'\[\s*(?:(?:DRAW|STEPS?|PLAN)\s*(?::|$)|DONE\s*(?:\]|$))', re.I)
 _DRAW_PARTIAL = re.compile(r'\[\s*(?:D(?:R(?:A(?:W)?)?|O(?:N(?:E)?)?)?|S(?:T(?:E(?:P(?:S)?)?)?)?|P(?:L(?:A(?:N)?)?)?)?\s*$', re.I)   # a tag's first characters, still arriving
 _DRAW_WHOLE = re.compile(r'\[\s*DRAW\s*:(.*)\]', re.I | re.S)
@@ -8791,6 +8824,11 @@ def parse_draw(raw):
         rect = box(*points[:2])
         shapes, anchor = [{'kind': 'rect', 'rect': rect, **pen, **({'fill': True} if shape == 'highlight' else {})}], [rect[0] + rect[2], rect[1] + rect[3] / 2]
     elif shape == 'dot': shapes, anchor = [{'kind': 'pointer', 'at': points[0], **pen}], points[0]
+    elif shape == 'clicks':   # a run of clicks in order (a shape's corners with the pen): Atticus steps through them on each click, no AI between
+        return {'screen': screen, 'shapes': [{'kind': 'clicks', 'points': points, **({'color': tone} if tone else {'color': 'green'})}], 'wait': True}
+    elif shape in ('move', 'flow'):   # motion: the pointer acts a path out (a muscle shortening), or dots stream along it (blood, current)
+        loop = bool(words & {'loop', 'loops', 'cycle', 'again', 'back'})
+        shapes, anchor = [{'kind': shape, 'points': points, **pen, **({'loop': True} if loop else {})}], points[-1]
     elif shape == 'arrow':
         shapes = [{'kind': 'path', 'points': points[:-1], **pen}] if len(points) > 2 else []
         shapes, anchor = shapes + [{'kind': 'arrow', 'points': points[-2:], **pen}], points[0]
@@ -8847,7 +8885,7 @@ def _copied(shapes, how, n, at):
 
 def _click_area(shapes, frames):
     """Where the user's click on a mark counts (Quartz points): what a ring or box holds, a dot, an arrow's tip; None if no spot."""
-    spots = [s['rect'] for s in shapes if 'rect' in s] + [[*(s.get('at') or s['points'][-1]), 0, 0] for s in shapes if s['kind'] in ('pointer', 'arrow')]
+    spots = [s['rect'] for s in shapes if 'rect' in s] + [[*(s.get('at') or s['points'][-1]), 0, 0] for s in shapes if s['kind'] in ('pointer', 'arrow', 'move')] + [[*p, 0, 0] for s in shapes if s['kind'] == 'clicks' for p in s['points']]
     if not spots: return None
     x0, y0 = min(r[0] for r in spots) - 10, min(r[1] for r in spots) - 10
     x1, y1 = max(r[0] + r[2] for r in spots) + 10, max(r[1] + r[3] for r in spots) + 10
@@ -8950,12 +8988,12 @@ class InlineDrawing:
             if final: log_draw_source('tag', tag)
             if control[3]: done = True
             elif control[1].upper() == 'STEPS':
-                if re.fullmatch(r'[2-8]', control[2].strip()): total = int(control[2])
+                if re.fullmatch(r'[2-9]|1[0-2]', control[2].strip()): total = int(control[2])
             elif control[1].upper() == 'STEP':
-                if re.fullmatch(r'[1-8]', control[2].strip()): step = int(control[2])
-            else: plan = [_short(' '.join(x.split()), 80) for x in control[2].split('|') if x.strip()][:8]
+                if re.fullmatch(r'[1-9]|1[0-2]', control[2].strip()): step = int(control[2])
+            else: plan = [_short(' '.join(x.split()), 80) for x in control[2].split('|') if x.strip()][:12]
             drawing_chunks[-1] += chunks[i + 1]
-        self.walkthrough = {'total': total, 'plan': plan, 'done': done, 'step': step} if total or done or step else None
+        self.walkthrough = {'total': total, 'plan': plan, 'done': done, 'step': step} if total or plan or done or step else None
         chunks, tags = drawing_chunks, drawing_tags
         text, groups = chunks[0], []   # groups: [reply up to the step, [tags], caption]
         for i, tag in enumerate(tags):
@@ -8989,20 +9027,24 @@ class InlineDrawing:
 def guide_followup(done, total, plan):
     step = f' ("{plan[done - 1]}")' if 0 < done <= len(plan) else ''
     upcoming = f' ("{plan[done]}")' if done < len(plan) else ''
-    return (f'(walkthrough check-in) My screen changed after step {done} of {total}{step}. Here is my screen now. '
-            f'Check it worked, then give me the next step{upcoming}, or confirm we are finished and end with [DONE].')
+    steps = ' | '.join(f'{i}. {p}' for i, p in enumerate(plan, 1))
+    return (f'(walkthrough check-in) My screen changed after step {done} of {total}{step}. Here is my screen now. Plan: {steps}. '
+            f'Check it worked: if yes give me the next step{upcoming}, if not show step {done} again. One action with its tag on the exact spot; '
+            f'nothing about later steps. After the last step works, confirm and end with [DONE].')
 
 
 def follow_walkthrough(task, reply, model):
     """Plip's bounded loop: no AI while waiting, one fresh look and one same-model turn per change."""
-    guide = run.guide
+    guide = run.guide or {}
     total, plan = guide.get('total'), guide.get('plan', [])
-    if not total or len(plan) != total or os.environ.get('ATTICUS_UI') != '1': return reply, [], []
+    if plan: total = len(plan)   # the plan's own count wins over a mistyped [STEPS:n]
+    elif total: plan = [f'Step {i}' for i in range(1, total + 1)]
+    if not total or os.environ.get('ATTICUS_UI') != '1': return reply, [], []
     cancel = os.path.join(os.environ['ATTICUS_ASK'], 'guide-cancelled')
     costs, steps, ran, observed = [], [], run.ran[:], run.observed[:]
     def show(index, phase):
         say('☷', json.dumps({'plan': plan, 'index': index, 'phase': phase}, ensure_ascii=False))
-    limit = min(total + 2, 10)
+    limit = min(total + 4, 16)   # room to show a step again when it did not work
     current = (guide.get('step') or 1) - 1
     if not 0 <= current < total: current = 0
     for index in range(limit):
@@ -9014,7 +9056,7 @@ def follow_walkthrough(task, reply, model):
         show(current, 'waiting')
         try:
             target = guide.get('target') or draw_target()
-            changed = subprocess.run([APP, '--guide-watch', json.dumps(target), cancel], capture_output=True, text=True, timeout=95)
+            changed = subprocess.run([APP, '--guide-watch', json.dumps(target), cancel], capture_output=True, text=True, timeout=310)
         except (OSError, ValueError, subprocess.TimeoutExpired):
             report_error('guide', stage='watch'); show(index, 'stopped'); break
         if changed.returncode or changed.stdout.strip() != 'changed' or os.path.exists(cancel):

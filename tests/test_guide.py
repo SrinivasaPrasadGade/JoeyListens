@@ -87,7 +87,7 @@ class GuideTests(unittest.TestCase):
                 first = f'[STEPS:{total}][PLAN:' + '|'.join(f'Step {i}' for i in range(total)) + ']' + SECOND
                 reply, _, _ = atticus.run('Context: fixture', self.fake(first), request='teach me how to use Orca')
                 atticus.follow_walkthrough('teach me how to use Orca',reply,'sonnet')
-            self.assertEqual(start.call_count,min(total+2,10)-1)
+            self.assertEqual(start.call_count,min(total+4,16)-1)   # room to show a failed step again
             self.assertEqual(look.call_count,start.call_count); self.assertEqual(watch.call_count,start.call_count)
             self.assertIn('"phase": "stopped"',out.getvalue())
 
@@ -100,12 +100,17 @@ class GuideTests(unittest.TestCase):
             text, _ = stream.feed(FIRST, True)
             self.assertEqual(text, ' Open the workspace.' if text.startswith(' ') else 'Open the workspace.')
             self.assertEqual(stream.walkthrough['plan'], PLAN)
-        for raw in ('[STEPS:99][PLAN: one | two] text', '[STEPS:2][PLAN: only one] text'):
+        for raw in ('[STEPS:99][PLAN: one | two] text', '[STEPS:3][PLAN: one | two] text'):   # a miscounted plan still runs, by its own count
             stream = atticus.InlineDrawing(); stream.feed(raw, True)
             atticus.run.guide = stream.walkthrough
-            with patch.object(atticus.subprocess, 'run') as watch:
-                if stream.walkthrough: atticus.follow_walkthrough('teach me', 'text', 'sonnet')
-            watch.assert_not_called()
+            with patch.dict(os.environ, {'ATTICUS_UI': '1', 'ATTICUS_ASK': tempfile.mkdtemp()}), \
+                 patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0, stdout='stopped')) as watch, \
+                 contextlib.redirect_stdout(io.StringIO()):
+                atticus.follow_walkthrough('teach me', 'text', 'sonnet')
+            watch.assert_called_once()
+        stream = atticus.InlineDrawing(); stream.feed('[STEP:1] text', True); atticus.run.guide = stream.walkthrough
+        with patch.object(atticus.subprocess, 'run') as watch: atticus.follow_walkthrough('teach me', 'text', 'sonnet')
+        watch.assert_not_called()   # no plan and no count: an ordinary answer
 
     def test_quick_and_single_action_asks_pay_no_loop(self):
         with contextlib.redirect_stdout(io.StringIO()):
