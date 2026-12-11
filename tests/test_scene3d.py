@@ -1,4 +1,7 @@
 """[DRAW:3d {json}]: the 3D scene tag is checked JSON, never code, and ui/scene3d.html draws it."""
+import base64
+import email.message
+import io
 import json
 import os
 import subprocess
@@ -35,7 +38,7 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual([s['kind'] for s in out['shapes']], ['scene3d'])
         scene = layer(FAN)
         self.assertEqual([p['id'] for p in scene['parts']], ['body', 'fan', 'door', 'pipe', 'wing'])
-        self.assertEqual(scene['parts'][1]['color'], '#bfdbfe')   # names become the sketch card's soft fills
+        self.assertEqual(scene['parts'][1]['color'], '#4f7fc9')   # names become solid illustration colours
         self.assertEqual(scene['arrows'][0]['kind'], 'thrust')
 
     def test_bad_parts_are_dropped_and_the_rest_kept(self):
@@ -44,7 +47,7 @@ class SceneTagTests(unittest.TestCase):
                                 '{"shape":"tube","size":[0.1],"path":[[0,0,0]]},{"shape":"sphere","size":[1],"color":"url(x)"},'
                                 '{"id":"x y","shape":"cone","size":[1,2],"label":"' + 'a' * 200 + '"}]}')
         self.assertEqual([p['shape'] for p in scene['parts']], ['sphere', 'cone'])
-        self.assertEqual(scene['parts'][0]['color'], '#cbd5e1')   # anything but a name or #rrggbb falls back
+        self.assertEqual(scene['parts'][0]['color'], '#b8bec7')   # anything but a name or #rrggbb falls back
         self.assertEqual(scene['parts'][1]['id'], 'p7')           # a bad id gets a fresh one
         self.assertEqual(len(scene['parts'][1]['label']), 60)
 
@@ -69,6 +72,39 @@ class SceneTagTests(unittest.TestCase):
         self.assertGreater(len(tag), 8000)
         self.assertEqual(len(layer(tag)['parts']), 50)
 
+    def test_blob_xray_paths_and_closing_steps(self):
+        scene = atticus.scene3d('3d {"parts":[{"id":"body","shape":"blob","size":[0.5],"balls":[[0,0,0,1,1.4,1],[1,0,0,0.8],[0,0,0,1],[1,2,3,0,1,1],"x"],"xray":true},'
+                                '{"shape":"blob","size":[0.5],"balls":[]},{"shape":"blob","size":[9],"balls":[[0,0,0,1]]}],'
+                                '"arrows":[{"path":[[0,1,0],[0.5,0,0.3],[0,-1,0]],"color":"navy","label":"Flow"},{"path":[[0,0,0],[1,1,1]]}]}')
+        body, big = scene['parts']
+        self.assertEqual(body['balls'], [[0, 0, 0, 1, 1.4, 1], [1, 0, 0, 0.8], [0, 0, 0, 1]])   # a flat ellipsoid or junk is dropped
+        self.assertTrue(body['xray'])
+        self.assertEqual(big['size'], [3.0])   # smoothness is capped: a blob, not a puddle
+        self.assertEqual(scene['arrows'][0]['path'][1], [0.5, 0, 0.3])
+        self.assertEqual((scene['arrows'][0]['from'], scene['arrows'][0]['to'], scene['arrows'][0]['color']), ([0, 1, 0], [0, -1, 0], '#3c5a7d'))
+        self.assertNotIn('path', scene['arrows'][1])   # two points: from and to, as before
+        closing = atticus.scene3d('3d {"solid":["body","bad id"],"view":"Front","photo":"Heart","xray":["vc"]}')
+        self.assertEqual(closing, {'xray': ['vc'], 'solid': ['body'], 'view': 'front', 'photo': 'Heart'})
+        self.assertEqual(atticus.scene3d('3d {"solid":true}'), {'solid': True})
+        self.assertIsNone(atticus.scene3d('3d {"view":"sideways"}'))
+
+    def test_a_circle_on_the_model_names_the_parts_inside_it(self):   # 23:40 Dec 11: it described the wallpaper instead
+        scene = {'title': 'Heart', 'parts': [{'label': 'Aorta', 'rect': [500, 100, 120, 200]}, {'label': 'Left ventricle', 'rect': [450, 300, 200, 200]},
+                                             {'label': 'Vena cava', 'rect': [380, 80, 40, 220]}, {'label': 5, 'rect': [0, 0, 1, 1]}]}
+        circle = atticus.Gesture('circle', box=atticus.Rect(490, 120, 140, 150))
+        note = atticus.scene_note(scene, circle)
+        self.assertIn('"Heart"', note)
+        self.assertIn('not in the picture', note)
+        self.assertIn('over: Aorta', note)
+        self.assertNotIn('Vena cava', note)
+        point = atticus.Gesture('point', spots=((550, 400),))
+        self.assertIn('over: Left ventricle', atticus.scene_note(scene, point))
+        away = atticus.scene_note(scene, atticus.Gesture('circle', box=atticus.Rect(1200, 700, 50, 50)))
+        self.assertIn('not on any of its named parts', away)
+        self.assertIn('Its named parts: Aorta, Left ventricle, Vena cava', atticus.scene_note(scene))   # asked without a gesture
+        self.assertEqual(atticus.scene_note(None, circle), '')
+        self.assertEqual(atticus.scene_note({'parts': 'x'}), '')
+
     def test_later_steps_move_and_hide_by_id(self):
         self.assertEqual(layer(OPEN), {'move': [{'id': 'door', 'to': [0, 1.6, -0.6], 'turn': [-60, 0, 0]}], 'focus': 'fan'})
         self.assertEqual(layer('[DRAW:3d {"hide":["door","bad id"]}]'), {'hide': ['door']})
@@ -82,7 +118,7 @@ class SceneTagTests(unittest.TestCase):
 
     def test_prompt_teaches_the_format_briefly(self):
         line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
-        self.assertLess(len(line), 1500)
+        self.assertLess(len(line), 2400)   # sent with every ask: the heart example teaches the flow in one line
         self.assertIn('never a plain ball', line)
         self.assertIn('"thrust"', line)
 
@@ -130,6 +166,28 @@ class SceneAnswerTests(unittest.TestCase):
         self.assertNotIn('base', json.loads(self.shapes(fresh, heart)[0]['text']))
         stored = json.loads((self.dir / 'scene3d-last.json').read_text())
         self.assertEqual([l.get('title') for l in stored['layers']], ['Heart'])
+
+    def test_a_photo_is_fetched_once_shown_as_data_and_stored_as_its_title(self):
+        class Reply(io.BytesIO):
+            def __init__(self, body, kind='application/json'): super().__init__(body); self.headers = email.message.Message(); self.headers['Content-Type'] = kind
+            def __enter__(self): return self
+            def __exit__(self, *a): pass
+        asked = []
+        def urlopen(req, timeout):
+            asked.append(req.full_url)
+            if 'rest_v1' in req.full_url: return Reply(json.dumps({'title': 'Mikoyan MiG-29', 'thumbnail': {'source': 'https://thumb.wikimedia.org/x/330px-mig.jpg?utm_source=en.wikipedia.org'}}).encode())
+            return Reply(b'JPEGDATA', 'image/jpeg')
+        tag = '[DRAW:3d {"title":"Jet","parts":[{"id":"f","shape":"sphere","size":[1]}],"photo":"MiG-29"}]'
+        with patch.object(atticus.urllib.request, 'urlopen', side_effect=urlopen):
+            got = json.loads(self.shapes(atticus.InlineDrawing(), tag)[0]['text'])
+            again = json.loads(self.shapes(atticus.InlineDrawing(), tag)[0]['text'])
+        self.assertEqual(got['photo'], {'src': 'data:image/jpeg;base64,' + base64.b64encode(b'JPEGDATA').decode(), 'caption': 'Mikoyan MiG-29'})
+        self.assertEqual(again['photo'], got['photo'])
+        self.assertEqual(len(asked), 2)   # the second answer reads it from disk
+        self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['layers'][0]['photo'], 'MiG-29')
+        with patch.object(atticus.urllib.request, 'urlopen', side_effect=OSError('offline')):
+            offline = json.loads(self.shapes(atticus.InlineDrawing(), tag.replace('MiG-29', 'Heart'))[0]['text'])
+        self.assertNotIn('photo', offline)   # no picture: the scene still draws
 
     def test_an_old_scene_is_not_continued(self):
         self.shapes(atticus.InlineDrawing(), FAN)
@@ -207,8 +265,19 @@ const tall = JSON.stringify({title: 'Skeleton', parts: [{id: 's', shape: 'capsul
 scene3d.clear(); scene3d.show([tall], true); const grown = scene3d.view();   // measured at full size while it is still growing in
 scene3d.clear(); scene3d.show([CROWD], false); const crowd = scene3d.labels();
 scene3d.show([CROWD, MOVEGROUP], false); const moved = scene3d.parts().length;
+// The heart flow: an x-ray body, a vessel and a flow inside it, names written out in turn, then the solid closing shot.
+const blob = JSON.stringify({title: 'Heart', parts: [{id: 'body', shape: 'blob', size: [0.5], balls: [[-0.7, 0, 0, 1.1, 1.5, 1], [0.7, 0, 0, 1.2, 1.6, 1]], color: '#d9463b', xray: true}]});
+const vessel = JSON.stringify({parts: [{id: 'vc', shape: 'tube', size: [0.25], path: [[-1, 4, 0], [-1, 2, 0.2], [-0.8, 1, 0.3]], color: '#3c5a7d', label: 'Vena cava'}],
+  arrows: [{from: [-0.8, 1, 0.4], to: [-0.4, -1, 0.4], path: [[-0.8, 1, 0.4], [-0.6, 0, 0.5], [-0.4, -1, 0.4]], kind: 'flow', color: '#3c5a7d', label: 'Into the ventricle'}]});
+scene3d.clear(); scene3d.show([blob], false);
+const xrayed = scene3d.xray();
+scene3d.show([blob, vessel], true);
+const typing = scene3d.advance(0.5), half = scene3d.labels();
+scene3d.advance(4); const written = scene3d.labels();
+scene3d.show([blob, vessel, JSON.stringify({solid: ['body'], view: 'front'})], true); scene3d.settle();
+const closing = {xray: scene3d.xray(), view: scene3d.view()};
 scene3d.show([], false);
-return {first, second, back, forward, followed, fit, grown, zoomed, handled, crowd, moved, cleared: scene3d.parts().length};
+return {xrayed, typing, half, written, closing, first, second, back, forward, followed, fit, grown, zoomed, handled, crowd, moved, cleared: scene3d.parts().length};
 '''
         crowd = json.dumps([{'id': f'c{i}', 'shape': 'ellipsoid', 'at': [0.1 * i, 0, 0], 'size': [1, 1.3, 0.8], 'color': '#fecaca', 'group': 'heart', 'label': f'Chamber {i}'} for i in range(8)]
                            + [{'id': 'lv', 'shape': 'lathe', 'size': [1], 'profile': [[0, 0], [0.9, 0.6], [1.1, 1.6], [0.7, 2.4]], 'at': [2, -2, 0], 'color': '#fecaca', 'label': 'Left ventricle'},
@@ -250,6 +319,14 @@ return {first, second, back, forward, followed, fit, grown, zoomed, handled, cro
         self.assertGreater(handled['radius'], got['result']['zoomed'])
         self.assertEqual(got['result']['moved'], 10)   # a group moves as one; nothing lost
         self.assertEqual(got['result']['cleared'], 0)
+        r = got['result']
+        self.assertEqual(r['xrayed'], ['body'])
+        self.assertIsNotNone(r['typing']['pointer'])   # the pointer is out, flying to the new part
+        self.assertNotEqual([l['text'] for l in r['half']], ['Vena cava', 'Into the ventricle'])   # names are still being written
+        self.assertEqual(sorted(l['text'] for l in r['written'] if l['shown']), ['Into the ventricle', 'Vena cava'])
+        self.assertEqual(r['closing']['xray'], [])   # the body turned solid
+        self.assertAlmostEqual(r['closing']['view']['theta'], 0, delta=0.1)   # and faces them
+        self.assertGreater(r['closing']['view']['phi'], 1.25)
 
 
 if __name__ == '__main__':

@@ -871,7 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
-- A machine, organ or object whose depth matters, when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"lv","shape":"lathe","profile":[[0,0],[0.9,0.6],[1.1,1.6],[0.7,2.4]],"size":[1],"at":[0.6,-1.5,0],"turn":[0,0,-20],"color":"red","group":"heart","label":"Left ventricle"}}],"arrows":[{{"from":[0,3,0],"to":[0,1,0],"label":"Blood in"}}]}} (arrow "kind":"flow" or "thrust"). Shapes and size: box [w,h,d], ellipsoid [rx,ry,rz], cylinder/cone [r,h], capsule [r,len], torus [R,r], sphere [r], lathe [scale]+"profile":[[radius,y]…] turned about y, tube [r]+"path":[[x,y,z]…] (+"radii":[…] to taper), extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees, "group" (shapes of one part move together); units about -5..5, y up; colors gray green blue yellow red orange purple dark. Model each real part's true silhouette from several shapes, as an illustrator would: chambers and nozzles as lathe profiles, organs as ellipsoids, vessels as curved tapering tubes, flat parts as extrude outlines; never a plain ball or box standing in for a named part. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch or group","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. A new scene has a title; a follow-up on the last scene omits it and sends only changes (its parts stay). Under 30 parts; one JSON line; short labels on the main parts only.
+- A machine, organ or object whose depth matters, when they ask for 3D: [DRAW:3d {{json}}] instead of sketch. Build it like a teacher at a board, a few parts per sentence: the first tag (with "title") is the rough body, each later sentence's tag adds only the 1-4 parts or arrows it names, in the order you explain. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, chambers, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles, cones), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, fins, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z; "group" moves shapes of one part together. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. "xray":true makes an outer body see-through so what's inside shows. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "solid":[id] (x-ray turns solid), "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Model each part's true silhouette as an illustrator would, never a plain ball or box standing in for a named part. Under 30 parts; one JSON line; short labels on main parts. A heart, sentence by sentence: {{"title":"Heart","parts":[{{"id":"body","shape":"blob","size":[0.5],"balls":[[-0.7,-0.3,0,1.1,1.5,1],[0.6,-0.5,0,1.2,1.7,1.05],[-0.8,1.2,0,0.8,0.7,0.8],[0.8,1.1,-0.2,0.75,0.65,0.75]],"color":"red","xray":true}}]}} · {{"parts":[{{"id":"vc","shape":"tube","size":[0.28],"path":[[-1,4,0],[-1,2.4,0.1],[-0.8,1.3,0.3]],"color":"navy","label":"Vena cava"}}],"arrows":[{{"path":[[-0.8,1.1,0.4],[-0.6,-0.2,0.5],[-0.4,-1.2,0.4]],"color":"navy","label":"Right ventricle"}}]}} · … · {{"solid":["body"],"view":"front","photo":"Heart"}}
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -3734,6 +3734,44 @@ def describe_gesture(gesture: 'Gesture | None', shots: list[Screenshot], under=N
 
 
 
+SCENE_SHOWN = None   # the 3D model on screen when they asked (Swift sends it): its title and each named part's Quartz rect
+
+
+def scene_note(scene, gesture=None) -> str:
+    """What the screenshot can't show: Atticus's own 3D model is left out of it like all Atticus windows, so a circle
+    drawn round one of its parts would only find the wallpaper. Names the parts inside the gesture, best match first."""
+    if not isinstance(scene, dict) or not isinstance(scene.get('parts'), list): return ''
+    parts = []
+    for p in scene['parts'][:60]:
+        r = p.get('rect') if isinstance(p, dict) else None
+        if isinstance(p.get('label'), str) and p['label'].strip() and isinstance(r, list) and len(r) == 4 and all(type(v) in (int, float) and math.isfinite(v) for v in r):
+            parts.append((_scene_label(p['label']), Rect(*r)))
+    if not parts: return ''
+    title = _scene_label(scene.get('title')) or 'a model'
+    head = f'(Atticus\'s own 3D model "{title}" is on screen, drawn by you earlier; Atticus\'s windows are left out of the screenshot, so it is not in the picture'
+    area = None
+    if gesture is not None and gesture.meaningful:
+        if gesture.kind in ('circle', 'area') and gesture.box: area = gesture.box
+        elif gesture.kind == 'line' and gesture.path: area = _box(gesture.path, 12)
+        elif gesture.spots: area = _box(gesture.spots, 14)
+    if area is None:
+        return head + '. Its named parts: ' + ', '.join(dict.fromkeys(n for n, _ in parts)) + '.)'
+    def overlap(r):
+        w = min(r.x + r.width, area.x + area.width) - max(r.x, area.x); h = min(r.y + r.height, area.y + area.height) - max(r.y, area.y)
+        return max(0, w) * max(0, h)
+    cx, cy = area.x + area.width / 2, area.y + area.height / 2
+    scored = []
+    for name, r in parts:
+        inside = overlap(r) / max(1.0, r.width * r.height)   # how much of the part the gesture covers
+        centred = r.x <= cx <= r.x + r.width and r.y <= cy <= r.y + r.height
+        if inside >= 0.2 or centred: scored.append((-(inside + (0.5 if centred else 0)), r.width * r.height, name))
+    hits = list(dict.fromkeys(n for *_, n in sorted(scored)))[:5]
+    if not hits:
+        return head + '. Their gesture is not on any of its named parts (' + ', '.join(dict.fromkeys(n for n, _ in parts)) + ').)'
+    return (head + f'. Their gesture is on it, over: {", ".join(hits)} (most likely first). "This" means that part of your model: '
+            'answer about it, not about what is behind it on the screen.)')
+
+
 def talk_pointer(value, said=''):
     """Validate the local request boundary before Plip's classifier reads samples."""
     if not isinstance(value, list) or not 1 <= len(value) <= MAX_SAMPLES:
@@ -3799,6 +3837,7 @@ def look(cleanup=True, window=None, pointer=None):
         except (OSError, ValueError, KeyError): pass
         painted = f', {window.get("app")} "{window.get("window")}" painted where it sits' + ('' if window.get('visible') else ' (hidden from the user)') if i == home and 'window' in r.stdout.split() else ''
         pointed = describe_gesture(pointer, geometry) + ' ' if pointer and i == order[0] and r.returncode == 0 and 'pointed' in (r.stdout or '').split() else ''
+        if SCENE_SHOWN and i == (home or order[0]): pointed += scene_note(SCENE_SHOWN, pointer) + ' '   # the 3D model isn't in the picture
         under = (r.stdout or '').partition('under:')[2].strip()
         if under: pointed += 'Accessible control under the gesture (quoted data): ' + under + '. '
         focus = '; cursor gesture is here (primary focus)' if pointer and i == order[0] else ''
@@ -8791,9 +8830,12 @@ def sketch_svg(body):
 # [DRAW:3d {json}]: a 3D scene on the card (ui/scene3d.html). The first tag of an answer builds it; each later one is a step
 # that adds parts and arrows, moves or hides parts by id. Small checked JSON, never Three.js code: fast and hard to break.
 _SCENE_SHAPES = {'box': 3, 'cylinder': 2, 'cone': 2, 'sphere': 1, 'tube': 1, 'extrude': 1,   # how many sizes each takes
-                 'ellipsoid': 3, 'capsule': 2, 'torus': 2, 'lathe': 1}
-_SCENE_COLORS = {'gray': '#cbd5e1', 'grey': '#cbd5e1', 'green': '#bbf7d0', 'blue': '#bfdbfe', 'yellow': '#fde68a', 'red': '#fecaca',
-                 'dark': '#6b7280', 'white': '#f4f4f5', 'orange': '#fed7aa', 'purple': '#ddd6fe'}
+                 'ellipsoid': 3, 'capsule': 2, 'torus': 2, 'lathe': 1, 'blob': 1}
+# Solid illustration colours (they read on any desktop and carry meaning: red oxygenated blood, navy the rest).
+_SCENE_COLORS = {'gray': '#b8bec7', 'grey': '#b8bec7', 'green': '#4fae6a', 'blue': '#4f7fc9', 'yellow': '#f2c544', 'red': '#d9463b',
+                 'dark': '#3f4753', 'white': '#eef0f2', 'orange': '#ee8a3a', 'purple': '#8f6bcb', 'navy': '#3c5a7d', 'teal': '#2ea39a',
+                 'pink': '#e98ca2', 'peach': '#f0a882', 'brown': '#8b5e3c', 'bone': '#e8dcc4', 'skin': '#e8b08e', 'silver': '#cfd5dc'}
+_SCENE_VIEWS = {'front', 'back', 'left', 'right', 'top', 'three'}
 _SCENE_ID = re.compile(r'[A-Za-z0-9_-]{1,24}')
 
 
@@ -8806,7 +8848,7 @@ def _scene_vec(v, n, limit=50.0, positive=False):
     return [round(x, 3) for x in out]
 
 
-def _scene_color(v, default='#cbd5e1'):
+def _scene_color(v, default='#b8bec7'):
     v = str(v or '').strip().lower()
     return _SCENE_COLORS.get(v) or (v if re.fullmatch(r'#[0-9a-f]{6}', v) else default)
 
@@ -8842,6 +8884,12 @@ def scene3d(body):
         if shape == 'tube' and isinstance(p.get('radii'), list):   # a vessel that narrows: radii eased along its path
             radii = _scene_vec(p['radii'][:16], len(p['radii'][:16]), 20, positive=True)
             if radii and len(radii) >= 2: part['radii'] = radii
+        if shape == 'blob':   # an organic body: ellipsoids [x,y,z,rx,ry,rz] (or a ball [x,y,z,r]) melted smoothly into one
+            balls = [b for b in (_scene_vec(b, len(b), 20) if isinstance(b, list) and len(b) in (4, 6) else None for b in (p.get('balls') or [])[:24])
+                     if b and all(r > 0.01 for r in b[3:])]
+            if not balls: continue
+            part['balls'] = balls; part['size'] = [min(3.0, max(0.05, size[0]))]
+        if p.get('xray') is True: part['xray'] = True   # a see-through body: what is inside it shows
         if shape == 'lathe':   # a profile turned about the y axis: [radius, height] pairs, bottom to top
             profile = [q for q in (_scene_vec(q, 2) for q in (p.get('profile') or [])[:32]) if q and q[0] >= 0]
             if len(profile) < 3: continue
@@ -8856,12 +8904,14 @@ def scene3d(body):
         parts.append(part); ids.add(part['id'])
     if parts: out['parts'] = parts
     arrows = []
-    for a in (data.get('arrows') or [])[:12]:
+    for a in (data.get('arrows') or [])[:16]:
         if not isinstance(a, dict): continue
-        start, end = _scene_vec(a.get('from'), 3), _scene_vec(a.get('to'), 3)
+        path = [q for q in (_scene_vec(q, 3) for q in (a.get('path') or [])[:16]) if q] if isinstance(a.get('path'), list) else []
+        start, end = (path[0], path[-1]) if len(path) >= 2 else (_scene_vec(a.get('from'), 3), _scene_vec(a.get('to'), 3))
         if not start or not end or start == end: continue
         arrow = {'from': start, 'to': end, 'kind': 'thrust' if str(a.get('kind')).lower() == 'thrust' else 'flow',
-                 'color': _scene_color(a.get('color'), '#fde68a' if str(a.get('kind')).lower() != 'thrust' else '#fed7aa')}
+                 'color': _scene_color(a.get('color'), '#f2c544' if str(a.get('kind')).lower() != 'thrust' else '#ee8a3a')}
+        if len(path) >= 3: arrow['path'] = path   # the real route: through the chambers, round the engine
         if label := _scene_label(a.get('label')): arrow['label'] = label
         arrows.append(arrow)
     if arrows: out['arrows'] = arrows
@@ -8875,7 +8925,38 @@ def scene3d(body):
     if moves: out['move'] = moves
     if hide := [h for h in (data.get('hide') or [])[:40] if isinstance(h, str) and _SCENE_ID.fullmatch(h)]: out['hide'] = hide
     if isinstance(data.get('focus'), str) and _SCENE_ID.fullmatch(data['focus']): out['focus'] = data['focus']
-    return out if any(k in out for k in ('parts', 'arrows', 'move', 'hide', 'focus')) else None
+    if xray := [h for h in (data.get('xray') or [])[:40] if isinstance(h, str) and _SCENE_ID.fullmatch(h)]: out['xray'] = xray
+    if data.get('solid') is True: out['solid'] = True   # the x-ray bodies turn solid: the finished model
+    elif solid := [h for h in (data.get('solid') or [])[:40] if isinstance(h, str) and _SCENE_ID.fullmatch(h)]: out['solid'] = solid
+    if str(data.get('view', '')).lower() in _SCENE_VIEWS: out['view'] = str(data['view']).lower()
+    if photo := _scene_label(data.get('photo')): out['photo'] = photo   # a Wikipedia title: its picture is taped beside the model
+    return out if any(k in out for k in ('parts', 'arrows', 'move', 'hide', 'focus', 'xray', 'solid', 'view', 'photo')) else None
+
+
+def scene_photo(title):
+    """The real thing's picture for a 3D scene: Wikipedia's thumbnail for the title, as a data URL the page can show
+    (it may load nothing from the web), with the article's name. Kept on disk; None when there is none."""
+    folder = os.path.join(DIR, 'scene3d-photos'); path = os.path.join(folder, hashlib.sha1(title.lower().encode()).hexdigest()[:16] + '.json')
+    try:
+        with open(path) as f: return json.load(f) or None
+    except (OSError, ValueError): pass
+    photo = None
+    try:
+        api = 'https://en.wikipedia.org/api/rest_v1/page/summary/' + urllib.parse.quote(title.replace(' ', '_'), safe='')
+        with urllib.request.urlopen(urllib.request.Request(api, headers={'User-Agent': 'Atticus'}), timeout=3) as r: meta = json.load(r)
+        thumb = (meta.get('thumbnail') or {}).get('source', '') if isinstance(meta, dict) and meta.get('type') != 'disambiguation' else ''
+        if re.fullmatch(r'[a-z0-9.-]+\.wikimedia\.org', urllib.parse.urlsplit(thumb).hostname or '') and thumb.startswith('https://'):   # upload. or thumb.wikimedia.org
+            with urllib.request.urlopen(urllib.request.Request(thumb, headers={'User-Agent': 'Atticus'}), timeout=3) as r:
+                kind, data = r.headers.get_content_type(), r.read(400001)
+            if kind in ('image/jpeg', 'image/png', 'image/gif', 'image/webp') and len(data) <= 400000:
+                photo = {'src': f'data:{kind};base64,' + base64.b64encode(data).decode(), 'caption': _scene_label(meta.get('title') or title)[:28]}
+    except (OSError, ValueError, AttributeError): return None   # offline: try again next time
+    if not photo: return None   # nothing usable this time: never remembered, so a later answer tries again
+    try:
+        os.makedirs(folder, exist_ok=True)
+        with open(path, 'w') as f: json.dump(photo, f)
+    except OSError: pass
+    return photo
 
 
 def parse_draw(raw):
@@ -9076,6 +9157,10 @@ class InlineDrawing:
         """A follow-up answer's 3D scene builds on the last one: its first layer, untitled and within 10 minutes of that
         scene, carries the earlier layers as "base" so the jet stays when they ask for its fan. A titled layer starts over."""
         path, layer = os.path.join(DIR, 'scene3d-last.json'), json.loads(text)
+        def pictured(l):   # the stored scene keeps the photo's title; the page gets its picture
+            if not isinstance(l.get('photo'), str): return l
+            found = scene_photo(l['photo'])
+            return {**l, 'photo': found} if found else {k: v for k, v in l.items() if k != 'photo'}
         try:
             with open(path) as f: last = json.load(f)
             layers = last['layers'] if time.time() - last['time'] < 600 else []
@@ -9083,7 +9168,8 @@ class InlineDrawing:
         if not self.scene_started:
             self.scene_started = True
             if 'title' in layer or not layers or len(json.dumps(layers)) + len(text) > 50000: layers = []
-            elif layers: text = json.dumps({'base': layers, **layer}, separators=(',', ':'))
+            elif layers: text = json.dumps({'base': [pictured(l) for l in layers], **pictured(layer)}, separators=(',', ':'))
+        if 'base' not in json.loads(text) and isinstance(layer.get('photo'), str): text = json.dumps(pictured(layer), separators=(',', ':'))
         layers = (layers + [layer])[-24:]
         try:
             tmp = path + '.tmp'
@@ -10682,6 +10768,7 @@ def main():
             remaining, done, marks, drawn = request.get('remaining'), request.get('done', []), request.get('point'), request.get('drawing')
             card = str(request.get('agentCard') or '')
             pointer = talk_pointer(request.get('pointerPath'), task)
+            global SCENE_SHOWN; SCENE_SHOWN = request.get('scene3d') if isinstance(request.get('scene3d'), dict) else None
         else: front_now, _, task = line.rpartition('\t')
         os.environ['ATTICUS_FRONT'] = front_now or os.environ.get('ATTICUS_FRONT', '')
     task = task if args == ['--wait'] else ' '.join(a for a in args if a != '--plan') or ask()

@@ -1676,6 +1676,9 @@ final class SketchWeb: WKWebView, WKScriptMessageHandler {
 final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     var ready = false, pending: String?
     var picked: ((CGRect, String) -> Void)?   // a part clicked: its area in the page's points and its name
+    var seen: ((String, [[String:Any]]) -> Void)?   // where each named part is now, in the page's points (title, [{label, rect}])
+    // The 3D scene on screen now, its named parts in Quartz points: an ask sends it, since the screenshot leaves Atticus's windows out
+    static var onScreen: [String:Any]?
     var interactive = false
     override func hitTest(_ point: NSPoint) -> NSView? { interactive && !isHidden ? super.hitTest(point) : nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -1700,6 +1703,9 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if let text = message.body as? String, text.hasPrefix("error: ") { NSLog("Scene3D: %@", String(text.dropFirst(7).prefix(300))); return }
+        if let body = message.body as? [String:Any], body["kind"] as? String == "parts", let list = body["parts"] as? [[String:Any]] {
+            seen?(String((body["title"] as? String ?? "").prefix(80)), Array(list.prefix(60))); return
+        }
         if let pick = message.body as? [String:Any], let label = pick["label"] as? String, let r = pick["rect"] as? [Double], r.count == 4 {
             picked?(CGRect(x:r[0],y:r[1],width:r[2],height:r[3]), String(label.prefix(120))); return
         }
@@ -1742,9 +1748,10 @@ final class DrawingView: NSView {
     }
     var card: CGRect?
     static let cardColor = NSColor(calibratedRed:0.09,green:0.10,blue:0.12,alpha:1)
-    func renderCard(_ frame: CGRect?) {   // under every step's marks; Plip's sketch card, dark like the box in either appearance
+    func renderCard(_ frame: CGRect?, floating: Bool = false) {   // under every step's marks; Plip's sketch card, dark like the box in either appearance
         card = frame
-        guard let frame, display.intersects(frame) else { return }
+        if floating { cardLayer = nil; dotsLayer = nil }
+        guard let frame, display.intersects(frame), !floating else { return }   // a 3D model floats on the screen itself, like a real object
         constrainInk()
         let bg = CAShapeLayer(); bg.path = CGPath(roundedRect:frame.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil)
         bg.fillColor = Self.cardColor.cgColor; bg.strokeColor = NSColor.white.withAlphaComponent(0.16).cgColor; bg.lineWidth = 1
@@ -1785,10 +1792,18 @@ final class DrawingView: NSView {
             guard let self else { return }
             self.scenePick?(CGRect(x:frame.minX+r.minX,y:frame.minY+r.minY,width:max(1,r.width),height:max(1,r.height)), label)
         }
+        web.seen = { [weak web] title, list in
+            guard let web, !web.isHidden else { return }
+            let parts: [[String:Any]] = list.compactMap { p in
+                guard let label = p["label"] as? String, let r = p["rect"] as? [Double], r.count == 4, r.allSatisfy({ $0.isFinite }) else { return nil }
+                return ["label":String(label.prefix(60)), "rect":[frame.minX+r[0],frame.minY+r[1],max(1,r[2]),max(1,r[3])]]
+            }
+            Scene3DWeb.onScreen = ["title":title, "parts":parts]
+        }
         guard let data = try? JSONSerialization.data(withJSONObject:[layers,animate] as [Any]), let args = String(data:data,encoding:.utf8) else { return }
         web.run("scene3d.show(...\(args))")
     }
-    func hideScene() { sceneWeb?.run("scene3d.clear()"); sceneWeb?.isHidden = true; sceneWeb?.interactive = false }
+    func hideScene() { sceneWeb?.run("scene3d.clear()"); sceneWeb?.isHidden = true; sceneWeb?.interactive = false; Scene3DWeb.onScreen = nil }
     func onScene(_ p: CGPoint) -> Bool {   // Quartz point over a shown 3D scene
         guard let web = sceneWeb, !web.isHidden else { return false }
         return web.frame.offsetBy(dx:origin.x,dy:origin.y).contains(p)
@@ -2755,7 +2770,7 @@ final class ScreenDrawing {
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
                 case "svg": return r.card != nil && (20...60000).contains(s.text?.count ?? 0)   // a card's illustration
-                case "scene3d": return r.card != nil && (2...120000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON
+                case "scene3d": return r.card != nil && (2...1_500_000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON (a photo makes it long)
                 case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
                 default: return false
@@ -3070,7 +3085,7 @@ final class ScreenDrawing {
         let parts = visibleShapes
         for panel in panels {
             guard let view = panel.contentView as? DrawingView else { continue }
-            view.reset(); view.renderCard(card)
+            view.reset(); view.renderCard(card,floating:r.steps.allSatisfy { $0.shapes.allSatisfy { $0.kind == "scene3d" } })
             earlier += r.steps[..<index].enumerated().map { view.render(Self.expandClicks($0.element.shapes,progress:.max,from:nil),animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }.filter { !$0.isNull }
             if let boardFrame { view.renderBoard(boardFrame,lines,current:index,animate:animate) }
             for (i,shape) in shapes.enumerated() where shape.kind == "text" {
@@ -7061,6 +7076,7 @@ final class App: NSObject, WKScriptMessageHandler {
             var request: [String:Any] = ["front":mine, "task":t, "released":Date().timeIntervalSince1970]
             if let remaining { request["remaining"] = remaining; request["done"] = did }
             if !speculative && !talkPath.isEmpty { request["pointerPath"] = talkPath }
+            if !speculative, let scene = Scene3DWeb.onScreen { request["scene3d"] = scene }   // the 3D model they may circle or ask about
             if !speculative { talkPath = [] }
             if let point { request["point"] = point }
             if let drawn { request["drawing"] = drawn }
