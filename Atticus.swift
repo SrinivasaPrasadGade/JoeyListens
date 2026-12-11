@@ -2262,7 +2262,7 @@ final class ScreenDrawing {
     var waiting: Bool { request.map { $0.steps.indices.contains(index) && $0.steps[index].wait == true } == true && passed < index }
     static func holdFile(_ cancel: String) -> String { (cancel as NSString).deletingLastPathComponent + "/guide-hold" }
     static func clickFile(_ cancel: String) -> String { (cancel as NSString).deletingLastPathComponent + "/guide-clicked" }   // a walkthrough's watch counts the click as the change
-    var timer: Timer?, monitors: [Any] = [], voice: Process?, element: AXUIElement?, originalValue: CFTypeRef?
+    var timer: Timer?, monitors: [Any] = [], voice: SpokenSentence?, element: AXUIElement?, originalValue: CFTypeRef?
     var target: DrawingWindow?, hit: CGRect?, deadline = Date.distantPast, ready = Date.distantPast, shownAt = Date.distantPast
     var previousPointer: CGPoint?
     var focus: CGRect?   // the shown step's marks (global points): the box's leader line aims here
@@ -3039,8 +3039,8 @@ final class ScreenDrawing {
             showCallout(words,step:index+1,total:r.steps.count,marks:marks.isNull ? shapeBounds(shapes) ?? target.bounds : marks,avoid:calloutAvoid)
         }
         if !mathOnly, !tapping, !driven, let caption = step.say, !caption.isEmpty, speechEnabled() {
-            let p = Process(); p.executableURL = URL(fileURLWithPath:"/usr/bin/say"); p.arguments = plainSayArguments(sayArguments(caption))
-            if (try? p.run()) != nil { voice = p }
+            // the chosen voice (Kokoro too), as the answer's own narration: bare say would drop it for the system voice
+            let v = SpokenSentence(sayArguments(caption)); v.play(started: {}, finished: {}); voice = v
         }
         let top = NSScreen.screens.first?.frame.maxY ?? 0
         occupied = panels.flatMap { ($0.contentView as? DrawingView)?.hitBounds ?? [] } + [boardFrame, hit, card].compactMap { $0 }
