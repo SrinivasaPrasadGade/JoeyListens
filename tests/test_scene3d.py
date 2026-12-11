@@ -196,12 +196,19 @@ scene3d.clear(); scene3d.show(NOZZLE, true); const followed = scene3d.parts();
 const big = JSON.stringify({title: 'Heart', parts: [{id: 'h', shape: 'sphere', at: [0, 0, 0], size: [6], color: '#fecaca'}]});
 scene3d.clear(); scene3d.show([big], false); await new Promise(r => setTimeout(r, 1200));
 const fit = scene3d.view();
+// 22:18 Dec 11: they turned the skeleton's first step by hand, then the legs came and fell off the card.
+const head = JSON.stringify({title: 'Skeleton', parts: [{id: 'skull', shape: 'sphere', at: [0, 4, 0], size: [0.5], color: '#cbd5e1'}]});
+const legs = JSON.stringify({parts: [{id: 'legs', shape: 'capsule', at: [0, -1, 0], size: [0.2, 7], color: '#cbd5e1'}]});
+scene3d.clear(); scene3d.show([head], false);
+document.querySelector('canvas').dispatchEvent(new WheelEvent('wheel', {deltaY: -400, cancelable: true}));   // zoomed in by hand
+const zoomed = scene3d.view().radius;
+scene3d.show([head, legs], false); const handled = scene3d.view();
 const tall = JSON.stringify({title: 'Skeleton', parts: [{id: 's', shape: 'capsule', at: [0, 0, 0], size: [0.3, 8], color: '#cbd5e1'}]});
 scene3d.clear(); scene3d.show([tall], true); const grown = scene3d.view();   // measured at full size while it is still growing in
 scene3d.clear(); scene3d.show([CROWD], false); const crowd = scene3d.labels();
 scene3d.show([CROWD, MOVEGROUP], false); const moved = scene3d.parts().length;
 scene3d.show([], false);
-return {first, second, back, forward, followed, fit, grown, crowd, moved, cleared: scene3d.parts().length};
+return {first, second, back, forward, followed, fit, grown, zoomed, handled, crowd, moved, cleared: scene3d.parts().length};
 '''
         crowd = json.dumps([{'id': f'c{i}', 'shape': 'ellipsoid', 'at': [0.1 * i, 0, 0], 'size': [1, 1.3, 0.8], 'color': '#fecaca', 'group': 'heart', 'label': f'Chamber {i}'} for i in range(8)]
                            + [{'id': 'lv', 'shape': 'lathe', 'size': [1], 'profile': [[0, 0], [0.9, 0.6], [1.1, 1.6], [0.7, 2.4]], 'at': [2, -2, 0], 'color': '#fecaca', 'label': 'Left ventricle'},
@@ -238,6 +245,9 @@ return {first, second, back, forward, followed, fit, grown, crowd, moved, cleare
                 ax, ay, aw, ah = a['box']; bx, by, bw, bh = b['box']
                 self.assertFalse(ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah, (a, b))
         self.assertGreater(got['result']['grown']['goal'], 4.3 / __import__('math').sin(__import__('math').radians(17.5)))   # 22:12 Dec 11: only the legs showed
+        handled = got['result']['handled']
+        self.assertGreaterEqual(handled['radius'], handled['goal'] - 1e-6)   # pulled back so the new legs show whole
+        self.assertGreater(handled['radius'], got['result']['zoomed'])
         self.assertEqual(got['result']['moved'], 10)   # a group moves as one; nothing lost
         self.assertEqual(got['result']['cleared'], 0)
 

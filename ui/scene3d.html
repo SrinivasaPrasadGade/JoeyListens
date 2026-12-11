@@ -168,10 +168,12 @@ function frame(focusId, animate) {   // the camera takes in the whole model with
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new T.Sphere()), focus = focusId && object(focusId);
   const target = focus ? new T.Box3().setFromObject(focus).getCenter(new T.Vector3()) : sphere.center;
-  const radius = fitDistance(sphere.radius + (focus ? target.distanceTo(sphere.center) : 0));
+  let radius = fitDistance(sphere.radius + (focus ? target.distanceTo(sphere.center) : 0));
   view.min = sphere.radius * 1.1; view.goal = radius;   // never zoom inside the model
-  if (touched) { view.target.copy(target); view.radius = Math.max(view.radius, view.min); return; }
-  if (!animate) { view.target.copy(target); view.radius = radius; return; }
+  // Turned or zoomed by hand: their angle stays, but a step whose new parts would fall off the card pulls back to show them all.
+  const goal = touched ? Math.max(view.radius, radius) : radius;
+  if (!animate) { view.target.copy(target); view.radius = goal; return; }
+  radius = goal;
   const t0 = view.target.clone(), r0 = view.radius;
   tween(0.8, k => { view.target.lerpVectors(t0, target, ease(k)); view.radius = r0 + (radius - r0) * ease(k); });
 }
