@@ -1,0 +1,220 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:">
+<!-- A card's 3D scene: checked JSON from [DRAW:3d …] (atticus.py scene3d) built from simple shapes with Three.js (MIT).
+     Toon shading and light outlines so it matches the hand-drawn sketch card; Caveat (OFL) names the parts. -->
+<style>
+/*FONTS*/
+html,body { margin:0; background:transparent; overflow:hidden; width:100%; height:100%; user-select:none; -webkit-user-select:none; }
+canvas { position:absolute; inset:0; width:100%; height:100%; cursor:grab; }
+canvas.turning { cursor:grabbing; }
+#labels, #title { position:absolute; inset:0; pointer-events:none; }
+.name { position:absolute; transform:translate(-50%,-100%); font:600 21px 'Caveat',cursive; color:white; white-space:nowrap;
+        text-shadow:0 1px 3px black, 0 0 2px black; transition:opacity .4s; }
+#title { inset:auto; left:26px; top:14px; font:600 30px 'Caveat',cursive; color:white; }
+</style>
+<div id="title"></div>
+<div id="labels"></div>
+<script>
+/*THREE*/
+(() => {
+const post = m => { try { window.webkit.messageHandlers.scene3d.postMessage(m); } catch {} };
+window.onerror = (msg, _src, line) => post('error: ' + msg + ' (line ' + line + ')');
+if (!window.THREE) { post('error: three.js missing'); return; }
+const T = THREE, INK = 0xe5e7eb, still = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let renderer;
+try { renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); }
+catch (e) { post('error: no WebGL: ' + e.message); return; }
+renderer.setPixelRatio(devicePixelRatio || 2); renderer.setClearColor(0x000000, 0);
+document.body.prepend(renderer.domElement);
+const scene = new T.Scene(), camera = new T.PerspectiveCamera(35, 1, 0.1, 500);
+scene.add(new T.AmbientLight(0xffffff, 0.55));
+const sun = new T.DirectionalLight(0xffffff, 1.1); sun.position.set(4, 8, 6); scene.add(sun);
+const tones = new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255, 255]);   // three bands: the toon look
+const ramp = new T.DataTexture(tones, 3, 1, T.RGBAFormat); ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
+const labelsEl = document.getElementById('labels'), titleEl = document.getElementById('title');
+
+let parts = new Map(), arrows = [], tweens = [], view = { theta: 0.7, phi: 1.1, radius: 12, target: new T.Vector3() }, touched = false, last = performance.now();
+
+function geometry(p) {
+  const [a, b, c] = p.size;
+  switch (p.shape) {
+    case 'box': return new T.BoxGeometry(a, b, c);
+    case 'cylinder': return new T.CylinderGeometry(a, a, b, 32);
+    case 'cone': return new T.ConeGeometry(a, b, 32);
+    case 'sphere': return new T.SphereGeometry(a, 32, 18);
+    case 'tube': return new T.TubeGeometry(new T.CatmullRomCurve3(p.path.map(q => new T.Vector3(...q))), 64, a, 12, false);
+    case 'extrude': {
+      const s = new T.Shape(p.outline.map(q => new T.Vector2(...q)));
+      const g = new T.ExtrudeGeometry(s, { depth: a, bevelEnabled: false }); g.translate(0, 0, -a / 2); return g;
+    }
+  }
+}
+const rad = v => v.map(d => d * Math.PI / 180);
+
+function addPart(p, grow) {
+  const old = parts.get(p.id); if (old) remove(old);
+  const geo = geometry(p); if (!geo) return;
+  const mesh = new T.Mesh(geo, new T.MeshToonMaterial({ color: new T.Color(p.color), gradientMap: ramp }));
+  mesh.add(new T.LineSegments(new T.EdgesGeometry(geo, 28), new T.LineBasicMaterial({ color: INK })));
+  mesh.position.set(...p.at); if (p.turn) mesh.rotation.set(...rad(p.turn));
+  mesh.userData = { id: p.id, label: p.label || '' };
+  let tag = null;
+  if (p.label) { tag = document.createElement('div'); tag.className = 'name'; tag.textContent = p.label; labelsEl.append(tag); }
+  const part = { mesh, tag, data: p };
+  scene.add(mesh); parts.set(p.id, part);
+  if (grow) { mesh.scale.setScalar(0.001); tween(0.6, k => mesh.scale.setScalar(Math.max(0.001, ease(k)))); if (tag) { tag.style.opacity = 0; setTimeout(() => tag.style.opacity = 1, 350); } }
+}
+function remove(part) { scene.remove(part.mesh); part.tag?.remove(); parts.delete(part.data.id); }
+
+function addArrow(a, grow) {
+  const from = new T.Vector3(...a.from), to = new T.Vector3(...a.to), len = from.distanceTo(to), thrust = a.kind === 'thrust';
+  const mid = from.clone().lerp(to, 0.5).add(new T.Vector3(0, thrust ? 0 : len * 0.18, 0));
+  const curve = new T.QuadraticBezierCurve3(from, mid, to), color = new T.Color(a.color), r = thrust ? 0.09 : 0.045;
+  const group = new T.Group(), mat = new T.MeshBasicMaterial({ color, transparent: true, opacity: 0.85 });
+  const head = new T.Mesh(new T.ConeGeometry(r * 3, r * 7, 16), mat);
+  const tip = curve.getPoint(1), dir = curve.getTangent(1);
+  head.position.copy(tip).addScaledVector(dir, -r * 3.5); head.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), dir);
+  const body = new T.Mesh(new T.TubeGeometry(curve, 40, r, 8, false), mat);
+  body.geometry.setDrawRange(0, grow ? 0 : Infinity);
+  group.add(body, head);
+  const beads = [];   // flow: dots that keep streaming along the arrow
+  for (let i = 0; i < (thrust ? 5 : 3); i++) { const b = new T.Mesh(new T.SphereGeometry(r * 1.8, 12, 8), new T.MeshBasicMaterial({ color: INK })); beads.push(b); group.add(b); }
+  let tag = null;
+  if (a.label) { tag = document.createElement('div'); tag.className = 'name'; tag.textContent = a.label; labelsEl.append(tag); }
+  scene.add(group);
+  const arrow = { group, beads, curve, tag, at: curve.getPoint(0.5) };
+  arrows.push(arrow);
+  if (grow) {
+    head.visible = false;
+    const total = body.geometry.index.count;
+    tween(0.8, k => { body.geometry.setDrawRange(0, Math.floor(total * ease(k) / 6) * 6); head.visible = k >= 1; });
+  }
+}
+
+function applyMove(m, animate) {
+  const part = parts.get(m.id); if (!part) return;
+  const mesh = part.mesh, p0 = mesh.position.clone(), r0 = mesh.rotation.clone();
+  const p1 = m.to ? new T.Vector3(...m.to) : p0, r1 = m.turn ? new T.Euler(...rad(m.turn)) : r0;
+  const set = k => { const e = ease(k); mesh.position.lerpVectors(p0, p1, e); mesh.rotation.set(r0.x + (r1.x - r0.x) * e, r0.y + (r1.y - r0.y) * e, r0.z + (r1.z - r0.z) * e); };
+  if (animate) tween(1.1, set); else set(1);
+}
+
+const ease = k => k < 0.5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+function tween(secs, fn) { if (still) { fn(1); return; } tweens.push({ t: 0, secs, fn }); fn(0); }
+
+function clearAll() {
+  for (const p of [...parts.values()]) remove(p);
+  for (const a of arrows) { scene.remove(a.group); a.tag?.remove(); }
+  arrows = []; tweens = []; titleEl.textContent = '';
+}
+
+function apply(layer, animate) {
+  if (layer.title) titleEl.textContent = layer.title;
+  for (const id of layer.hide || []) { const p = parts.get(id); if (p) remove(p); }
+  for (const p of layer.parts || []) addPart(p, animate);
+  for (const a of layer.arrows || []) addArrow(a, animate);
+  for (const m of layer.move || []) applyMove(m, animate);
+}
+
+function frame(focusId) {   // the camera takes in every part; a step's focus part sits in the middle
+  const box = new T.Box3();
+  for (const p of parts.values()) box.expandByObject(p.mesh);
+  for (const a of arrows) box.expandByObject(a.group);
+  if (box.isEmpty()) return;
+  const size = box.getSize(new T.Vector3()).length(), focus = focusId && parts.get(focusId);
+  const target = focus ? new T.Box3().setFromObject(focus.mesh).getCenter(new T.Vector3()) : box.getCenter(new T.Vector3());
+  const radius = Math.max(3, size * 1.25);
+  if (touched) { view.target.copy(target); return; }
+  const t0 = view.target.clone(), r0 = view.radius;
+  tween(0.8, k => { view.target.lerpVectors(t0, target, ease(k)); view.radius = r0 + (radius - r0) * ease(k); });
+}
+
+let shown = [];
+window.scene3d = {
+  // Every step's layer so far; the newest one animates in. Back (fewer layers) or a different start rebuilds without motion.
+  show(layers, animate) {
+    const parsed = layers.map(l => typeof l === 'string' ? JSON.parse(l) : l);
+    const keys = layers.map(l => typeof l === 'string' ? l : JSON.stringify(l));
+    if (!keys.length) return this.clear();
+    if (keys.length === shown.length && keys.every((k, i) => k === shown[i])) return;   // the same step again (a redraw)
+    const grows = shown.length === keys.length - 1 && shown.every((k, i) => k === keys[i]);
+    if (!grows) {
+      if (keys[0] !== shown[0]) touched = false;   // a new scene: the camera frames it again
+      clearAll(); parsed.slice(0, -1).forEach(l => apply(l, false));
+    }
+    apply(parsed[parsed.length - 1], animate);
+    shown = keys;
+    frame(parsed[parsed.length - 1].focus);
+    draw();
+  },
+  clear() { clearAll(); shown = []; touched = false; },
+  parts: () => [...parts.keys()],   // for tests
+};
+
+// Drag turns the scene, scroll zooms, a click (no drag) on a part asks about it.
+const canvas = renderer.domElement, ray = new T.Raycaster();
+let down = null;
+canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+canvas.addEventListener('pointermove', e => {
+  if (!down) return;
+  const dx = e.clientX - down.x, dy = e.clientY - down.y; down.x = e.clientX; down.y = e.clientY; down.moved += Math.abs(dx) + Math.abs(dy);
+  if (down.moved > 4) { touched = true; canvas.classList.add('turning'); view.theta -= dx * 0.01; view.phi = Math.min(Math.PI - 0.15, Math.max(0.15, view.phi - dy * 0.01)); }
+});
+canvas.addEventListener('pointerup', e => {
+  canvas.classList.remove('turning');
+  const click = down && down.moved <= 4; down = null;
+  if (!click) return;
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  const hit = ray.intersectObjects([...parts.values()].map(p => p.mesh), false)[0];
+  if (!hit) return;
+  const part = parts.get(hit.object.userData.id), area = screenBox(hit.object);
+  post({ kind: 'pick', id: part.data.id, label: part.data.label || part.data.id, rect: area });
+});
+canvas.addEventListener('wheel', e => { e.preventDefault(); touched = true; view.radius = Math.min(80, Math.max(2, view.radius * Math.exp(e.deltaY * 0.0015))); }, { passive: false });
+
+function screenBox(obj) {   // a part's area on the page, in CSS pixels: x, y, w, h
+  const b = new T.Box3().setFromObject(obj), w = canvas.clientWidth, h = canvas.clientHeight;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (let i = 0; i < 8; i++) {
+    const v = new T.Vector3(i & 1 ? b.max.x : b.min.x, i & 2 ? b.max.y : b.min.y, i & 4 ? b.max.z : b.min.z).project(camera);
+    const sx = (v.x + 1) / 2 * w, sy = (1 - v.y) / 2 * h;
+    x0 = Math.min(x0, sx); y0 = Math.min(y0, sy); x1 = Math.max(x1, sx); y1 = Math.max(y1, sy);
+  }
+  x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(w, x1); y1 = Math.min(h, y1);
+  return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
+}
+
+function place(tag, point) {
+  const v = point.clone().project(camera);
+  tag.style.left = ((v.x + 1) / 2 * canvas.clientWidth) + 'px';
+  tag.style.top = ((1 - v.y) / 2 * canvas.clientHeight - 6) + 'px';
+  tag.style.visibility = v.z < 1 ? 'visible' : 'hidden';
+}
+
+function draw() {
+  const w = innerWidth, h = innerHeight;
+  if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio())) { renderer.setSize(w, h, false); }
+  camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
+  const t = view.target, s = Math.sin(view.phi);
+  camera.position.set(t.x + view.radius * s * Math.sin(view.theta), t.y + view.radius * Math.cos(view.phi), t.z + view.radius * s * Math.cos(view.theta));
+  camera.lookAt(t);
+  for (const p of parts.values()) if (p.tag) { const b = new T.Box3().setFromObject(p.mesh); place(p.tag, new T.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2)); }
+  for (const a of arrows) if (a.tag) place(a.tag, a.at);
+  renderer.render(scene, camera);
+}
+
+function loop(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  for (const tw of tweens) { tw.t = Math.min(1, tw.t + dt / tw.secs); tw.fn(tw.t); }
+  tweens = tweens.filter(tw => tw.t < 1);
+  if (!touched && !still && parts.size) view.theta += dt * 0.12;   // a slow turn until they take hold of it
+  for (const a of arrows) a.beads.forEach((b, i) => { b.visible = !still; b.position.copy(a.curve.getPoint(((now / 1400) + i / a.beads.length) % 1)); });
+  draw();
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+document.fonts.ready.then(() => post('ready'));
+})();
+</script>

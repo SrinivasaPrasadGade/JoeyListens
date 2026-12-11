@@ -1671,6 +1671,41 @@ final class SketchWeb: WKWebView, WKScriptMessageHandler {
         ready = true; if let js = pending { pending = nil; run(js) }
     }
 }
+// A card's 3D scene (ui/scene3d.html): clicks pass through until the pointer is on the card, then drag turns it, scroll
+// zooms and a click on a part asks about it. Calls wait until its font and Three.js are in.
+final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
+    var ready = false, pending: String?
+    var picked: ((CGRect, String) -> Void)?   // a part clicked: its area in the page's points and its name
+    var interactive = false
+    override func hitTest(_ point: NSPoint) -> NSView? { interactive && !isHidden ? super.hitTest(point) : nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    static func make() -> Scene3DWeb {
+        let config = WKWebViewConfiguration()
+        let web = Scene3DWeb(frame:.zero,configuration:config); web.setValue(false,forKey:"drawsBackground")
+        config.userContentController.add(web,name:"scene3d")
+        web.loadHTMLString(page(),baseURL:nil)
+        return web
+    }
+    static func page() -> String {
+        func file(_ name: String) -> String { (try? String(contentsOfFile:dir+"/ui/"+name,encoding:.utf8)) ?? "" }
+        let font = (try? Data(contentsOf:URL(fileURLWithPath:dir+"/ui/vendor/Caveat.ttf")))?.base64EncodedString() ?? ""
+        return file("scene3d.html").replacingOccurrences(of:"/*FONTS*/",with:"@font-face { font-family:'Caveat'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400 700; }")
+            .replacingOccurrences(of:"/*THREE*/",with:file("vendor/three.min.js"))
+    }
+    func run(_ js: String) {
+        guard ready else { pending = js; return }
+        evaluateJavaScript(js) { _, e in
+            if let e = e as NSError? { NSLog("Scene3D: %@ (line %@)", e.userInfo["WKJavaScriptExceptionMessage"] as? String ?? e.localizedDescription, "\(e.userInfo["WKJavaScriptExceptionLineNumber"] ?? "?")") }
+        }
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let text = message.body as? String, text.hasPrefix("error: ") { NSLog("Scene3D: %@", String(text.dropFirst(7).prefix(300))); return }
+        if let pick = message.body as? [String:Any], let label = pick["label"] as? String, let r = pick["rect"] as? [Double], r.count == 4 {
+            picked?(CGRect(x:r[0],y:r[1],width:r[2],height:r[3]), String(label.prefix(120))); return
+        }
+        ready = true; if let js = pending { pending = nil; run(js) }
+    }
+}
 struct DrawingStep: Codable {
     let id: String?, say: String?, target: String?, shapes: [DrawingShape]
     let wait: Bool?, hit: [Double]?, timeout: Double?
@@ -1737,6 +1772,26 @@ final class DrawingView: NSView {
         web.run("sketch.show(...\(args))")
     }
     func hideSketch() { sketchWeb?.run("sketch.clear()"); sketchWeb?.isHidden = true }
+    var sceneWeb: Scene3DWeb?
+    var scenePick: ((CGRect, String) -> Void)?   // a part of the 3D scene clicked: its screen area (Quartz) and its name
+    // The card's 3D scene: every step's layer so far; the newest one's parts grow in and its moves play.
+    func showScene(_ layers: [String], animate: Bool, frame: CGRect) {
+        let local = frame.offsetBy(dx:-origin.x,dy:-origin.y)
+        let web = sceneWeb ?? Scene3DWeb.make()
+        if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }
+        sceneWeb = web; web.frame = local; web.isHidden = false
+        web.picked = { [weak self] r, label in
+            guard let self else { return }
+            self.scenePick?(CGRect(x:frame.minX+r.minX,y:frame.minY+r.minY,width:max(1,r.width),height:max(1,r.height)), label)
+        }
+        guard let data = try? JSONSerialization.data(withJSONObject:[layers,animate] as [Any]), let args = String(data:data,encoding:.utf8) else { return }
+        web.run("scene3d.show(...\(args))")
+    }
+    func hideScene() { sceneWeb?.run("scene3d.clear()"); sceneWeb?.isHidden = true; sceneWeb?.interactive = false }
+    func onScene(_ p: CGPoint) -> Bool {   // Quartz point over a shown 3D scene
+        guard let web = sceneWeb, !web.isHidden else { return false }
+        return web.frame.offsetBy(dx:origin.x,dy:origin.y).contains(p)
+    }
     @discardableResult func fitCard(_ ink: CGRect) -> CGRect? {   // a placed label past the card's edge: the card grows under it, never the drawing shrinks
         guard let old = card, let bg = cardLayer, !ink.isNull else { return card }
         let grown = old.union(ink.insetBy(dx:-ScreenDrawing.cardMargin,dy:-ScreenDrawing.cardMargin)).intersection(display.insetBy(dx:8,dy:8)).union(old)
@@ -1890,7 +1945,7 @@ final class DrawingView: NSView {
                 hits.append((bounds.contains(area.boundingBoxOfPath) ? area : area.intersection(CGPath(rect:bounds,transform:nil)),step,indexed[shape].0))
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" && shape.kind != "scene3d" {
             currentShape = i
             let color = colors[shape.color ?? "red"] ?? .systemRed
             if shape.kind == "clicks" { continue }   // showStep expands a run into rings and the pointer
@@ -2026,7 +2081,7 @@ final class DrawingView: NSView {
                 pen += seconds + ScreenDrawing.penLift
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" && shape.kind != "scene3d" {
             shape.logGeometry(ink:rendered[i],step:step,backingScale:window?.backingScaleFactor)
         }
         return drawn
@@ -2688,7 +2743,7 @@ final class ScreenDrawing {
             return step.shapes.allSatisfy { s in
                 guard ["red","blue","green","yellow","white"].contains(s.color ?? "red"),
                       s.rect == nil || ["rect","circle"].contains(s.kind), s.at == nil || ["pointer","label","text","word"].contains(s.kind),
-                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word","svg"].contains(s.kind),
+                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word","svg","scene3d"].contains(s.kind),
                       s.size == nil || ["label","text","word"].contains(s.kind) && ["s","m","l"].contains(s.size!),
                       s.fill == nil || ["rect","circle","path"].contains(s.kind),
                       s.curve == nil || s.kind == "path", s.smooth == nil || s.kind == "path",
@@ -2699,6 +2754,7 @@ final class ScreenDrawing {
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
                 case "svg": return r.card != nil && (20...60000).contains(s.text?.count ?? 0)   // a card's illustration
+                case "scene3d": return r.card != nil && (2...20000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON
                 case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
                 default: return false
@@ -2793,7 +2849,7 @@ final class ScreenDrawing {
     }
     func clear(replacing: Bool = false) {
         cardShown?(false)
-        panels.forEach { ($0.contentView as? DrawingView)?.hideSketch() }
+        panels.forEach { ($0.contentView as? DrawingView)?.hideSketch(); ($0.contentView as? DrawingView)?.hideScene() }
         let wasActive = active
         if wasActive && !replacing { navigated?(true) }
         if !replacing, let guide = request?.guide { dismissedGuide = guide }
@@ -2836,9 +2892,11 @@ final class ScreenDrawing {
         let onBox = NSApp?.windows.contains { w in w.isVisible && !w.ignoresMouseEvents && w.frame.contains(mouse) && !mine.contains { $0 === w } } == true   // the box or a card keeps its clicks
         var over = false
         for panel in panels {
-            let on = !onBox && (panel.contentView as? DrawingView)?.mark(at:p) != nil
+            let view = panel.contentView as? DrawingView, scene = !onBox && view?.onScene(p) == true
+            let on = !onBox && view?.mark(at:p) != nil || scene
+            view?.sceneWeb?.interactive = scene   // over the 3D card: drag turns it, scroll zooms; off it, clicks reach the apps under it
             if panel.ignoresMouseEvents == on { panel.ignoresMouseEvents = !on }
-            over = over || on
+            over = over || on && !scene
         }
         if over { NSCursor.pointingHand.set() } else if overMark { NSCursor.arrow.set() }
         overMark = over
@@ -2989,6 +3047,10 @@ final class ScreenDrawing {
                 applySharing(panel)
                 let view = DrawingView(frame:CGRect(origin:.zero,size:screen.frame.size)); view.origin = CGDisplayBounds(displayID).origin; view.visibleArea = Self.visibleArea(screen)
                 view.pick = { [weak self] in self?.pick($0) }
+                view.scenePick = { [weak self] area, label in   // a 3D part clicked: asked about like a mark
+                    guard let self, self.request != nil else { return }
+                    self.clearInput(); self.hold(); self.picked?(area, "3D part \"\(label)\"")
+                }
                 panel.contentView = view; panel.orderFrontRegardless(); panels.append(panel)
             }
         }
@@ -3022,6 +3084,11 @@ final class ScreenDrawing {
                 view.showSketch(sketches,animate:animate && shapes.contains { $0.kind == "svg" },frame:Self.rect(base))
                 if shapes.contains(where: { $0.kind == "svg" }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideSketch() }
+            let scenes = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "scene3d" }.compactMap(\.text) }
+            if let base = r.card, !scenes.isEmpty, view.display.intersects(Self.rect(base)) {
+                view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base))
+                if shapes.contains(where: { $0.kind == "scene3d" }) { marks = marks.union(Self.rect(base)) }
+            } else { view.hideScene() }
         }
         if let boardFrame { if lines.contains(where: { $0.step == index }) { marks = marks.union(boardFrame) } else { earlier.append(boardFrame) } }
         if marks.isNull, board == nil, shapes.contains(where: { ["text","label"].contains($0.kind) }) {

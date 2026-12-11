@@ -871,6 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
+- A machine or object whose depth matters (an engine, a latch, a molecule, a part fitting in) when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"fan","shape":"cylinder","at":[0,0,0],"size":[1.2,0.4],"color":"blue","label":"Lift fan"}}],"arrows":[{{"from":[0,-1,0],"to":[0,-3,0],"kind":"thrust","label":"Thrust"}}]}}. Shapes and size: box [w,h,d], cylinder/cone [r,h], sphere [r], tube [r]+"path":[[x,y,z]…], extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees; units about -5..5, y up; colors gray green blue yellow red orange purple dark. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. Under 30 parts; one JSON line.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -8787,6 +8788,87 @@ def sketch_svg(body):
     return svg
 
 
+# [DRAW:3d {json}]: a 3D scene on the card (ui/scene3d.html). The first tag of an answer builds it; each later one is a step
+# that adds parts and arrows, moves or hides parts by id. Small checked JSON, never Three.js code: fast and hard to break.
+_SCENE_SHAPES = {'box': 3, 'cylinder': 2, 'cone': 2, 'sphere': 1, 'tube': 1, 'extrude': 1}   # how many sizes each takes
+_SCENE_COLORS = {'gray': '#cbd5e1', 'grey': '#cbd5e1', 'green': '#bbf7d0', 'blue': '#bfdbfe', 'yellow': '#fde68a', 'red': '#fecaca',
+                 'dark': '#6b7280', 'white': '#f4f4f5', 'orange': '#fed7aa', 'purple': '#ddd6fe'}
+_SCENE_ID = re.compile(r'[A-Za-z0-9_-]{1,24}')
+
+
+def _scene_vec(v, n, limit=50.0, positive=False):
+    """n finite numbers within ±limit (sizes: above 0), else None."""
+    if not isinstance(v, list) or len(v) != n: return None
+    try: out = [float(x) for x in v]
+    except (TypeError, ValueError): return None
+    if not all(math.isfinite(x) and abs(x) <= limit and (not positive or x > 0) for x in out): return None
+    return [round(x, 3) for x in out]
+
+
+def _scene_color(v, default='#cbd5e1'):
+    v = str(v or '').strip().lower()
+    return _SCENE_COLORS.get(v) or (v if re.fullmatch(r'#[0-9a-f]{6}', v) else default)
+
+
+def _scene_label(v):
+    return re.sub(r'\s+', ' ', str(v or '')).strip()[:60]
+
+
+def scene3d(body):
+    """One [DRAW:3d …] tag's JSON, checked and normalized; parts or arrows that can't be drawn are dropped. None when
+    nothing usable is left."""
+    text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
+    if not text.startswith('{') or len(text) > 8000: return None
+    try: data, _ = json.JSONDecoder().raw_decode(text)
+    except ValueError: return None
+    if not isinstance(data, dict): return None
+    out, ids = {}, set()
+    if title := _scene_label(data.get('title')): out['title'] = title
+    parts = []
+    for i, p in enumerate(data.get('parts') or []):
+        if not isinstance(p, dict) or len(parts) >= 40: continue
+        shape = str(p.get('shape', 'box')).lower()
+        if shape not in _SCENE_SHAPES: continue
+        size = _scene_vec(p.get('size'), _SCENE_SHAPES[shape], 20, positive=True)
+        at = _scene_vec(p.get('at', [0, 0, 0]), 3)
+        if not size or not at: continue
+        part = {'id': p['id'] if _SCENE_ID.fullmatch(str(p.get('id', ''))) else f'p{i + 1}', 'shape': shape, 'at': at, 'size': size,
+                'color': _scene_color(p.get('color'))}
+        if shape == 'tube':
+            path = [q for q in (_scene_vec(q, 3) for q in (p.get('path') or [])[:32]) if q]
+            if len(path) < 2: continue
+            part['path'] = path
+        if shape == 'extrude':
+            outline = [q for q in (_scene_vec(q, 2) for q in (p.get('outline') or [])[:32]) if q]
+            if len(outline) < 3: continue
+            part['outline'] = outline
+        if (turn := _scene_vec(p.get('turn'), 3, 360)): part['turn'] = turn
+        if label := _scene_label(p.get('label')): part['label'] = label
+        parts.append(part); ids.add(part['id'])
+    if parts: out['parts'] = parts
+    arrows = []
+    for a in (data.get('arrows') or [])[:12]:
+        if not isinstance(a, dict): continue
+        start, end = _scene_vec(a.get('from'), 3), _scene_vec(a.get('to'), 3)
+        if not start or not end or start == end: continue
+        arrow = {'from': start, 'to': end, 'kind': 'thrust' if str(a.get('kind')).lower() == 'thrust' else 'flow',
+                 'color': _scene_color(a.get('color'), '#fde68a' if str(a.get('kind')).lower() != 'thrust' else '#fed7aa')}
+        if label := _scene_label(a.get('label')): arrow['label'] = label
+        arrows.append(arrow)
+    if arrows: out['arrows'] = arrows
+    moves = []
+    for m in (data.get('move') or [])[:20]:
+        if not isinstance(m, dict) or not _SCENE_ID.fullmatch(str(m.get('id', ''))): continue
+        move = {'id': m['id']}
+        if (to := _scene_vec(m.get('to'), 3)): move['to'] = to
+        if (turn := _scene_vec(m.get('turn'), 3, 360)): move['turn'] = turn
+        if len(move) > 1: moves.append(move)
+    if moves: out['move'] = moves
+    if hide := [h for h in (data.get('hide') or [])[:40] if isinstance(h, str) and _SCENE_ID.fullmatch(h)]: out['hide'] = hide
+    if isinstance(data.get('focus'), str) and _SCENE_ID.fullmatch(data['focus']): out['focus'] = data['focus']
+    return out if any(k in out for k in ('parts', 'arrows', 'move', 'hide', 'focus')) else None
+
+
 def parse_draw(raw):
     """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', or None."""
     whole = _DRAW_WHOLE.fullmatch(raw.strip())
@@ -8795,6 +8877,9 @@ def parse_draw(raw):
     if re.match(r'\s*sketch\b', body, re.I):   # [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>]: a card illustration, drawn by hand in ui/sketch.html
         svg = sketch_svg(body)
         return {'screen': 'card', 'shapes': [{'kind': 'svg', 'text': svg}]} if svg else None
+    if re.match(r'\s*3d\s*\{', body, re.I):   # [DRAW:3d {"parts":[…]}]: a 3D scene on the card, ui/scene3d.html
+        scene = scene3d(body)
+        return {'screen': 'card', 'shapes': [{'kind': 'scene3d', 'text': json.dumps(scene, separators=(',', ':'))}]} if scene else None
     if found := _DRAW_SCREEN.search(body): screen, body = int(found[1]) if found[1] else 'card', body[:found.start()]
     elif early := _DRAW_SCREEN_EARLY.match(body): screen, body = int(early[2]) if early[2] else 'card', early[1] + ' ' + body[early.end():]
     body, mid = _DRAW_CARD_MID.subn(' ', body)   # "fill:tooth:card around 12 200,190"
@@ -8953,7 +9038,7 @@ class InlineDrawing:
                     return q
                 for shape in parsed['shapes']:
                     s = {**shape}
-                    if s['kind'] == 'svg': kept.append(s); continue   # drawn in the card's own 600x380 units by the sketch page
+                    if s['kind'] in ('svg', 'scene3d'): kept.append(s); continue   # drawn in the card's own units by the sketch or 3D page
                     try:
                         if 'at' in s: s['at'] = place(s['at'])
                         if 'points' in s: s['points'] = [place(p) for p in s['points']]
