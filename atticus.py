@@ -871,7 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
-- A machine or object whose depth matters (an engine, a latch, a molecule, a part fitting in) when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"fan","shape":"cylinder","at":[0,0,0],"size":[1.2,0.4],"color":"blue","label":"Lift fan"}}],"arrows":[{{"from":[0,-1,0],"to":[0,-3,0],"kind":"thrust","label":"Thrust"}}]}}. Shapes and size: box [w,h,d], cylinder/cone [r,h], sphere [r], tube [r]+"path":[[x,y,z]…], extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees; units about -5..5, y up; colors gray green blue yellow red orange purple dark. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. Under 30 parts; one JSON line.
+- A machine or object whose depth matters (an engine, a latch, a molecule, a part fitting in) when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"fan","shape":"cylinder","at":[0,0,0],"size":[1.2,0.4],"color":"blue","label":"Lift fan"}}],"arrows":[{{"from":[0,-1,0],"to":[0,-3,0],"kind":"thrust","label":"Thrust"}}]}}. Shapes and size: box [w,h,d], cylinder/cone [r,h], sphere [r], tube [r]+"path":[[x,y,z]…], extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees; units about -5..5, y up; colors gray green blue yellow red orange purple dark. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. A new scene has a title; a follow-up on the last scene omits it and sends only changes (its parts stay). Under 30 parts; one JSON line.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -9030,7 +9030,7 @@ class InlineDrawing:
         if tag not in self.cache:
             parsed, mappings, kept = parse_draw(tag), self.screens(), []
             log_draw_source('tag', tag, isinstance(parsed, dict) and bool(parsed.get('wait')))
-            if isinstance(parsed, dict) and parsed['screen'] == 'card' and self.card_frame():
+            if isinstance(parsed, dict) and parsed['screen'] == 'card' and self.card_frame(1.6 if any(s['kind'] == 'scene3d' for s in parsed['shapes']) else 1):
                 x, y, w, h = self.card; k = w / CARD[0]; dx, dy, dw, dh = self.card_display
                 def place(p):   # past 600x380 the card grows to hold it (Swift cardFrame); off its display it can't be drawn
                     q = [x + p[0] * k, y + p[1] * k]
@@ -9038,6 +9038,7 @@ class InlineDrawing:
                     return q
                 for shape in parsed['shapes']:
                     s = {**shape}
+                    if s['kind'] == 'scene3d': s['text'] = self.scene_layer(s['text'])
                     if s['kind'] in ('svg', 'scene3d'): kept.append(s); continue   # drawn in the card's own units by the sketch or 3D page
                     try:
                         if 'at' in s: s['at'] = place(s['at'])
@@ -9059,8 +9060,31 @@ class InlineDrawing:
             self.cache[tag] = kept
         return self.cache[tag]
 
-    def card_frame(self):
-        """The card in Quartz points, Plip's spot: centred near the top of the Request screen, at most 600x380."""
+    scene_started = False
+
+    def scene_layer(self, text):
+        """A follow-up answer's 3D scene builds on the last one: its first layer, untitled and within 10 minutes of that
+        scene, carries the earlier layers as "base" so the jet stays when they ask for its fan. A titled layer starts over."""
+        path, layer = os.path.join(DIR, 'scene3d-last.json'), json.loads(text)
+        try:
+            with open(path) as f: last = json.load(f)
+            layers = last['layers'] if time.time() - last['time'] < 600 else []
+        except (OSError, ValueError, KeyError, TypeError): layers = []
+        if not self.scene_started:
+            self.scene_started = True
+            if 'title' in layer or not layers or len(json.dumps(layers)) + len(text) > 15000: layers = []
+            elif layers: text = json.dumps({'base': layers, **layer}, separators=(',', ':'))
+        layers = (layers + [layer])[-24:]
+        try:
+            tmp = path + '.tmp'
+            with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers}, f)
+            os.replace(tmp, path)
+        except OSError: pass
+        return text
+
+    def card_frame(self, scale=1):
+        """The card in Quartz points, Plip's spot: centred near the top of the Request screen, at most 600x380 (a 3D
+        scene's card: scale 1.6, so the model has room to turn). The first card tag of an answer sets it."""
         if self.card is None:
             named = os.environ.get('ATTICUS_SCREEN')
             frame = next((m['frame'] for m in self.screens().values() if named and m.get('name') == named), None)
@@ -9068,7 +9092,7 @@ class InlineDrawing:
                 displays = screens(visible=True)
                 frame = next((d[1:5] for d in displays if d[0] == named), displays[0][1:5] if displays else None)
             x, y, w, h = self.card_display = frame or (0, 0, 0, 0)
-            k = min(1, (w - 64) / CARD[0], (h - 160) / CARD[1])
+            k = min(scale, (w - 64) / CARD[0], (h - 160) / CARD[1])
             self.card = [x + (w - CARD[0] * k) / 2, y + 64, CARD[0] * k, CARD[1] * k] if k > 0 else False
         return self.card
 

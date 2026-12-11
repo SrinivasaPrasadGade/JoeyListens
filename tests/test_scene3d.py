@@ -4,10 +4,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import atticus
+from tests import scratch_dir
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -70,8 +73,52 @@ class SceneTagTests(unittest.TestCase):
         swift = (ROOT / 'Atticus.swift').read_text()
         self.assertIn('case "scene3d": return r.card != nil', swift)
         self.assertIn('file("scene3d.html")', swift)
+        show = swift[swift.index('func showScene('):swift.index('func hideScene(')]
+        self.assertIn('layer?.addSublayer(l)', show)   # every redraw repaints the card; the scene must come back over it
         self.assertTrue((ROOT / 'ui/vendor/three.min.js').exists())
         self.assertTrue((ROOT / 'licenses/three.js.txt').exists())
+
+
+class SceneAnswerTests(unittest.TestCase):
+    """One answer's tags through InlineDrawing: the card size and a follow-up keeping the last scene."""
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+
+    def shapes(self, inline, tag):
+        with patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}):
+            return inline.shapes(tag)
+
+    def test_a_3d_answer_gets_a_bigger_card_that_fits_the_screen(self):
+        inline = atticus.InlineDrawing(); self.shapes(inline, FAN)
+        self.assertEqual(inline.card[2:], [960, 608])
+        sketch = atticus.InlineDrawing(); self.shapes(sketch, '[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
+        self.assertEqual(sketch.card[2:], [600, 380])
+        with patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 800, 600]]):
+            small = atticus.InlineDrawing(); self.shapes(small, FAN)
+        self.assertLessEqual(small.card[2], 800 - 64)   # never past the screen
+
+    def test_follow_up_keeps_the_last_scene_and_a_titled_one_starts_over(self):
+        first = atticus.InlineDrawing()
+        for tag in (FAN, OPEN): self.shapes(first, tag)
+        follow = atticus.InlineDrawing()
+        nozzle = '[DRAW:3d {"parts":[{"id":"nozzle","shape":"cylinder","at":[-3,0,0],"size":[0.4,0.6]}]}]'
+        got = json.loads(self.shapes(follow, nozzle)[0]['text'])
+        self.assertEqual([l.get('title') for l in got['base']], ['Lift fan', None])   # the jet and its open door stay
+        self.assertEqual(got['parts'][0]['id'], 'nozzle')
+        later = json.loads(self.shapes(follow, '[DRAW:3d {"focus":"nozzle"}]')[0]['text'])
+        self.assertNotIn('base', later)   # only an answer's first layer carries the earlier scene
+        fresh = atticus.InlineDrawing()
+        heart = '[DRAW:3d {"title":"Heart","parts":[{"shape":"sphere","size":[2]}]}]'
+        self.assertNotIn('base', json.loads(self.shapes(fresh, heart)[0]['text']))
+        stored = json.loads((self.dir / 'scene3d-last.json').read_text())
+        self.assertEqual([l.get('title') for l in stored['layers']], ['Heart'])
+
+    def test_an_old_scene_is_not_continued(self):
+        self.shapes(atticus.InlineDrawing(), FAN)
+        with patch.object(atticus.time, 'time', return_value=time.time() + 601):
+            got = json.loads(self.shapes(atticus.InlineDrawing(), OPEN)[0]['text'])
+        self.assertNotIn('base', got)
 
 
 HARNESS = r'''import Cocoa
@@ -114,6 +161,7 @@ class ScenePageTests(unittest.TestCase):
     def test_sample_scene_renders_and_steps_build_on_it(self):
         page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
         fan, door = (atticus.parse_draw(t)['shapes'][0]['text'] for t in (FAN, OPEN))
+        nozzle = json.dumps({'base': [json.loads(fan)], 'parts': [{'id': 'nozzle', 'shape': 'cone', 'at': [-3, 0, 0], 'size': [0.4, 0.6], 'color': '#fed7aa'}]})
         script = 'scene3d.show(%s, false); await new Promise(r => setTimeout(r, 300));' % json.dumps([fan]) + r'''
 const c = document.querySelector('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl');
 const px = new Uint8Array(4 * c.width * c.height); gl.readPixels(0, 0, c.width, c.height, gl.RGBA, gl.UNSIGNED_BYTE, px);
@@ -122,9 +170,19 @@ const first = {parts: scene3d.parts(), names: [...document.querySelectorAll('.na
                title: document.getElementById('title').textContent};
 ''' + 'scene3d.show(%s, false);' % json.dumps([fan, door]) + r'''
 const second = {parts: scene3d.parts().length};
+scene3d.show(FAN1, false); const back = scene3d.parts().length;   // Back to step 1, then Next again: the jet is all there
+
+scene3d.show(FANDOOR, true); const forward = scene3d.parts().length;
+
+scene3d.clear(); scene3d.show(NOZZLE, true); const followed = scene3d.parts();
+
+const big = JSON.stringify({title: 'Heart', parts: [{id: 'h', shape: 'sphere', at: [0, 0, 0], size: [6], color: '#fecaca'}]});
+scene3d.clear(); scene3d.show([big], false); await new Promise(r => setTimeout(r, 1200));
+const fit = scene3d.view();
 scene3d.show([], false);
-return {first, second, cleared: scene3d.parts().length};
+return {first, second, back, forward, followed, fit, cleared: scene3d.parts().length};
 '''
+        script = script.replace('FAN1', json.dumps([fan])).replace('FANDOOR', json.dumps([fan, door])).replace('NOZZLE', json.dumps([nozzle]))
         with tempfile.TemporaryDirectory() as tmp:
             src, binary, html = Path(tmp, 'h.swift'), Path(tmp, 'h'), Path(tmp, 'scene.html')
             src.write_text(HARNESS); html.write_text(page)
@@ -142,6 +200,10 @@ return {first, second, cleared: scene3d.parts().length};
         self.assertGreater(first['ink'], 0.02)   # the scene really drew, on a clear background
         self.assertLess(first['ink'], 0.9)
         self.assertEqual(got['result']['second']['parts'], 5)   # a step moves parts; it never rebuilds them away
+        self.assertEqual((got['result']['back'], got['result']['forward']), (5, 5))
+        self.assertEqual(got['result']['followed'], ['body', 'fan', 'door', 'pipe', 'wing', 'nozzle'])
+        fit = got['result']['fit']   # a sphere of radius 6 seen whole: camera well outside it, the whole sphere in view
+        self.assertGreater(fit['radius'], 6 / __import__('math').sin(__import__('math').radians(17.5)))
         self.assertEqual(got['result']['cleared'], 0)
 
 

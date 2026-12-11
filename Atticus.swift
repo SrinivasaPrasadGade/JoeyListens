@@ -1749,7 +1749,7 @@ final class DrawingView: NSView {
         let bg = CAShapeLayer(); bg.path = CGPath(roundedRect:frame.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil)
         bg.fillColor = Self.cardColor.cgColor; bg.strokeColor = NSColor.white.withAlphaComponent(0.16).cgColor; bg.lineWidth = 1
         bg.shadowColor = NSColor.black.cgColor; bg.shadowOpacity = 0.35; bg.shadowRadius = 10; bg.shadowOffset = .zero; bg.shadowPath = bg.path
-        layer?.addSublayer(bg); cardLayer = bg
+        layer?.insertSublayer(bg, at:0); cardLayer = bg   // under everything: the sketch and 3D pages stay over it on every redraw
         let dots = CAShapeLayer(); dots.fillColor = NSColor.white.withAlphaComponent(0.09).cgColor; bg.addSublayer(dots); dotsLayer = dots
         dotGrid(frame)
     }
@@ -1779,6 +1779,7 @@ final class DrawingView: NSView {
         let local = frame.offsetBy(dx:-origin.x,dy:-origin.y)
         let web = sceneWeb ?? Scene3DWeb.make()
         if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }
+        if let l = web.layer, l.superlayer === layer { layer?.addSublayer(l) }   // back over the card, which every redraw paints anew
         sceneWeb = web; web.frame = local; web.isHidden = false
         web.picked = { [weak self] r, label in
             guard let self else { return }

@@ -27,6 +27,7 @@ try { renderer = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDra
 catch (e) { post('error: no WebGL: ' + e.message); return; }
 renderer.setPixelRatio(devicePixelRatio || 2); renderer.setClearColor(0x000000, 0);
 document.body.prepend(renderer.domElement);
+renderer.domElement.addEventListener('webglcontextlost', e => { e.preventDefault(); post('error: WebGL context lost'); });
 const scene = new T.Scene(), camera = new T.PerspectiveCamera(35, 1, 0.1, 500);
 scene.add(new T.AmbientLight(0xffffff, 0.55));
 const sun = new T.DirectionalLight(0xffffff, 1.1); sun.position.set(4, 8, 6); scene.add(sun);
@@ -110,6 +111,7 @@ function clearAll() {
 }
 
 function apply(layer, animate) {
+  for (const earlier of layer.base || []) apply(earlier, false);   // a follow-up's scene: the last answer's layers, already there
   if (layer.title) titleEl.textContent = layer.title;
   for (const id of layer.hide || []) { const p = parts.get(id); if (p) remove(p); }
   for (const p of layer.parts || []) addPart(p, animate);
@@ -117,17 +119,23 @@ function apply(layer, animate) {
   for (const m of layer.move || []) applyMove(m, animate);
 }
 
-function frame(focusId) {   // the camera takes in every part; a step's focus part sits in the middle
+function frame(focusId, animate) {   // the camera takes in the whole model with room around it; a step's focus part sits in the middle
   const box = new T.Box3();
   for (const p of parts.values()) box.expandByObject(p.mesh);
   for (const a of arrows) box.expandByObject(a.group);
   if (box.isEmpty()) return;
-  const size = box.getSize(new T.Vector3()).length(), focus = focusId && parts.get(focusId);
-  const target = focus ? new T.Box3().setFromObject(focus.mesh).getCenter(new T.Vector3()) : box.getCenter(new T.Vector3());
-  const radius = Math.max(3, size * 1.25);
-  if (touched) { view.target.copy(target); return; }
+  const sphere = box.getBoundingSphere(new T.Sphere()), focus = focusId && parts.get(focusId);
+  const target = focus ? new T.Box3().setFromObject(focus.mesh).getCenter(new T.Vector3()) : sphere.center;
+  const radius = fitDistance(sphere.radius + (focus ? target.distanceTo(sphere.center) : 0));
+  view.min = sphere.radius * 1.1;   // never zoom inside the model
+  if (touched) { view.target.copy(target); view.radius = Math.max(view.radius, view.min); return; }
+  if (!animate) { view.target.copy(target); view.radius = radius; return; }
   const t0 = view.target.clone(), r0 = view.radius;
   tween(0.8, k => { view.target.lerpVectors(t0, target, ease(k)); view.radius = r0 + (radius - r0) * ease(k); });
+}
+function fitDistance(r) {   // far enough that a sphere of radius r fits the narrower of the two view angles, with a margin
+  const v = camera.fov * Math.PI / 360, h = Math.atan(Math.tan(v) * Math.max(0.2, innerWidth / Math.max(1, innerHeight)));
+  return Math.max(3, r * 1.05 / Math.sin(Math.min(v, h)));
 }
 
 let shown = [];
@@ -145,11 +153,12 @@ window.scene3d = {
     }
     apply(parsed[parsed.length - 1], animate);
     shown = keys;
-    frame(parsed[parsed.length - 1].focus);
+    frame(parsed[parsed.length - 1].focus, animate);
     draw();
   },
   clear() { clearAll(); shown = []; touched = false; },
   parts: () => [...parts.keys()],   // for tests
+  view: () => ({ radius: view.radius, min: view.min }),
 };
 
 // Drag turns the scene, scroll zooms, a click (no drag) on a part asks about it.
@@ -172,7 +181,7 @@ canvas.addEventListener('pointerup', e => {
   const part = parts.get(hit.object.userData.id), area = screenBox(hit.object);
   post({ kind: 'pick', id: part.data.id, label: part.data.label || part.data.id, rect: area });
 });
-canvas.addEventListener('wheel', e => { e.preventDefault(); touched = true; view.radius = Math.min(80, Math.max(2, view.radius * Math.exp(e.deltaY * 0.0015))); }, { passive: false });
+canvas.addEventListener('wheel', e => { e.preventDefault(); touched = true; view.radius = Math.min(200, Math.max(view.min || 2, view.radius * Math.exp(e.deltaY * 0.0015))); }, { passive: false });
 
 function screenBox(obj) {   // a part's area on the page, in CSS pixels: x, y, w, h
   const b = new T.Box3().setFromObject(obj), w = canvas.clientWidth, h = canvas.clientHeight;
