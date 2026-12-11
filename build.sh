@@ -23,7 +23,7 @@ FAILURE=64   # package
 APP="$STAGE/Atticus.app"   # stage resources and signing before replacing the installed app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/ui"
 cp atticus.py kokoro_server.py "$APP/Contents/Resources/"
-cp ui/*.html ui/*.js ui/*.css "$APP/Contents/Resources/ui/"
+cp ui/*.html ui/*.js ui/*.css "$APP/Contents/Resources/ui/"; mkdir -p "$APP/Contents/Resources/ui/vendor"; cp ui/vendor/* "$APP/Contents/Resources/ui/vendor/"
 cp ui/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>

@@ -1,0 +1,177 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:">
+<!-- A card's illustration: the model's SVG redrawn by hand. Rough.js (MIT) roughens every outline and fill,
+     perfect-freehand (MIT) gives each stroke a pen's pressure, Caveat (OFL) writes the words; strokes draw on one by one. -->
+<style>
+/*FONTS*/
+html,body { margin:0; background:transparent; overflow:hidden; width:100%; height:100%; }
+svg { position:absolute; inset:0; width:100%; height:100%; }
+text { font-family:'Caveat',cursive; font-weight:600; }
+</style>
+<svg id="out" xmlns="http://www.w3.org/2000/svg"></svg>
+<svg id="probe" xmlns="http://www.w3.org/2000/svg" style="visibility:hidden"></svg>
+<script>
+/*ROUGH*/
+/*FREEHAND*/
+(() => {
+const NS = 'http://www.w3.org/2000/svg', out = document.getElementById('out'), probe = document.getElementById('probe');
+const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
+let timeline = [], raf = 0, pen = null, view = '0 0 600 380', drawn = 0;
+
+const apply = (m, p) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
+const seed = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2147483646 + 1; };
+const paint = (el, key) => {   // an element's own or inherited fill/stroke, resolved by the browser
+  const v = getComputedStyle(el)[key];
+  return !v || v === 'none' || /rgba\(.*,\s*0\)$/.test(v) ? null : v;
+};
+const runs = (geo, m, step = 3) => {   // points along any geometry element, in the card's own units, split where the pen lifts (a new M)
+  let len = 0; try { len = geo.getTotalLength(); } catch { return []; }
+  const n = Math.max(2, Math.min(600, Math.ceil(len / step))), out = [[]], gap = Math.max(len / n, 0.5) * 2.5;
+  let last = null;
+  for (let i = 0; i <= n; i++) {
+    const p = apply(m, geo.getPointAtLength(len * i / n)), raw = geo.getPointAtLength(len * i / n);
+    if (last && Math.hypot(raw.x - last.x, raw.y - last.y) > gap) out.push([]);
+    out[out.length - 1].push([p.x, p.y]); last = raw;
+  }
+  return out.filter(r => r.length >= 2);
+};
+const outline = pts => {   // perfect-freehand polygon -> path data
+  if (!pts.length) return '';
+  let d = `M${pts[0][0].toFixed(2)},${pts[0][1].toFixed(2)}`;
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i], [x1, y1] = pts[(i + 1) % pts.length];
+    d += `Q${x0.toFixed(2)},${y0.toFixed(2)} ${((x0 + x1) / 2).toFixed(2)},${((y0 + y1) / 2).toFixed(2)}`;
+  }
+  return d + 'Z';
+};
+const node = (tag, attrs, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); parent && parent.appendChild(e); return e; };
+
+// The model's SVG as real SVG elements: strict XML with the namespace it may have left out, else the forgiving HTML parser
+// (a bare & or an unclosed tag), which puts <svg> and everything in it in the SVG namespace by itself.
+function parse(text) {
+  text = String(text || '').replace(/^[\s\S]*?(<svg\b)/i, '$1').replace(/(<\/svg>)[\s\S]*$/i, '$1');
+  if (!/^<svg\b/i.test(text)) return null;
+  const tagged = /^<svg\b[^>]*\sxmlns=/i.test(text) ? text : text.replace(/^<svg\b/i, '<svg xmlns="' + NS + '"');
+  const xml = new DOMParser().parseFromString(tagged, 'image/svg+xml');
+  if (!xml.querySelector('parsererror') && xml.documentElement.namespaceURI === NS) return xml.documentElement;
+  const html = new DOMParser().parseFromString('<!doctype html><body>' + text, 'text/html').querySelector('svg');
+  return html && html.namespaceURI === NS ? html : null;
+}
+const report = why => window.webkit?.messageHandlers.sketch?.postMessage('error: ' + why);
+const clean = src => {
+  src.querySelectorAll('script,foreignObject,image,use,a,animate,animateTransform,animateMotion,set,style,iframe').forEach(e => e.remove());
+  [src, ...src.querySelectorAll('*')].forEach(e => [...e.attributes].forEach(a => { if (/^on/i.test(a.name) || /href/i.test(a.name) || /url\(\s*['"]?(?!#)/i.test(a.value)) e.removeAttribute(a.name); }));
+  return src;
+};
+
+// One step's SVG -> a group of hand-drawn parts and their place on the timeline.
+function build(svgText, layer, animate, start) {
+  const src = parse(svgText);
+  if (!src) { report('unreadable svg'); return start; }
+  clean(src);
+  probe.setAttribute('viewBox', view); probe.replaceChildren(...[...src.childNodes].map(n => document.importNode(n, true)));
+  const rc = rough.svg(probe), root = probe.getScreenCTM().inverse();
+  let t = start;
+  const rel = el => root.multiply(el.getScreenCTM());
+  for (const el of probe.querySelectorAll(SHAPES + ',text')) {
+    if (el.closest('defs,clipPath,mask,marker,pattern')) continue;
+    try { t = part(el, t); drawn++; } catch (e) { report(el.nodeName + ': ' + e.message); }
+  }
+  probe.replaceChildren();
+  return t;
+
+  function part(el, t) {
+    const m = rel(el), id = seed(svgText + t);
+    if (el.nodeName === 'text') {
+      const color = paint(el, 'fill') || '#f4f4f5', size = parseFloat(getComputedStyle(el).fontSize) || 20;
+      const word = node('text', { transform: `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`, fill: color, 'font-size': size,
+        x: el.getAttribute('x') || 0, y: el.getAttribute('y') || 0, 'text-anchor': el.getAttribute('text-anchor') || getComputedStyle(el).textAnchor || 'start' }, layer);
+      const chars = [...el.textContent.replace(/\s+/g, ' ').trim()];   // letter by letter, as a hand writes them
+      const letters = chars.map(c => { const span = node('tspan', {}, word); span.textContent = c; if (animate) span.style.opacity = 0; return span; });
+      const dur = Math.min(1.4, Math.max(0.35, chars.length * 0.055));
+      if (animate) timeline.push({ kind: 'text', letters, start: t, dur, at: e => {
+        const n = Math.min(chars.length - 1, Math.floor(e * chars.length));
+        try { return apply(m, word.getEndPositionOfChar(n)); } catch { return apply(m, { x: 0, y: 0 }); } } });
+      return t + (animate ? dur + 0.08 : 0);
+    }
+    const fill = paint(el, 'fill'), stroke = paint(el, 'stroke');
+    const width = Math.max(1.2, Math.min(8, (parseFloat(getComputedStyle(el).strokeWidth) || 2.5) * Math.sqrt(Math.abs(m.a * m.d - m.b * m.c))));
+    let lines = runs(el, m, 9); if (lines.some(l => l.length < 8)) lines = runs(el, m, 2);   // a point every few units: Rough.js wobbles between them, more would fray the line
+    if (!lines.length) return t;
+    const closed = /rect|circle|ellipse|polygon/.test(el.nodeName) || /z\s*$/i.test(el.getAttribute('d') || '');
+    const part = node('g', {}, layer);
+    let fillNode = null;
+    if (fill && closed) {   // a soft wash, hand-edged, under the outline
+      fillNode = node('g', {}, part);
+      lines.forEach(pts => { const shape = rc.polygon(pts, { seed: id, fill, fillStyle: 'solid', stroke: 'none', roughness: 0.4 }); shape.querySelectorAll('path').forEach(p => p.setAttribute('stroke', 'none')); fillNode.appendChild(shape); });
+      fillNode.style.opacity = animate ? 0 : 1;
+    }
+    const ink = stroke || (fill && !closed ? fill : null) || (!fill ? '#f4f4f5' : null);
+    if (!ink) { if (fillNode && animate) { timeline.push({ kind: 'fade', node: fillNode, start: t, dur: 0.3 }); t += 0.3; } return t; }
+    // Rough.js gives the hand's wobble and its double pass; perfect-freehand turns each pass into an inked stroke.
+    const passes = lines.flatMap(pts => {
+      const sketch = rc.curve(pts, { seed: id, roughness: 0.9, bowing: 1.1, strokeWidth: width, stroke: ink, disableMultiStroke: width > 5 });
+      return [...sketch.querySelectorAll('path')].flatMap(p => { probe.appendChild(p); const r = runs(p, { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 }, 2); p.remove(); return r.map((line, k) => ({ line, k })); });
+    });
+    passes.forEach(({ line, k }) => {
+      const size = width * (k ? 0.85 : 1.35);
+      const body = node('path', { d: outline(getStroke(line, { size, thinning: 0.55, smoothing: 0.6, streamline: 0.45, simulatePressure: true, start: { taper: size * 3 }, end: { taper: size * 4 } })), fill: ink, opacity: k ? 0.55 : 1 }, part);
+      if (!animate) return;
+      const maskId = 'm' + Math.random().toString(36).slice(2), mask = node('mask', { id: maskId, maskUnits: 'userSpaceOnUse' }, part);
+      const guide = node('path', { d: 'M' + line.map(p => p.join(',')).join('L'), fill: 'none', stroke: '#fff', 'stroke-width': size * 3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' }, mask);
+      const len = guide.getTotalLength(); guide.style.strokeDasharray = `${len} ${len + 10}`; guide.style.strokeDashoffset = len;
+      body.setAttribute('mask', `url(#${maskId})`);
+      const dur = Math.min(1.5, Math.max(0.22, len / 380)) * (k ? 0.6 : 1);
+      timeline.push({ kind: 'stroke', guide, len, start: t, dur, at: k => guide.getPointAtLength(len * k) });
+      t += dur + (k ? 0.04 : 0.02);
+    });
+    if (fillNode && animate) { timeline.push({ kind: 'fade', node: fillNode, start: t - 0.1, dur: 0.3 }); t += 0.15; }
+    if (animate) t += 0.08;   // the pen lifts
+    return t;
+  }
+}
+
+const ease = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
+function tick(now) { raf = frame((now - tick.zero) / 1000) ? 0 : requestAnimationFrame(tick); }
+function frame(time) {   // the drawing as it stands `time` seconds in; true once every stroke is down
+  let active = null, done = true;
+  for (const s of timeline) {
+    const k = Math.max(0, Math.min(1, (time - s.start) / s.dur)), e = ease(k);
+    if (k < 1) done = false;
+    if (k > 0 && k < 1 && s.at) active = { s, e };
+    if (s.kind === 'stroke') s.guide.style.strokeDashoffset = s.len * (1 - e);
+    else if (s.kind === 'fade') s.node.style.opacity = e;
+    else if (s.kind === 'text') { const n = Math.ceil(e * s.letters.length); s.letters.forEach((l, i) => l.style.opacity = i < n ? 1 : 0); }
+  }
+  if (!pen) return done;
+  if (active) { const p = active.s.at(active.e); pen.setAttribute('transform', `translate(${p.x} ${p.y})`); pen.style.opacity = 1; }
+  else pen.style.opacity = 0;
+  return done;
+}
+
+window.sketch = {
+  // svgs: every step's illustration so far; the last one draws on when animate is set, the rest show at once.
+  show(svgs, animate, box) {
+    cancelAnimationFrame(raf); timeline = []; out.replaceChildren();
+    view = box || '0 0 600 380'; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    let t = 0;
+    svgs.forEach((svg, i) => {
+      const layer = node('g', {}, out); drawn = 0;
+      try { t = build(svg, layer, animate && i === svgs.length - 1, t); } catch (e) { report('step ' + (i + 1) + ': ' + e.message); probe.replaceChildren(); }
+      if (!drawn) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
+        layer.replaceChildren(); const src = parse(svg);
+        if (src) { clean(src); layer.append(...[...src.childNodes].map(n => document.importNode(n, true))); }
+      }
+    });
+    pen = node('g', { opacity: 0 }, out);
+    node('path', { d: 'M0,0 L4,-12 L0,-9.5 L-4,-12 Z', fill: '#4ade80', stroke: '#fff', 'stroke-width': 1, transform: 'rotate(-35)' }, pen);
+    if (timeline.length) { tick.zero = performance.now(); raf = requestAnimationFrame(tick); }
+    return t;
+  },
+  seek(time) { cancelAnimationFrame(raf); raf = 0; return frame(time); },
+  clear() { cancelAnimationFrame(raf); timeline = []; out.replaceChildren(); }
+};
+document.fonts.ready.then(() => window.webkit?.messageHandlers.sketch?.postMessage('ready'));
+})();
+</script>

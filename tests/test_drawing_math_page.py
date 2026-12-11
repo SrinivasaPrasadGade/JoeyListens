@@ -21,6 +21,9 @@ MATH_STUB = 'enum DrawingMath {\n' + _SOURCE[_SOURCE.index('    static func cont
     static var changed: (() -> Void)?
     static func reset() {}
 }
+import WebKit   // the card's sketch page (SketchWeb) lives in the drawing slice
+let dir = FileManager.default.currentDirectoryPath
+func plainSayArguments(_ arguments: [String]) -> [String] { arguments }
 '''
 # The shape of the step card in the user's shot (drawcard-markdown-his-shot.png), line breaks as the reply wrote them.
 HIS_CARD = ('The channel has two videos on the Videos tab:\n'

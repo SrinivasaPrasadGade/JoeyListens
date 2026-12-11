@@ -1643,6 +1643,34 @@ struct DrawingShape: Codable {
         if fd >= 0 { _ = fchmod(fd,0o600); _ = flock(fd,LOCK_EX); bytes.withUnsafeBytes { _ = write(fd,$0.baseAddress,bytes.count) }; _ = close(fd) }
     }
 }
+// A card's sketch page: transparent, never takes a click; calls wait until its fonts and libraries are in.
+final class SketchWeb: WKWebView, WKScriptMessageHandler {
+    var ready = false, pending: String?
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    static func make() -> SketchWeb {
+        let config = WKWebViewConfiguration()
+        let web = SketchWeb(frame:.zero,configuration:config); web.setValue(false,forKey:"drawsBackground")
+        config.userContentController.add(web,name:"sketch")
+        web.loadHTMLString(sketchPage(),baseURL:nil)
+        return web
+    }
+    static func sketchPage() -> String {
+        func file(_ name: String) -> String { (try? String(contentsOfFile:dir+"/ui/"+name,encoding:.utf8)) ?? "" }
+        let font = (try? Data(contentsOf:URL(fileURLWithPath:dir+"/ui/vendor/Caveat.ttf")))?.base64EncodedString() ?? ""
+        return file("sketch.html").replacingOccurrences(of:"/*FONTS*/",with:"@font-face { font-family:'Caveat'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400 700; }")
+            .replacingOccurrences(of:"/*ROUGH*/",with:file("vendor/rough.js")).replacingOccurrences(of:"/*FREEHAND*/",with:file("vendor/perfect-freehand.js"))
+    }
+    func run(_ js: String) {
+        guard ready else { pending = js; return }
+        evaluateJavaScript(js) { _, e in
+            if let e = e as NSError? { NSLog("Sketch: %@ (line %@)", e.userInfo["WKJavaScriptExceptionMessage"] as? String ?? e.localizedDescription, "\(e.userInfo["WKJavaScriptExceptionLineNumber"] ?? "?")") }
+        }
+    }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let text = message.body as? String, text.hasPrefix("error: ") { NSLog("Sketch: %@", String(text.dropFirst(7).prefix(300))); return }   // one shape the page skipped
+        ready = true; if let js = pending { pending = nil; run(js) }
+    }
+}
 struct DrawingStep: Codable {
     let id: String?, say: String?, target: String?, shapes: [DrawingShape]
     let wait: Bool?, hit: [Double]?, timeout: Double?
@@ -1673,7 +1701,10 @@ final class DrawingView: NSView {
     var pick: ((CGPoint) -> Void)?
     var deferredLabels: [String] = []
     var hits: [(area: CGPath, step: Int, shape: Int)] = []   // local points: what a click on each mark selects
-    func reset() { layer?.sublayers?.forEach { $0.removeFromSuperlayer() }; hits = []; deferredLabels = [] }
+    func reset() {   // the marks' own layers; a subview's (the sketch page's) stays, or the page would vanish while still attached
+        let kept = Set(subviews.compactMap { $0.layer.map(ObjectIdentifier.init) })
+        layer?.sublayers?.filter { !kept.contains(ObjectIdentifier($0)) }.forEach { $0.removeFromSuperlayer() }; hits = []; deferredLabels = []
+    }
     var card: CGRect?
     static let cardColor = NSColor(calibratedRed:0.09,green:0.10,blue:0.12,alpha:1)
     func renderCard(_ frame: CGRect?) {   // under every step's marks; Plip's sketch card, dark like the box in either appearance
@@ -1684,14 +1715,34 @@ final class DrawingView: NSView {
         bg.fillColor = Self.cardColor.cgColor; bg.strokeColor = NSColor.white.withAlphaComponent(0.16).cgColor; bg.lineWidth = 1
         bg.shadowColor = NSColor.black.cgColor; bg.shadowOpacity = 0.35; bg.shadowRadius = 10; bg.shadowOffset = .zero; bg.shadowPath = bg.path
         layer?.addSublayer(bg); cardLayer = bg
+        let dots = CAShapeLayer(); dots.fillColor = NSColor.white.withAlphaComponent(0.09).cgColor; bg.addSublayer(dots); dotsLayer = dots
+        dotGrid(frame)
+    }
+    var dotsLayer: CAShapeLayer?
+    func dotGrid(_ frame: CGRect) {   // a dotted sheet, like a whiteboard app's, so the marks read as drawn on paper
+        let grid = CGMutablePath(), area = frame.offsetBy(dx:-origin.x,dy:-origin.y).insetBy(dx:14,dy:14)
+        for x in stride(from:area.minX,through:area.maxX,by:22) { for y in stride(from:area.minY,through:area.maxY,by:22) { grid.addEllipse(in:CGRect(x:x-0.8,y:y-0.8,width:1.6,height:1.6)) } }
+        dotsLayer?.path = grid
     }
     var cardLayer: CAShapeLayer?
+    var sketchWeb: SketchWeb?
+    // The card's illustrations: every step's SVG so far, the newest drawn on stroke by stroke (ui/sketch.html).
+    func showSketch(_ svgs: [String], animate: Bool, frame: CGRect) {
+        let local = frame.offsetBy(dx:-origin.x,dy:-origin.y)
+        let web = sketchWeb ?? SketchWeb.make()
+        if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }   // over the card, drawn after it
+        if let l = web.layer, l.superlayer === layer { layer?.addSublayer(l) }
+        sketchWeb = web; web.frame = local; web.isHidden = false
+        guard let data = try? JSONSerialization.data(withJSONObject:[svgs,animate] as [Any]), let args = String(data:data,encoding:.utf8) else { return }
+        web.run("sketch.show(...\(args))")
+    }
+    func hideSketch() { sketchWeb?.run("sketch.clear()"); sketchWeb?.isHidden = true }
     @discardableResult func fitCard(_ ink: CGRect) -> CGRect? {   // a placed label past the card's edge: the card grows under it, never the drawing shrinks
         guard let old = card, let bg = cardLayer, !ink.isNull else { return card }
         let grown = old.union(ink.insetBy(dx:-ScreenDrawing.cardMargin,dy:-ScreenDrawing.cardMargin)).intersection(display.insetBy(dx:8,dy:8)).union(old)
         guard grown != old else { return old }
         card = grown
-        bg.path = CGPath(roundedRect:grown.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil); bg.shadowPath = bg.path
+        bg.path = CGPath(roundedRect:grown.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil); bg.shadowPath = bg.path; dotGrid(grown)
         return grown
     }
     func mark(at p: CGPoint) -> (bounds: CGRect, step: Int, shape: Int)? {
@@ -1784,8 +1835,9 @@ final class DrawingView: NSView {
         for (i,shape) in shapes.enumerated() where shape.kind == "label" {
             guard let at = shape.at else { continue }
             let color = colors[shape.color ?? "red"] ?? .systemRed
-            let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.4 : 1)
-            let plain = NSFont.systemFont(ofSize:size,weight:.semibold), font = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
+            let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.4 : 1) * (card != nil ? 1.45 : 1)
+            let plain = NSFont.systemFont(ofSize:size,weight:.semibold), rounded = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
+            let font = card != nil ? NSFont(name:"Noteworthy-Bold",size:size) ?? rounded : rounded   // on the sheet a name is handwritten
             let attributes: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:color]
             let text = NSAttributedString(string:shape.text ?? "",attributes:attributes)
             let image = DrawingMath.image(text,width:bounds.width-30)
@@ -1838,13 +1890,13 @@ final class DrawingView: NSView {
                 hits.append((bounds.contains(area.boundingBoxOfPath) ? area : area.intersection(CGPath(rect:bounds,transform:nil)),step,indexed[shape].0))
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" {
             currentShape = i
             let color = colors[shape.color ?? "red"] ?? .systemRed
             if shape.kind == "clicks" { continue }   // showStep expands a run into rings and the pointer
             if ScreenDrawing.motion(shape) { pen += motion(shape,color:color,animate:animate,at:start+pen,dim:dim,add:{ add($0,$1) }); continue }
             let path = CGMutablePath()
-            var hand = ScreenDrawing.Hand((shape.rect.map { [[$0[0],$0[1]],[$0[2],$0[3]]] } ?? shape.points ?? []).map { CGPoint(x:$0[0],y:$0[1]) })
+            var hand = ScreenDrawing.Hand((shape.rect.map { [[$0[0],$0[1]],[$0[2],$0[3]]] } ?? shape.points ?? []).map { CGPoint(x:$0[0],y:$0[1]) }); hand.loose = card != nil
             if let v = shape.rect {
                 let exact = ScreenDrawing.outline(shape,among:ink), frame = exact.offsetBy(dx:-origin.x,dy:-origin.y)
                 if card == nil, shape.fill == true, shape.kind == "rect", !ScreenDrawing.meets(shape,among:ink) {   // Plip ink_macos.py figure_layer: a highlighter, a rounded band wiped on left to right; a figure's filled part keeps its exact edge
@@ -1859,7 +1911,9 @@ final class DrawingView: NSView {
                     }
                     continue
                 }
-                if exact == ScreenDrawing.rect(v) { if shape.kind == "circle" { path.addEllipse(in:frame) } else { path.addRoundedRect(in:frame,cornerWidth:6,cornerHeight:6) } }
+                if exact == ScreenDrawing.rect(v) {   // a figure's part: still by hand, its wobble kept within its own stroke of the exact edge
+                    if shape.kind == "circle" { ScreenDrawing.addDrawn([hand.ring(frame,closed:true)],to:path) } else { ScreenDrawing.addDrawn(hand.box(frame,closed:shape.fill == true),to:path) }
+                }
                 else if shape.kind == "circle" { ScreenDrawing.addDrawn([hand.ring(ScreenDrawing.ring(exact,around:ScreenDrawing.rect(v),in:display).offsetBy(dx:-origin.x,dy:-origin.y))],to:path) }   // a ring around something on screen: drawn by hand
                 else { ScreenDrawing.addDrawn(hand.box(frame),to:path) }
             } else if let points = shape.points.map({ ScreenDrawing.pathPoints($0,smooth:shape.smooth == true) }), let first = points.first {
@@ -1877,6 +1931,7 @@ final class DrawingView: NSView {
                         path.addCurve(to:local(points[j+2]),control1:local(points[j]),control2:local(points[j+1]))
                     }
                 } else if shape.fill == true || shape.dashed == true && points.count == 2 { path.addLines(between:points.map(local)) }   // a fill's edge and a traced helper line keep still
+                else if hand.loose && points.count > 2 { ScreenDrawing.addDrawn([hand.flowing(points.map(local))],to:path) }   // a curve through its points in one pull, no kinks where they join
                 else { ScreenDrawing.addDrawn(hand.path(points.map(local),bow:shape.kind == "arrow"),to:path) }   // a figure's edge stays within its own stroke of where a part meets it
                 if shape.fill == true { path.closeSubpath() }
                 if shape.kind == "arrow", let last = points.last {   // Plip draw.py figure(): a head never quite symmetric, drawn wing, tip, wing
@@ -1891,8 +1946,8 @@ final class DrawingView: NSView {
             } else if let at = shape.at {
                 let point = CGPoint(x:at[0],y:at[1])
                 if shape.kind == "word" {   // printed centered on its point, no pill or leader: a table cell, an axis number
-                    let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.6 : 1.25)
-                    let plain = NSFont.systemFont(ofSize:size,weight:.semibold), font = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
+                    let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.6 : 1.25) * (card != nil ? 1.35 : 1)
+                    let plain = NSFont.systemFont(ofSize:size,weight:.semibold), font = NSFont(name:"Noteworthy-Bold",size:size) ?? plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
                     let text = NSAttributedString(string:shape.text ?? "",attributes:[.font:font,.foregroundColor:shape.color.flatMap { colors[$0] } ?? .white])
                     let image = DrawingMath.image(text,width:bounds.width-30)
                     let measured = image?.size ?? text.boundingRect(with:CGSize(width:bounds.width-30,height:.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading]).size
@@ -1908,7 +1963,7 @@ final class DrawingView: NSView {
                     let box = placed.offsetBy(dx:-origin.x,dy:-origin.y)
                     let tip = ScreenDrawing.inkTip(from:CGPoint(x:placed.midX,y:placed.midY),to:anchor,targets:arrowTargets)   // a leader stops at the drawn outline
                     let target = CGRect(x:tip.x,y:tip.y,width:1,height:1)
-                    if !connections.values.contains(where: { $0.values.contains(placed) }), let (a,b) = ScreenDrawing.leader(from:placed,to:target,minimumDistance:0) {
+                    if card == nil, !connections.values.contains(where: { $0.values.contains(placed) }), let (a,b) = ScreenDrawing.leader(from:placed,to:target,minimumDistance:0) {
                         let line = CAShapeLayer(), path = CGMutablePath()
                         path.move(to:local(a)); path.addLine(to:local(b)); line.path = path; line.strokeColor = color.withAlphaComponent(0.6).cgColor; line.lineWidth = 1
                         add(line,path.boundingBoxOfPath); pop(line)
@@ -1916,6 +1971,7 @@ final class DrawingView: NSView {
                     // Plip's pill: dark backing, a hairline in the mark's color, words in it
                     let radius = min(box.height/2,12), bg = CAShapeLayer(); bg.path = CGPath(roundedRect:box,cornerWidth:radius,cornerHeight:radius,transform:nil)
                     bg.fillColor = NSColor(calibratedRed:0.11,green:0.11,blue:0.12,alpha:0.88).cgColor; bg.strokeColor = color.withAlphaComponent(0.6).cgColor; bg.lineWidth = 1
+                    if card != nil { bg.fillColor = NSColor.clear.cgColor; bg.strokeColor = nil }   // on the sheet a name is just written, as on paper
                     bg.zPosition = 1   // Plip ink_macos.py add_mark: names stay above later ink, which runs under them instead of crossing them out
                     add(bg,box,quiet:false); hit(CGPath(rect:box,transform:nil),i); pop(bg)
                     let label = DrawingMath.layer(text,image:image); label.contentsScale = window?.backingScaleFactor ?? 2; label.zPosition = 1
@@ -1936,28 +1992,62 @@ final class DrawingView: NSView {
             let stroke = CAShapeLayer(); stroke.path = path; stroke.fillColor = shape.fill == true ? color.withAlphaComponent(0.18).cgColor : NSColor.clear.cgColor
             stroke.strokeColor = color.cgColor; stroke.lineWidth = 3; stroke.lineCap = .round; stroke.lineJoin = .round
             if shape.dashed == true { stroke.lineDashPattern = [7,5] }
-            if card != nil {   // Plip DRAW_SKETCH: soft solid colours with outlines, so a later part covers what is behind it
-                if shape.fill == true { stroke.fillColor = color.blended(withFraction:0.72,of:Self.cardColor)?.cgColor }
-                stroke.lineWidth = 2.5
+            var pass: CAShapeLayer?
+            if card != nil {   // a marker on a sheet: a bold line in full colour, a pastel wash inside, and a lighter second pass that never quite lands on the first
+                let ink = ScreenDrawing.sketchInk(color)
+                stroke.strokeColor = ink.cgColor; stroke.lineWidth = 3.4
+                if shape.fill == true { stroke.fillColor = ink.withAlphaComponent(0.26).cgColor }
+                if shape.dashed != true {
+                    let box = path.boundingBoxOfPath, k = CGFloat(i)
+                    var t = CGAffineTransform(translationX:box.midX,y:box.midY).rotated(by:(k.truncatingRemainder(dividingBy:2) == 0 ? 1 : -1)*0.006)
+                        .translatedBy(x:-box.midX+1.5+sin(k)*0.7,y:-box.midY+1.3+cos(k)*0.7)
+                    if let moved = path.copy(using:&t) {
+                        let second = CAShapeLayer(); second.path = moved; second.fillColor = NSColor.clear.cgColor
+                        second.strokeColor = ink.withAlphaComponent(0.5).cgColor; second.lineWidth = 1.6; second.lineCap = .round; second.lineJoin = .round
+                        pass = second
+                    }
+                }
             } else {
                 stroke.shadowColor = NSColor.black.cgColor; stroke.shadowOpacity = 0.45; stroke.shadowRadius = 2
                 stroke.opacity = 0.85   // Plip ink_macos.py STROKE_ALPHA: what's underneath still reads
             }
             add(stroke,path.boundingBoxOfPath.insetBy(dx:-3,dy:-3))
+            if let pass { add(pass,path.boundingBoxOfPath.insetBy(dx:-4,dy:-4)) }
             hit(shape.fill == true ? path : path.copy(strokingWithWidth:12,lineCap:.round,lineJoin:.round,miterLimit:2),i)
             if animate {   // one pen: each mark is drawn after the last, at a pace set by its length
                 let seconds = ScreenDrawing.inkSeconds(ScreenDrawing.length(shape))
                 let draw = CABasicAnimation(keyPath:"strokeEnd"); draw.fromValue = 0; draw.toValue = 1; draw.duration = seconds; draw.timingFunction = ScreenDrawing.penEase
-                draw.beginTime = start + pen; draw.fillMode = .backwards; stroke.add(draw,forKey:"draw"); pen += seconds
+                draw.beginTime = start + pen; draw.fillMode = .backwards; stroke.add(draw,forKey:"draw"); pass?.add(draw,forKey:"draw")
+                if shape.fill == true, card != nil {   // the wash goes in once the outline closes
+                    let wash = CABasicAnimation(keyPath:"fillColor"); wash.fromValue = NSColor.clear.cgColor; wash.toValue = stroke.fillColor
+                    wash.beginTime = start + pen + seconds*0.85; wash.duration = 0.25; wash.fillMode = .backwards; stroke.add(wash,forKey:"wash")
+                }
+                ridePen(along:path,color:color,at:start+pen,seconds:seconds)
+                pen += seconds + ScreenDrawing.penLift
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" {
             shape.logGeometry(ink:rendered[i],step:step,backingScale:window?.backingScaleFactor)
         }
         return drawn
     }
 }
 extension DrawingView {
+    // The pen: a small pointer in the ink's colour rides the tip of each stroke while it draws, then lifts away.
+    func ridePen(along path: CGPath, color: NSColor, at begin: CFTimeInterval, seconds: CFTimeInterval) {
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !path.isEmpty else { return }
+        let tip = CAShapeLayer(), shape = CGMutablePath()
+        shape.move(to:.zero); shape.addLine(to:CGPoint(x:5,y:-13)); shape.addLine(to:CGPoint(x:0,y:-10)); shape.addLine(to:CGPoint(x:-5,y:-13)); shape.closeSubpath()
+        tip.path = shape; tip.fillColor = color.cgColor; tip.strokeColor = NSColor.white.withAlphaComponent(0.9).cgColor; tip.lineWidth = 1; tip.lineJoin = .round
+        tip.shadowColor = NSColor.black.cgColor; tip.shadowOpacity = 0.4; tip.shadowRadius = 2; tip.shadowOffset = .zero
+        tip.zPosition = 3; tip.opacity = 0; tip.transform = CATransform3DMakeRotation(-.pi/5,0,0,1)
+        layer?.addSublayer(tip)
+        let ride = CAKeyframeAnimation(keyPath:"position"); ride.path = path; ride.calculationMode = .paced
+        ride.duration = seconds; ride.beginTime = begin; ride.fillMode = .both
+        let show = CAKeyframeAnimation(keyPath:"opacity"); show.values = [0,1,1,0]; show.keyTimes = [0,0.06,0.9,1]; show.duration = seconds + ScreenDrawing.penLift; show.beginTime = begin
+        tip.add(ride,forKey:"ride"); tip.add(show,forKey:"show")
+        DispatchQueue.main.asyncAfter(deadline:.now() + max(0,begin - CACurrentMediaTime()) + seconds + ScreenDrawing.penLift + 0.05) { [weak tip] in tip?.removeFromSuperlayer() }
+    }
     // Motion marks teach how something moves: `move` glides a pointer along the path (a muscle shortening, the order to click),
     // `flow` streams arrowheads along it until the step changes (blood, air, current). They take no clicks: the user's app keeps them.
     // Returns the pen time this mark holds before the next one draws.
@@ -2149,6 +2239,7 @@ final class DrawingCalloutView: NSView {
 }
 final class ScreenDrawing {
     var panels: [DrawingPanel] = [], request: DrawingRequest?, index = 0
+    var cardShown: ((Bool) -> Void)?
     var inputPanels: [DrawingPanel] = []   // Point at your screen draws under the guide, so a guide stays up while the user marks
     var calloutPanel: DrawingPanel?
     struct BoardLine { let text: NSAttributedString, rect: CGRect, step: Int, shape: Int; var image: NSImage? = nil }   // global points
@@ -2217,6 +2308,12 @@ final class ScreenDrawing {
         let size = CGSize(width:min(frame.width,area.width),height:min(frame.height,area.height))
         return CGRect(x:min(max(frame.minX,area.minX),area.maxX-size.width),
                       y:min(max(frame.minY,area.minY),area.maxY-size.height),width:size.width,height:size.height)
+    }
+    // Marker colours on the dark sheet: bright and a touch warm, like the Clicky board's green, never washed out
+    static func sketchInk(_ c: NSColor) -> NSColor {
+        let table: [NSColor:NSColor] = [.systemRed:NSColor(srgbRed:1,green:0.42,blue:0.40,alpha:1), .systemBlue:NSColor(srgbRed:0.40,green:0.68,blue:1,alpha:1),
+            .systemGreen:NSColor(srgbRed:0.30,green:0.90,blue:0.55,alpha:1), .systemYellow:NSColor(srgbRed:1,green:0.84,blue:0.30,alpha:1), .white:NSColor(white:0.96,alpha:1)]
+        return table[c] ?? c
     }
     // Sized to the display, like a teacher's hand on a board: readable from the chair, never crowding what it explains.
     static func textSize(_ size: String?, display: CGRect) -> CGFloat { min(24,max(18,display.height/50)) * (["s":0.8,"l":1.2][size ?? ""] ?? 1) }
@@ -2394,13 +2491,15 @@ final class ScreenDrawing {
     }
     static func labelSize(_ size: String?, display height: CGFloat) -> CGFloat { min(15,max(12,height/75)) * (["s":0.85,"l":1.5][size ?? ""] ?? 1) }
     // Plip v0.12.1 (MIT License, Copyright (c) 2026 Hussain) buddy/draw.py ink_ms and ink_macos.py PEN_EASE / POP_EASE: quick for a tick, never sluggish for a long arrow.
-    static func inkSeconds(_ length: CGFloat) -> CFTimeInterval { min(0.9,max(0.28,0.22+Double(length)*0.0009)) }
-    static let penEase = CAMediaTimingFunction(controlPoints:0.45,0,0.25,1), popEase = CAMediaTimingFunction(controlPoints:0.2,0,0,1)
+    static func inkSeconds(_ length: CGFloat) -> CFTimeInterval { min(1.7,max(0.38,0.26+Double(length)*0.0017)) }   // about a hand's pace: a cube's edges one by one, not a flash
+    static let penLift: CFTimeInterval = 0.09   // the pen comes up and moves to the next stroke
+    static let penEase = CAMediaTimingFunction(controlPoints:0.38,0.05,0.3,1), popEase = CAMediaTimingFunction(controlPoints:0.2,0,0,1)
     // Plip v0.12.1 (MIT License, Copyright (c) 2026 Hussain) buddy/draw.py _Hand, _ring, _hand_box: ink that looks drawn, not plotted.
     // Seeded by the mark, so a redraw comes out the same; kept to about a point, so ends and corners stay where they were put.
     struct Hand {
         var state: UInt64
-        static let corner: CGFloat = 1.2, bow: CGFloat = 2.5, wander: CGFloat = 0.9
+        var loose = false   // on a sketch sheet: a freer hand, strokes that run on past their corners
+        static let corner: CGFloat = 1.6, bow: CGFloat = 3.2, wander: CGFloat = 1.1
         static let reach = corner + bow + wander   // the furthest a drawn box strays from its exact outline; under ScreenDrawing.gap, so it never reaches the target
         init(_ points: [CGPoint]) {
             state = UInt64(bitPattern:points.reduce(Int64(1)) { $0 &+ Int64($1.x.rounded()) &* 7919 &+ Int64($1.y.rounded()) &* 104729 })
@@ -2414,17 +2513,43 @@ final class ScreenDrawing {
         mutating func line(_ a: CGPoint, _ b: CGPoint, bow: Bool = true, size: CGFloat = .infinity) -> [CGPoint] {
             let length = hypot(b.x-a.x,b.y-a.y), scale = min(length,size)
             guard length >= 6 else { return [a,b] }
-            let nx = -(b.y-a.y)/length, ny = (b.x-a.x)/length, steps = max(2,Int(length/14)), amp = min(Hand.wander,scale*0.01)
+            if loose {   // one easy bend and a faint S, the start a touch late and the end running on, like a pen pulled across paper
+                let ux = (b.x-a.x)/length, uy = (b.y-a.y)/length, nx = -uy, ny = ux
+                let lead = jitter(1.5), run = 1.5+abs(jitter(2.5))
+                let a2 = CGPoint(x:a.x+ux*lead+nx*jitter(1.2),y:a.y+uy*lead+ny*jitter(1.2)), b2 = CGPoint(x:b.x+ux*run+nx*jitter(1.4),y:b.y+uy*run+ny*jitter(1.4))
+                let bend = (bow ? jitter(1) : jitter(0.5))*min(6,scale*0.035), s = jitter(1)*min(2.2,scale*0.012)
+                let steps = max(3,Int(length/8))
+                return (0...steps).map { k in
+                    let t = CGFloat(k)/CGFloat(steps), off = sin(.pi*t)*bend + sin(2 * .pi*t)*s
+                    return CGPoint(x:a2.x+(b2.x-a2.x)*t+nx*off,y:a2.y+(b2.y-a2.y)*t+ny*off)
+                }
+            }
+            let nx = -(b.y-a.y)/length, ny = (b.x-a.x)/length, steps = max(2,Int(length/16)), amp = min(Hand.wander,scale*0.014)
             let bend = jitter(1)*(bow ? min(Hand.bow,scale*0.012) : 0), f1 = 1+jitter(0.4), f2 = 2.5+jitter(0.7), p1 = CGFloat.pi+jitter(.pi), p2 = CGFloat.pi+jitter(.pi)
             return (0...steps).map { k in
                 if k == 0 || k == steps { return k == 0 ? a : b }
-                let t = CGFloat(k)/CGFloat(steps), off = sin(.pi*t)*(bend+amp*(0.6*sin(2 * .pi*f1*t+p1)+0.4*sin(2 * .pi*f2*t+p2)))
+                let t = CGFloat(k)/CGFloat(steps), off = sin(.pi*t)*(bend+amp*(0.85*sin(2 * .pi*f1*t+p1)+0.15*sin(2 * .pi*f2*t+p2)))
                 return CGPoint(x:a.x+(b.x-a.x)*t+nx*off,y:a.y+(b.y-a.y)*t+ny*off)
             }
         }
+        mutating func flowing(_ points: [CGPoint]) -> [CGPoint] {   // Catmull-Rom through gently nudged points: a single smooth stroke
+            guard points.count > 2 else { return points }
+            let p = points.enumerated().map { i, q in i == 0 || i == points.count-1 ? q : CGPoint(x:q.x+jitter(2),y:q.y+jitter(2)) }
+            var out: [CGPoint] = [p[0]]
+            for i in 0..<p.count-1 {
+                let p0 = p[max(i-1,0)], p1 = p[i], p2 = p[i+1], p3 = p[min(i+2,p.count-1)]
+                let n = max(3,Int(hypot(p2.x-p1.x,p2.y-p1.y)/10))
+                for k in 1...n {
+                    let t = CGFloat(k)/CGFloat(n), t2 = t*t, t3 = t2*t
+                    func f(_ a: CGFloat,_ b: CGFloat,_ c: CGFloat,_ d: CGFloat) -> CGFloat { 0.5*(2*b+(-a+c)*t+(2*a-5*b+4*c-d)*t2+(-a+3*b-3*c+d)*t3) }
+                    out.append(CGPoint(x:f(p0.x,p1.x,p2.x,p3.x),y:f(p0.y,p1.y,p2.y,p3.y)))
+                }
+            }
+            return out
+        }
         mutating func path(_ points: [CGPoint], bow: Bool = true, size: CGFloat = .infinity) -> [[CGPoint]] { zip(points,points.dropFirst()).map { line($0.0,$0.1,bow:bow,size:size) } }
-        mutating func ring(_ r: CGRect) -> [CGPoint] {   // once round from up-left and 32° past the start, opening out a touch, a little lopsided
-            let start = -120 * CGFloat.pi/180, sweep = 392 * CGFloat.pi/180, rx = r.width/2, ry = r.height/2
+        mutating func ring(_ r: CGRect, closed: Bool = false) -> [CGPoint] {   // once round from up-left and 32° past the start, opening out a touch, a little lopsided; closed: just meets its start, for a figure's part
+            let start = (-120 + jitter(8)) * CGFloat.pi/180, sweep = (closed ? 364 : 392) * CGFloat.pi/180, rx = r.width/2, ry = r.height/2
             let wx = min(0.035*rx,3), wy = min(0.035*ry,3), lean = jitter(0.035), phase = jitter(.pi)
             return (0...44).map { k in
                 let s = CGFloat(k)/44, angle = start+sweep*s
@@ -2432,11 +2557,11 @@ final class ScreenDrawing {
                                y:r.midY+sin(angle)*(ry+wy*s*s)*(1-lean*sin(2*(angle-start)+phase)))
             }
         }
-        mutating func box(_ r: CGRect) -> [[CGPoint]] {   // four wandering sides in one go, the last running a little past where it began; corners stray by the box's size, like its sides
+        mutating func box(_ r: CGRect, closed: Bool = false) -> [[CGPoint]] {   // four wandering sides in one go, the last running a little past where it began; corners stray by the box's size, like its sides
             let size = min(r.width,r.height), corner = min(Hand.corner,size*0.012)
             let c = [CGPoint(x:r.minX,y:r.minY),CGPoint(x:r.maxX,y:r.minY),CGPoint(x:r.maxX,y:r.maxY),CGPoint(x:r.minX,y:r.maxY)].map { CGPoint(x:$0.x+jitter(corner),y:$0.y+jitter(corner)) }
             let d = hypot(c[1].x-c[0].x,c[1].y-c[0].y), finish = CGPoint(x:c[0].x+(c[1].x-c[0].x)/max(d,1)*6,y:c[0].y+(c[1].y-c[0].y)/max(d,1)*6)
-            return path(c + [c[0],finish],size:size)
+            return path(closed ? c + [c[0]] : c + [c[0],finish],size:size)
         }
     }
     static func addDrawn(_ legs: [[CGPoint]], to path: CGMutablePath) {   // each leg smooth, the corners between them sharp
@@ -2563,7 +2688,7 @@ final class ScreenDrawing {
             return step.shapes.allSatisfy { s in
                 guard ["red","blue","green","yellow","white"].contains(s.color ?? "red"),
                       s.rect == nil || ["rect","circle"].contains(s.kind), s.at == nil || ["pointer","label","text","word"].contains(s.kind),
-                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word"].contains(s.kind),
+                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word","svg"].contains(s.kind),
                       s.size == nil || ["label","text","word"].contains(s.kind) && ["s","m","l"].contains(s.size!),
                       s.fill == nil || ["rect","circle","path"].contains(s.kind),
                       s.curve == nil || s.kind == "path", s.smooth == nil || s.kind == "path",
@@ -2573,6 +2698,7 @@ final class ScreenDrawing {
                 case "pointer","label": return (s.at.map { numbers($0,2) } ?? (step.target != nil)) && (s.kind != "label" || (1...120).contains(s.text?.count ?? 0))
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
+                case "svg": return r.card != nil && (20...60000).contains(s.text?.count ?? 0)   // a card's illustration
                 case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
                 default: return false
@@ -2666,6 +2792,8 @@ final class ScreenDrawing {
         textPage = 0; index = step; showStep()
     }
     func clear(replacing: Bool = false) {
+        cardShown?(false)
+        panels.forEach { ($0.contentView as? DrawingView)?.hideSketch() }
         let wasActive = active
         if wasActive && !replacing { navigated?(true) }
         if !replacing, let guide = request?.guide { dismissedGuide = guide }
@@ -2865,6 +2993,7 @@ final class ScreenDrawing {
             }
         }
         var card = Self.cardFrame(r)
+        cardShown?(card != nil)   // the notch folds its answer away so the sheet under it shows whole
         for panel in panels { panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue - (card == nil ? 0 : 1)) }   // an opaque card goes under the box and its callout
         // Each show redraws from scratch, so Back removes this step's marks; earlier steps stay, dimmed, so the drawing builds up.
         var marks = CGRect.null, earlier: [CGRect] = []
@@ -2888,6 +3017,11 @@ final class ScreenDrawing {
             marks = marks.union(view.render(shapes,animate:animate,previous:forward ? previousPointer : nil,append:true,avoid:hit.map { [$0] } ?? [],parts:parts,occupied:textObstacles,step:index))
             if card != nil, let grown = view.fitCard(earlier.reduce(marks) { $0.union($1) }.union(view.hitBounds.reduce(CGRect.null) { $0.union($1) })), view.display.intersects(grown) { card = grown }
             view.highlight(selected)
+            let sketches = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "svg" }.compactMap(\.text) }
+            if let base = r.card, !sketches.isEmpty, view.display.intersects(Self.rect(base)) {
+                view.showSketch(sketches,animate:animate && shapes.contains { $0.kind == "svg" },frame:Self.rect(base))
+                if shapes.contains(where: { $0.kind == "svg" }) { marks = marks.union(Self.rect(base)) }
+            } else { view.hideSketch() }
         }
         if let boardFrame { if lines.contains(where: { $0.step == index }) { marks = marks.union(boardFrame) } else { earlier.append(boardFrame) } }
         if marks.isNull, board == nil, shapes.contains(where: { ["text","label"].contains($0.kind) }) {
@@ -3025,12 +3159,23 @@ struct NotchGeometry {
     func frame(width: CGFloat, height: CGFloat) -> NSRect { NSRect(x: (centerX - width / 2).rounded(), y: top - height, width: width.rounded(), height: height.rounded()) }
 }
 
-// Bottom corners rounded, top edge flush with the screen's top so the black meets the notch with no seam.
-func notchPath(_ size: CGSize, radius: CGFloat) -> CGPath {
-    let r = min(radius, size.height / 2, size.width / 2), p = CGMutablePath()
-    p.move(to: CGPoint(x: 0, y: size.height)); p.addLine(to: CGPoint(x: size.width, y: size.height))
-    p.addLine(to: CGPoint(x: size.width, y: r)); p.addArc(center: CGPoint(x: size.width - r, y: r), radius: r, startAngle: 0, endAngle: -.pi / 2, clockwise: true)
-    p.addLine(to: CGPoint(x: r, y: 0)); p.addArc(center: CGPoint(x: r, y: r), radius: r, startAngle: -.pi / 2, endAngle: .pi, clockwise: true)
+// The island's outline: bottom corners rounded, and at the top two concave shoulders that flare out into the menu bar
+// the way the notch's own edges do, so it reads as part of the notch rather than a box hung under it.
+// Every outline has the same elements in the same order, so the spring can morph one size into another.
+// lift: how far the outline reaches above the screen's top (unseen); the shoulders start at the visible edge, below it.
+func notchPath(_ size: CGSize, radius: CGFloat, shoulder: CGFloat = 11, lift: CGFloat = 4) -> CGPath {
+    let w = size.width, h = size.height, top = h - lift
+    let r = min(radius, top / 2, w / 2), s = min(shoulder, top / 2, w / 4), p = CGMutablePath()
+    p.move(to: CGPoint(x: -s, y: h))
+    p.addLine(to: CGPoint(x: -s, y: top))
+    p.addCurve(to: CGPoint(x: 0, y: top - s), control1: CGPoint(x: -s * 0.45, y: top), control2: CGPoint(x: 0, y: top - s * 0.45))
+    p.addLine(to: CGPoint(x: 0, y: r))
+    p.addQuadCurve(to: CGPoint(x: r, y: 0), control: CGPoint(x: 0, y: 0))
+    p.addLine(to: CGPoint(x: w - r, y: 0))
+    p.addQuadCurve(to: CGPoint(x: w, y: r), control: CGPoint(x: w, y: 0))
+    p.addLine(to: CGPoint(x: w, y: top - s))
+    p.addCurve(to: CGPoint(x: w + s, y: top), control1: CGPoint(x: w, y: top - s * 0.45), control2: CGPoint(x: w + s * 0.45, y: top))
+    p.addLine(to: CGPoint(x: w + s, y: h))
     p.closeSubpath(); return p
 }
 
@@ -3072,7 +3217,8 @@ final class NotchOrb: WKWebView { override func hitTest(_ point: NSPoint) -> NSV
 // The notch's window never resizes: it is as large as the notch can grow, clear everywhere but the black island,
 // whose shape springs between sizes in Core Animation. Clicks outside the island pass through (see NotchIsland.pointerMoved).
 final class NotchView: NSView {
-    let shape = CAShapeLayer(), glow = CAGradientLayer()
+    let shape = CAShapeLayer(), glow = CAGradientLayer(), clip = CAShapeLayer()
+    let content = NSView()   // words, orb, buttons: masked by the island, so they flow into the notch with it
     let label = NSTextField(labelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
     let scroll = NSScrollView(), page = NotchPage(), row = NSStackView()
     let orb = NotchOrb(frame: NSRect(x: 0, y: 0, width: 22, height: 22), configuration: WKWebViewConfiguration())
@@ -3084,7 +3230,8 @@ final class NotchView: NSView {
         super.init(frame: frame)
         wantsLayer = true; layer?.masksToBounds = false
         shape.fillColor = NSColor.black.cgColor; layer?.addSublayer(shape)
-        glow.type = .radial; glow.startPoint = CGPoint(x: 0.78, y: 0.5); glow.endPoint = CGPoint(x: 1.25, y: 1.1); glow.opacity = 0; layer?.addSublayer(glow)
+        content.wantsLayer = true; addSubview(content); clip.fillColor = NSColor.black.cgColor
+        glow.type = .radial; glow.startPoint = CGPoint(x: 0.78, y: 0.5); glow.endPoint = CGPoint(x: 1.25, y: 1.1); glow.opacity = 0; content.layer?.addSublayer(glow)
         label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white
         label.maximumNumberOfLines = 0; label.lineBreakMode = .byWordWrapping; label.cell?.wraps = true; label.cell?.isScrollable = false
         detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.88, alpha: 1)
@@ -3094,7 +3241,7 @@ final class NotchView: NSView {
         scroll.scrollerStyle = .overlay; scroll.borderType = .noBorder; scroll.alphaValue = 0
         row.orientation = .horizontal; row.spacing = 8; row.alignment = .centerY; row.distribution = .gravityAreas; row.alphaValue = 0
         orb.setValue(false, forKey: "drawsBackground"); loadPage(orb, "notch-orb.html")
-        addSubview(label); addSubview(scroll); addSubview(row); addSubview(orb)
+        [label, scroll, row, orb].forEach(content.addSubview)
     }
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
@@ -3141,7 +3288,9 @@ final class NotchView: NSView {
         moved.addPath(to, transform: CGAffineTransform(translationX: r.minX, y: r.minY))
         island = r
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        shape.frame = bounds; shape.path = moved
+        content.frame = bounds
+        if content.layer?.mask !== clip { content.layer?.mask = clip }
+        shape.frame = bounds; shape.path = moved; clip.frame = bounds; clip.path = moved
         CATransaction.commit()
         var settle = 0.0
         if animate, let from {
@@ -3149,7 +3298,7 @@ final class NotchView: NSView {
             spring.fromValue = from; spring.toValue = moved
             spring.mass = 1; spring.stiffness = 520; spring.damping = 45.6; spring.initialVelocity = 0   // critically damped: quick, no bounce past the notch
             spring.duration = spring.settlingDuration; settle = spring.settlingDuration
-            shape.add(spring, forKey: "spring")
+            shape.add(spring, forKey: "spring"); clip.add(spring, forKey: "spring")   // the contents' mask moves exactly with the black
         }
         let mid = r.maxY - 4 - (band - 4) / 2, rowSpace: CGFloat = showButtons ? NotchView.rowHeight + 10 : 0
         let textBox = NSRect(x: r.minX + NotchView.inset, y: r.minY + 10 + rowSpace, width: max(0, r.width - 2 * NotchView.inset), height: max(0, r.height - band - 14 - rowSpace))
@@ -3333,7 +3482,8 @@ final class NotchIsland: NSObject {
         default: break
         }
     }
-    private var expanded: Bool { mode != .hidden && (view.hasButtons || !detail.isEmpty && (hovering || [.peek, .listening, .needsYou, .speaking, .done].contains(mode))) }
+    var drawingCard = false { didSet { if drawingCard != oldValue { layout(animate: true) } } }   // a sketch sheet is up below: the answer stays folded, only the status shows
+    private var expanded: Bool { mode != .hidden && (view.hasButtons || !drawingCard && !detail.isEmpty && (hovering || [.peek, .listening, .needsYou, .speaking, .done].contains(mode))) }
     private var island = NSRect.zero   // the black shape, in screen coordinates: the pointer's target
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
@@ -5061,6 +5211,7 @@ final class App: NSObject, WKScriptMessageHandler {
             self.drawing.driven = false
         }
         drawing.status = { [weak self] words in self?.js("msg",words) }
+        drawing.cardShown = { [weak self] on in self?.notch.drawingCard = on }
         drawing.speechEnabled = { [weak self] in Prefs.bool("speak") && (self?.drawing.request?.guide == nil || self?.speechMuted != true && (self?.drawing.manual == true || self?.speechSentences.capped != true)) }
         drawing.sayArguments = { [weak self] words in self?.stopWake(); return readAloudArguments(readAloudText(words)) { self?.voiceQualityTip() } }
         drawing.autoSteps = { [weak self] in Prefs.str("guideSteps") != "next" && self?.voice == nil }   // never step past the sentence still being read aloud

@@ -1338,3 +1338,14 @@ print("Play again: replays from step one with its voice, active or after Done; B
         source = (ROOT/'Atticus.swift').read_text()
         drawing = MATH_STUB + swift_motion(source) + source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         self.assertIn('Guide geometry',run_swift(self,GEOMETRY.replace('__DRAWING__',drawing),timeout=20))
+
+
+def test_sketch_svg_gets_its_namespace_and_escaped_ampersands():
+    import atticus
+    got = atticus.parse_draw('[DRAW:sketch <svg viewBox="0 0 600 380"><text x="1" y="2">legs & feet</text></svg>]')
+    svg = got['shapes'][0]['text']
+    assert svg.startswith('<svg xmlns="http://www.w3.org/2000/svg" viewBox')
+    assert 'legs &amp; feet' in svg
+    kept = atticus.parse_draw('[DRAW:sketch <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 9 9"><path d="M0 0"/>&amp;</svg>]')
+    assert kept['shapes'][0]['text'].count('xmlns') == 1 and '&amp;amp;' not in kept['shapes'][0]['text']
+    assert atticus.parse_draw('[DRAW:sketch no picture]') is None

@@ -870,7 +870,9 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - text x,y:words: one line of working (<45 chars; $TeX$ ok). Lines stack below the first, one step each (a synthetic division row, the next equation), signs kept; never in a figure.
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
+- An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
+Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
 """
 
@@ -8774,11 +8776,25 @@ def _drawing_parts(raw, final=False):
     return chunks, tags, arriving
 
 
+def sketch_svg(body):
+    """The model's sketch as SVG the card page can draw: its own namespace (without one no element is SVG and nothing
+    draws), bare & escaped, nothing past </svg>. None when there is no picture in it."""
+    found = re.search(r'<svg\b.*</svg>', body, re.S | re.I)
+    if not found or len(found[0]) > 60000: return None
+    svg = re.sub(r'&(?!#?\w+;)', '&amp;', found[0])
+    if not re.match(r'<svg\b[^>]*\sxmlns\s*=', svg, re.I): svg = re.sub(r'^<svg\b', '<svg xmlns="http://www.w3.org/2000/svg"', svg, flags=re.I)
+    if not re.match(r'<svg\b[^>]*\bviewBox\s*=', svg, re.I): svg = re.sub(r'^<svg\b', '<svg viewBox="0 0 600 380"', svg, flags=re.I)
+    return svg
+
+
 def parse_draw(raw):
     """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', or None."""
     whole = _DRAW_WHOLE.fullmatch(raw.strip())
     if not whole: return None
     body, screen = whole[1], None
+    if re.match(r'\s*sketch\b', body, re.I):   # [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>]: a card illustration, drawn by hand in ui/sketch.html
+        svg = sketch_svg(body)
+        return {'screen': 'card', 'shapes': [{'kind': 'svg', 'text': svg}]} if svg else None
     if found := _DRAW_SCREEN.search(body): screen, body = int(found[1]) if found[1] else 'card', body[:found.start()]
     elif early := _DRAW_SCREEN_EARLY.match(body): screen, body = int(early[2]) if early[2] else 'card', early[1] + ' ' + body[early.end():]
     body, mid = _DRAW_CARD_MID.subn(' ', body)   # "fill:tooth:card around 12 200,190"
@@ -8937,6 +8953,7 @@ class InlineDrawing:
                     return q
                 for shape in parsed['shapes']:
                     s = {**shape}
+                    if s['kind'] == 'svg': kept.append(s); continue   # drawn in the card's own 600x380 units by the sketch page
                     try:
                         if 'at' in s: s['at'] = place(s['at'])
                         if 'points' in s: s['points'] = [place(p) for p in s['points']]
