@@ -522,7 +522,7 @@
       <div class="row"><div class="t"><b>Screen Recording</b><span>Looks at your screen when you say “this”.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="screen">Allow</button></div>
       <div class="row"><div class="t"><b>Chrome Pages</b><span>Reads and clicks web pages in Chrome, in the background.</span></div><span class="pill ok">On</span><button class="btn" data-g="chrome">Turn On</button></div>
       <div class="row"><div class="t"><b>Automation</b><span>Lets agents script your apps.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="auto">Allow</button></div>
-      <div class="row"><div class="t"><b>Apps</b><span>Which apps Atticus can control.</span></div><button class="btn" onclick="st.tab('apps')">Choose</button></div>
+      <div class="row"><div class="t"><b>Apps</b><span>Which apps Atticus can control.</span></div><button class="btn" onclick="st.tab('apps')">Choose</button><button class="btn blue" id="allowKey">Allow All</button></div>
     </div>
     <h3>Agents</h3>
     <div class="group" id="agentsetup">
@@ -1091,7 +1091,9 @@
   ['apiModel', 'agentApiModel'].forEach(k => $(k).onfocus = () => { if (P.apiBase) post({ do: 'models' }); });
 
   // Apps: every installed app; suggested ones start ticked. Atticus.swift asks macOS about the ticked ones in one go.
-  let APPS = [], pick = null, asking = 0, total = 0, view = 'key';
+  let APPS = [], pick = null, asking = 0, total = 0, view = 'key', allowAll = false;
+  // Account & Access › Apps › Allow All: every key app macOS hasn't asked about yet, asked in one go, so tasks never stop for it.
+  $('allowKey').onclick = () => { allowAll = true; view = 'key'; st.tab('apps'); };
   function appRow(a) {
     const end = a.status === 'allowed' ? '<span class="pill ok">Allowed</span>'
       : a.status === 'blocked' ? '<span class="pill no" data-do="automation" title="macOS won’t ask again. Turn it on in System Settings.">Blocked · Fix</span>'
@@ -1258,6 +1260,11 @@
       if (asking) return;
       if (!pick) pick = new Set(list.filter(a => a.suggested && a.status === 'new').map(a => a.id));
       APPS = list; paintApps();
+      if (allowAll) {
+        allowAll = false;
+        list.filter(a => a.suggested && a.status === 'new').forEach(a => pick.add(a.id));
+        if (APPS.some(a => a.status === 'new' && pick.has(a.id))) $('allow').onclick();
+      }
     },
     appStatus([id, status]) {
       const a = APPS.find(a => a.id === id); if (!a) return;
