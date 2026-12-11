@@ -8,12 +8,15 @@
 html,body { margin:0; background:transparent; overflow:hidden; width:100%; height:100%; user-select:none; -webkit-user-select:none; }
 canvas { position:absolute; inset:0; width:100%; height:100%; cursor:grab; }
 canvas.turning { cursor:grabbing; }
-#labels, #title { position:absolute; inset:0; pointer-events:none; }
-.name { position:absolute; transform:translate(-50%,-100%); font:600 21px 'Caveat',cursive; color:white; white-space:nowrap;
+#labels, #title, #leads { position:absolute; inset:0; pointer-events:none; }
+#leads { width:100%; height:100%; }
+#leads line { stroke:white; stroke-opacity:.55; stroke-width:1; }
+.name { position:absolute; font:600 21px 'Caveat',cursive; color:white; white-space:nowrap;
         text-shadow:0 1px 3px black, 0 0 2px black; transition:opacity .4s; }
 #title { inset:auto; left:26px; top:14px; font:600 30px 'Caveat',cursive; color:white; }
 </style>
 <div id="title"></div>
+<svg id="leads"></svg>
 <div id="labels"></div>
 <script>
 /*THREE*/
@@ -35,7 +38,7 @@ const tones = new Uint8Array([90, 90, 90, 255, 170, 170, 170, 255, 255, 255, 255
 const ramp = new T.DataTexture(tones, 3, 1, T.RGBAFormat); ramp.minFilter = ramp.magFilter = T.NearestFilter; ramp.needsUpdate = true;
 const labelsEl = document.getElementById('labels'), titleEl = document.getElementById('title');
 
-let parts = new Map(), arrows = [], tweens = [], view = { theta: 0.7, phi: 1.1, radius: 12, target: new T.Vector3() }, touched = false, last = performance.now();
+let parts = new Map(), groups = new Map(), arrows = [], hovered = null, tweens = [], view = { theta: 0.7, phi: 1.1, radius: 12, target: new T.Vector3() }, touched = false, last = performance.now();
 
 function geometry(p) {
   const [a, b, c] = p.size;
@@ -44,29 +47,65 @@ function geometry(p) {
     case 'cylinder': return new T.CylinderGeometry(a, a, b, 32);
     case 'cone': return new T.ConeGeometry(a, b, 32);
     case 'sphere': return new T.SphereGeometry(a, 32, 18);
-    case 'tube': return new T.TubeGeometry(new T.CatmullRomCurve3(p.path.map(q => new T.Vector3(...q))), 64, a, 12, false);
+    case 'ellipsoid': return new T.SphereGeometry(1, 40, 24).scale(a, b, c);
+    case 'capsule': return new T.CapsuleGeometry(a, b, 8, 24);
+    case 'torus': return new T.TorusGeometry(a, b, 16, 48);
+    case 'lathe': return new T.LatheGeometry(p.profile.map(q => new T.Vector2(q[0] * a, q[1] * a)), 48);
+    case 'tube': return taperedTube(new T.CatmullRomCurve3(p.path.map(q => new T.Vector3(...q))), p.radii || [a]);
     case 'extrude': {
       const s = new T.Shape(p.outline.map(q => new T.Vector2(...q)));
-      const g = new T.ExtrudeGeometry(s, { depth: a, bevelEnabled: false }); g.translate(0, 0, -a / 2); return g;
+      const g = new T.ExtrudeGeometry(s, { depth: a, bevelEnabled: true, bevelSize: Math.min(a, 0.3) * 0.3, bevelThickness: Math.min(a, 0.3) * 0.3, bevelSegments: 3 });
+      g.translate(0, 0, -a / 2); return g;
     }
   }
 }
+function taperedTube(curve, radii, seg = 80, sides = 16) {   // a vessel or a duct: its radius eases between the given ones along its length
+  const frames = curve.computeFrenetFrames(seg, false), pos = [], index = [];
+  const r = t => { const x = t * (radii.length - 1), i = Math.min(radii.length - 2, Math.floor(x)); return radii.length < 2 ? radii[0] : radii[i] + (radii[i + 1] - radii[i]) * (x - i); };
+  for (let i = 0; i <= seg; i++) {
+    const t = i / seg, P = curve.getPointAt(t), N = frames.normals[i], B = frames.binormals[i], R = r(t);
+    for (let j = 0; j <= sides; j++) {
+      const v = j / sides * Math.PI * 2, cx = Math.cos(v) * R, sy = Math.sin(v) * R;
+      pos.push(P.x + cx * N.x + sy * B.x, P.y + cx * N.y + sy * B.y, P.z + cx * N.z + sy * B.z);
+    }
+  }
+  for (let i = 0; i < seg; i++) for (let j = 0; j < sides; j++) {
+    const a = i * (sides + 1) + j, b = a + sides + 1;
+    index.push(a, b, a + 1, b, b + 1, a + 1);
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setIndex(index); g.computeVertexNormals();
+  return g;
+}
 const rad = v => v.map(d => d * Math.PI / 180);
 
+function holder(gid, at) {   // a group: shapes that make one real part, moved and turned together about its first shape
+  if (!gid) return scene;
+  let g = groups.get(gid);
+  if (!g) { g = new T.Group(); g.position.set(...at); g.userData.pivot = new T.Vector3(...at); scene.add(g); groups.set(gid, g); }
+  return g;
+}
 function addPart(p, grow) {
   const old = parts.get(p.id); if (old) remove(old);
   const geo = geometry(p); if (!geo) return;
-  const mesh = new T.Mesh(geo, new T.MeshToonMaterial({ color: new T.Color(p.color), gradientMap: ramp }));
-  mesh.add(new T.LineSegments(new T.EdgesGeometry(geo, 28), new T.LineBasicMaterial({ color: INK })));
-  mesh.position.set(...p.at); if (p.turn) mesh.rotation.set(...rad(p.turn));
-  mesh.userData = { id: p.id, label: p.label || '' };
+  const mesh = new T.Mesh(geo, new T.MeshToonMaterial({ color: new T.Color(p.color), gradientMap: ramp, side: T.DoubleSide }));
+  mesh.add(new T.LineSegments(new T.EdgesGeometry(geo, 35), new T.LineBasicMaterial({ color: INK, transparent: true, opacity: 0.7 })));
+  const at = p.at || [0, 0, 0], home = holder(p.group, at);
+  mesh.position.set(...at); if (home !== scene) mesh.position.sub(home.userData.pivot);
+  if (p.turn) mesh.rotation.set(...rad(p.turn));
+  mesh.userData = { id: p.id };
   let tag = null;
   if (p.label) { tag = document.createElement('div'); tag.className = 'name'; tag.textContent = p.label; labelsEl.append(tag); }
   const part = { mesh, tag, data: p };
-  scene.add(mesh); parts.set(p.id, part);
-  if (grow) { mesh.scale.setScalar(0.001); tween(0.6, k => mesh.scale.setScalar(Math.max(0.001, ease(k)))); if (tag) { tag.style.opacity = 0; setTimeout(() => tag.style.opacity = 1, 350); } }
+  home.add(mesh); parts.set(p.id, part);
+  if (grow) { mesh.scale.setScalar(0.001); tween(0.6, k => mesh.scale.setScalar(Math.max(0.001, ease(k)))); if (tag) { tag.hidden = true; setTimeout(() => tag.hidden = false, 350); } }
 }
-function remove(part) { scene.remove(part.mesh); part.tag?.remove(); parts.delete(part.data.id); }
+function remove(part) {
+  part.mesh.parent?.remove(part.mesh); part.tag?.remove(); parts.delete(part.data.id);
+  const g = part.data.group && groups.get(part.data.group);
+  if (g && !g.children.length) { scene.remove(g); groups.delete(part.data.group); }
+}
+const members = id => parts.has(id) ? [parts.get(id)] : [...parts.values()].filter(p => p.data.group === id);
+const object = id => parts.get(id)?.mesh || groups.get(id);
 
 function addArrow(a, grow) {
   const from = new T.Vector3(...a.from), to = new T.Vector3(...a.to), len = from.distanceTo(to), thrust = a.kind === 'thrust';
@@ -94,9 +133,9 @@ function addArrow(a, grow) {
 }
 
 function applyMove(m, animate) {
-  const part = parts.get(m.id); if (!part) return;
-  const mesh = part.mesh, p0 = mesh.position.clone(), r0 = mesh.rotation.clone();
-  const p1 = m.to ? new T.Vector3(...m.to) : p0, r1 = m.turn ? new T.Euler(...rad(m.turn)) : r0;
+  const mesh = object(m.id); if (!mesh) return;
+  const p0 = mesh.position.clone(), r0 = mesh.rotation.clone();
+  const p1 = m.to ? new T.Vector3(...m.to).sub(mesh.parent !== scene && mesh.parent ? mesh.parent.position : new T.Vector3()) : p0, r1 = m.turn ? new T.Euler(...rad(m.turn)) : r0;
   const set = k => { const e = ease(k); mesh.position.lerpVectors(p0, p1, e); mesh.rotation.set(r0.x + (r1.x - r0.x) * e, r0.y + (r1.y - r0.y) * e, r0.z + (r1.z - r0.z) * e); };
   if (animate) tween(1.1, set); else set(1);
 }
@@ -106,6 +145,7 @@ function tween(secs, fn) { if (still) { fn(1); return; } tweens.push({ t: 0, sec
 
 function clearAll() {
   for (const p of [...parts.values()]) remove(p);
+  for (const g of groups.values()) scene.remove(g); groups.clear(); leads.replaceChildren();
   for (const a of arrows) { scene.remove(a.group); a.tag?.remove(); }
   arrows = []; tweens = []; titleEl.textContent = '';
 }
@@ -113,7 +153,7 @@ function clearAll() {
 function apply(layer, animate) {
   for (const earlier of layer.base || []) apply(earlier, false);   // a follow-up's scene: the last answer's layers, already there
   if (layer.title) titleEl.textContent = layer.title;
-  for (const id of layer.hide || []) { const p = parts.get(id); if (p) remove(p); }
+  for (const id of layer.hide || []) members(id).forEach(remove);
   for (const p of layer.parts || []) addPart(p, animate);
   for (const a of layer.arrows || []) addArrow(a, animate);
   for (const m of layer.move || []) applyMove(m, animate);
@@ -124,8 +164,8 @@ function frame(focusId, animate) {   // the camera takes in the whole model with
   for (const p of parts.values()) box.expandByObject(p.mesh);
   for (const a of arrows) box.expandByObject(a.group);
   if (box.isEmpty()) return;
-  const sphere = box.getBoundingSphere(new T.Sphere()), focus = focusId && parts.get(focusId);
-  const target = focus ? new T.Box3().setFromObject(focus.mesh).getCenter(new T.Vector3()) : sphere.center;
+  const sphere = box.getBoundingSphere(new T.Sphere()), focus = focusId && object(focusId);
+  const target = focus ? new T.Box3().setFromObject(focus).getCenter(new T.Vector3()) : sphere.center;
   const radius = fitDistance(sphere.radius + (focus ? target.distanceTo(sphere.center) : 0));
   view.min = sphere.radius * 1.1;   // never zoom inside the model
   if (touched) { view.target.copy(target); view.radius = Math.max(view.radius, view.min); return; }
@@ -158,6 +198,7 @@ window.scene3d = {
   },
   clear() { clearAll(); shown = []; touched = false; },
   parts: () => [...parts.keys()],   // for tests
+  labels: () => [...document.querySelectorAll('.name')].map(n => ({ text: n.textContent, shown: n.style.visibility !== 'hidden' && !n.hidden, box: [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight] })),
   view: () => ({ radius: view.radius, min: view.min }),
 };
 
@@ -165,8 +206,14 @@ window.scene3d = {
 const canvas = renderer.domElement, ray = new T.Raycaster();
 let down = null;
 canvas.addEventListener('pointerdown', e => { down = { x: e.clientX, y: e.clientY, moved: 0 }; canvas.setPointerCapture(e.pointerId); });
+function partAt(e) {
+  const r = canvas.getBoundingClientRect();
+  ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
+  return ray.intersectObjects([...parts.values()].map(p => p.mesh), false)[0];
+}
+canvas.addEventListener('pointerleave', () => { hovered = null; });
 canvas.addEventListener('pointermove', e => {
-  if (!down) return;
+  if (!down) { hovered = partAt(e)?.object.userData.id || null; return; }
   const dx = e.clientX - down.x, dy = e.clientY - down.y; down.x = e.clientX; down.y = e.clientY; down.moved += Math.abs(dx) + Math.abs(dy);
   if (down.moved > 4) { touched = true; canvas.classList.add('turning'); view.theta -= dx * 0.01; view.phi = Math.min(Math.PI - 0.15, Math.max(0.15, view.phi - dy * 0.01)); }
 });
@@ -174,10 +221,7 @@ canvas.addEventListener('pointerup', e => {
   canvas.classList.remove('turning');
   const click = down && down.moved <= 4; down = null;
   if (!click) return;
-  const r = canvas.getBoundingClientRect();
-  ray.setFromCamera(new T.Vector2((e.clientX - r.left) / r.width * 2 - 1, -(e.clientY - r.top) / r.height * 2 + 1), camera);
-  const hit = ray.intersectObjects([...parts.values()].map(p => p.mesh), false)[0];
-  if (!hit) return;
+  const hit = partAt(e); if (!hit) return;
   const part = parts.get(hit.object.userData.id), area = screenBox(hit.object);
   post({ kind: 'pick', id: part.data.id, label: part.data.label || part.data.id, rect: area });
 });
@@ -195,11 +239,47 @@ function screenBox(obj) {   // a part's area on the page, in CSS pixels: x, y, w
   return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)];
 }
 
-function place(tag, point) {
-  const v = point.clone().project(camera);
-  tag.style.left = ((v.x + 1) / 2 * canvas.clientWidth) + 'px';
-  tag.style.top = ((1 - v.y) / 2 * canvas.clientHeight - 6) + 'px';
-  tag.style.visibility = v.z < 1 ? 'visible' : 'hidden';
+// Names never sit on each other: each takes the first free spot around its part (above, below, beside, higher), with a
+// thin line back when it moved; one with no free spot waits until the pointer is on its part. Part names go before arrows'.
+const leads = document.getElementById('leads');
+function layoutLabels() {
+  const w = canvas.clientWidth, h = canvas.clientHeight, taken = [], lines = [];
+  const items = [];
+  for (const p of parts.values()) if (p.tag && !p.tag.hidden) {
+    const b = new T.Box3().setFromObject(p.mesh);
+    items.push({ tag: p.tag, at: new T.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2), first: p.data.id === hovered });
+  }
+  for (const a of arrows) if (a.tag) items.push({ tag: a.tag, at: a.at, first: false });
+  items.sort((x, y) => y.first - x.first);
+  const title = titleEl.textContent ? titleEl.getBoundingClientRect() : null;
+  if (title) taken.push([title.left, title.top, title.right, title.bottom]);
+  for (const it of items) {
+    const v = it.at.clone().project(camera), x = (v.x + 1) / 2 * w, y = (1 - v.y) / 2 * h;
+    if (v.z >= 1) { it.tag.style.visibility = 'hidden'; continue; }
+    const tw = it.tag.offsetWidth, th = it.tag.offsetHeight, g = 6;
+    const spots = [[x - tw / 2, y - th - g], [x - tw / 2, y + g], [x + g * 2, y - th / 2], [x - tw - g * 2, y - th / 2],
+                   [x - tw / 2, y - th * 2 - g * 2], [x + g * 2, y - th * 1.5], [x - tw - g * 2, y - th * 1.5], [x - tw / 2, y + th + g * 2],
+                   [x + g * 2, y + th / 2], [x - tw - g * 2, y + th / 2], [x - tw / 2, y - th * 3 - g * 3]];
+    const start = spots[it.tag._spot | 0] ? [it.tag._spot | 0] : [];   // keep last frame's spot while it stays free: no jumping
+    let pick = null;
+    for (const i of [...start, ...spots.keys()]) {
+      const [l, t] = spots[i], r = [l - 3, t - 1, l + tw + 3, t + th + 1];
+      if (r[0] < 0 || r[1] < 0 || r[2] > w || r[3] > h) continue;
+      if (taken.some(o => r[0] < o[2] && o[0] < r[2] && r[1] < o[3] && o[1] < r[3])) continue;
+      pick = i; taken.push(r); break;
+    }
+    if (pick === null && it.first) pick = 0;   // the part under the pointer always shows its name
+    it.tag.style.visibility = pick === null ? 'hidden' : 'visible';
+    if (pick === null) continue;
+    it.tag._spot = pick;
+    const [l, t] = spots[pick];
+    it.tag.style.left = l + 'px'; it.tag.style.top = t + 'px';
+    if (pick > 0) {   // moved off its part: a thin line back to it
+      const ex = Math.max(l, Math.min(x, l + tw)), ey = Math.max(t, Math.min(y, t + th));
+      if (Math.hypot(ex - x, ey - y) > 4) lines.push([x, y, ex, ey]);
+    }
+  }
+  leads.innerHTML = lines.map(([a, b, c, d]) => `<line x1="${a}" y1="${b}" x2="${c}" y2="${d}"/>`).join('');
 }
 
 function draw() {
@@ -209,8 +289,7 @@ function draw() {
   const t = view.target, s = Math.sin(view.phi);
   camera.position.set(t.x + view.radius * s * Math.sin(view.theta), t.y + view.radius * Math.cos(view.phi), t.z + view.radius * s * Math.cos(view.theta));
   camera.lookAt(t);
-  for (const p of parts.values()) if (p.tag) { const b = new T.Box3().setFromObject(p.mesh); place(p.tag, new T.Vector3((b.min.x + b.max.x) / 2, b.max.y, (b.min.z + b.max.z) / 2)); }
-  for (const a of arrows) if (a.tag) place(a.tag, a.at);
+  scene.updateMatrixWorld(); camera.updateMatrixWorld(); layoutLabels();
   renderer.render(scene, camera);
 }
 

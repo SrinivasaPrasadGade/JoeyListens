@@ -871,7 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
-- A machine or object whose depth matters (an engine, a latch, a molecule, a part fitting in) when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"fan","shape":"cylinder","at":[0,0,0],"size":[1.2,0.4],"color":"blue","label":"Lift fan"}}],"arrows":[{{"from":[0,-1,0],"to":[0,-3,0],"kind":"thrust","label":"Thrust"}}]}}. Shapes and size: box [w,h,d], cylinder/cone [r,h], sphere [r], tube [r]+"path":[[x,y,z]…], extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees; units about -5..5, y up; colors gray green blue yellow red orange purple dark. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. A new scene has a title; a follow-up on the last scene omits it and sends only changes (its parts stay). Under 30 parts; one JSON line.
+- A machine, organ or object whose depth matters, when they ask for 3D: [DRAW:3d {{json}}] instead of sketch, the scene's first tag: {{"title":"…","parts":[{{"id":"lv","shape":"lathe","profile":[[0,0],[0.9,0.6],[1.1,1.6],[0.7,2.4]],"size":[1],"at":[0.6,-1.5,0],"turn":[0,0,-20],"color":"red","group":"heart","label":"Left ventricle"}}],"arrows":[{{"from":[0,3,0],"to":[0,1,0],"label":"Blood in"}}]}} (arrow "kind":"flow" or "thrust"). Shapes and size: box [w,h,d], ellipsoid [rx,ry,rz], cylinder/cone [r,h], capsule [r,len], torus [R,r], sphere [r], lathe [scale]+"profile":[[radius,y]…] turned about y, tube [r]+"path":[[x,y,z]…] (+"radii":[…] to taper), extrude [depth]+"outline":[[x,y]…]; optional "turn":[x,y,z] degrees, "group" (shapes of one part move together); units about -5..5, y up; colors gray green blue yellow red orange purple dark. Model each real part's true silhouette from several shapes, as an illustrator would: chambers and nozzles as lathe profiles, organs as ellipsoids, vessels as curved tapering tubes, flat parts as extrude outlines; never a plain ball or box standing in for a named part. Later sentences' tags add parts/arrows or {{"move":[{{"id":"latch or group","to":[x,y,z],"turn":[…]}}],"hide":["id"],"focus":"id"}}. A new scene has a title; a follow-up on the last scene omits it and sends only changes (its parts stay). Under 30 parts; one JSON line; short labels on the main parts only.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -8790,7 +8790,8 @@ def sketch_svg(body):
 
 # [DRAW:3d {json}]: a 3D scene on the card (ui/scene3d.html). The first tag of an answer builds it; each later one is a step
 # that adds parts and arrows, moves or hides parts by id. Small checked JSON, never Three.js code: fast and hard to break.
-_SCENE_SHAPES = {'box': 3, 'cylinder': 2, 'cone': 2, 'sphere': 1, 'tube': 1, 'extrude': 1}   # how many sizes each takes
+_SCENE_SHAPES = {'box': 3, 'cylinder': 2, 'cone': 2, 'sphere': 1, 'tube': 1, 'extrude': 1,   # how many sizes each takes
+                 'ellipsoid': 3, 'capsule': 2, 'torus': 2, 'lathe': 1}
 _SCENE_COLORS = {'gray': '#cbd5e1', 'grey': '#cbd5e1', 'green': '#bbf7d0', 'blue': '#bfdbfe', 'yellow': '#fde68a', 'red': '#fecaca',
                  'dark': '#6b7280', 'white': '#f4f4f5', 'orange': '#fed7aa', 'purple': '#ddd6fe'}
 _SCENE_ID = re.compile(r'[A-Za-z0-9_-]{1,24}')
@@ -8838,6 +8839,14 @@ def scene3d(body):
             path = [q for q in (_scene_vec(q, 3) for q in (p.get('path') or [])[:32]) if q]
             if len(path) < 2: continue
             part['path'] = path
+        if shape == 'tube' and isinstance(p.get('radii'), list):   # a vessel that narrows: radii eased along its path
+            radii = _scene_vec(p['radii'][:16], len(p['radii'][:16]), 20, positive=True)
+            if radii and len(radii) >= 2: part['radii'] = radii
+        if shape == 'lathe':   # a profile turned about the y axis: [radius, height] pairs, bottom to top
+            profile = [q for q in (_scene_vec(q, 2) for q in (p.get('profile') or [])[:32]) if q and q[0] >= 0]
+            if len(profile) < 3: continue
+            part['profile'] = profile
+        if _SCENE_ID.fullmatch(str(p.get('group', ''))): part['group'] = p['group']
         if shape == 'extrude':
             outline = [q for q in (_scene_vec(q, 2) for q in (p.get('outline') or [])[:32]) if q]
             if len(outline) < 3: continue

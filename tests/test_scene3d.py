@@ -53,6 +53,15 @@ class SceneTagTests(unittest.TestCase):
             self.assertIsNone(atticus.scene3d(body), body)
         self.assertIsNone(atticus.parse_draw('[DRAW:3d {"parts":[]}]'))
 
+    def test_true_silhouettes_lathe_tapered_tube_and_groups(self):
+        scene = atticus.scene3d('3d {"parts":[{"id":"lv","shape":"lathe","size":[1],"profile":[[0,0],[1,1],[0.6,2]],"group":"heart"},'
+                                '{"shape":"lathe","size":[1],"profile":[[0,0],[1,1]]},{"shape":"lathe","size":[1],"profile":[[-1,0],[1,1],[1,2]]},'
+                                '{"id":"aorta","shape":"tube","size":[0.4],"radii":[0.5,0.3,0.2],"path":[[0,0,0],[1,2,0],[2,1,0]]},'
+                                '{"shape":"ellipsoid","size":[1,1.4,0.8]},{"shape":"capsule","size":[0.2,2]},{"shape":"torus","size":[1,0.1]}]}')
+        self.assertEqual([p['shape'] for p in scene['parts']], ['lathe', 'tube', 'ellipsoid', 'capsule', 'torus'])   # a profile needs 3 points, radii >= 0
+        self.assertEqual(scene['parts'][0]['group'], 'heart')
+        self.assertEqual(scene['parts'][1]['radii'], [0.5, 0.3, 0.2])
+
     def test_later_steps_move_and_hide_by_id(self):
         self.assertEqual(layer(OPEN), {'move': [{'id': 'door', 'to': [0, 1.6, -0.6], 'turn': [-60, 0, 0]}], 'focus': 'fan'})
         self.assertEqual(layer('[DRAW:3d {"hide":["door","bad id"]}]'), {'hide': ['door']})
@@ -66,8 +75,9 @@ class SceneTagTests(unittest.TestCase):
 
     def test_prompt_teaches_the_format_briefly(self):
         line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
-        self.assertLess(len(line), 1000)
-        self.assertIn('"kind":"thrust"', line)
+        self.assertLess(len(line), 1500)
+        self.assertIn('never a plain ball', line)
+        self.assertIn('"thrust"', line)
 
     def test_app_takes_the_shape_and_its_page(self):
         swift = (ROOT / 'Atticus.swift').read_text()
@@ -179,9 +189,17 @@ scene3d.clear(); scene3d.show(NOZZLE, true); const followed = scene3d.parts();
 const big = JSON.stringify({title: 'Heart', parts: [{id: 'h', shape: 'sphere', at: [0, 0, 0], size: [6], color: '#fecaca'}]});
 scene3d.clear(); scene3d.show([big], false); await new Promise(r => setTimeout(r, 1200));
 const fit = scene3d.view();
+scene3d.clear(); scene3d.show([CROWD], false); const crowd = scene3d.labels();
+scene3d.show([CROWD, MOVEGROUP], false); const moved = scene3d.parts().length;
 scene3d.show([], false);
-return {first, second, back, forward, followed, fit, cleared: scene3d.parts().length};
+return {first, second, back, forward, followed, fit, crowd, moved, cleared: scene3d.parts().length};
 '''
+        crowd = json.dumps([{'id': f'c{i}', 'shape': 'ellipsoid', 'at': [0.1 * i, 0, 0], 'size': [1, 1.3, 0.8], 'color': '#fecaca', 'group': 'heart', 'label': f'Chamber {i}'} for i in range(8)]
+                           + [{'id': 'lv', 'shape': 'lathe', 'size': [1], 'profile': [[0, 0], [0.9, 0.6], [1.1, 1.6], [0.7, 2.4]], 'at': [2, -2, 0], 'color': '#fecaca', 'label': 'Left ventricle'},
+                              {'id': 'ao', 'shape': 'tube', 'size': [0.3], 'radii': [0.4, 0.2], 'path': [[0, 1, 0], [1, 3, 0], [3, 2, 0]], 'color': '#fecaca', 'label': 'Aorta'}])
+        crowd = json.dumps({'title': 'Crowded', 'parts': json.loads(crowd)})
+        movegroup = json.dumps({'move': [{'id': 'heart', 'to': [-2, 0, 0], 'turn': [0, 30, 0]}]})
+        script = script.replace('CROWD', json.dumps(crowd)).replace('MOVEGROUP', json.dumps(movegroup))
         script = script.replace('FAN1', json.dumps([fan])).replace('FANDOOR', json.dumps([fan, door])).replace('NOZZLE', json.dumps([nozzle]))
         with tempfile.TemporaryDirectory() as tmp:
             src, binary, html = Path(tmp, 'h.swift'), Path(tmp, 'h'), Path(tmp, 'scene.html')
@@ -204,6 +222,13 @@ return {first, second, back, forward, followed, fit, cleared: scene3d.parts().le
         self.assertEqual(got['result']['followed'], ['body', 'fan', 'door', 'pipe', 'wing', 'nozzle'])
         fit = got['result']['fit']   # a sphere of radius 6 seen whole: camera well outside it, the whole sphere in view
         self.assertGreater(fit['radius'], 6 / __import__('math').sin(__import__('math').radians(17.5)))
+        shown = [l for l in got['result']['crowd'] if l['shown']]
+        self.assertGreaterEqual(len(shown), 4)   # eight names on one spot: most find room, none on another
+        for i, a in enumerate(shown):
+            for b in shown[i + 1:]:
+                ax, ay, aw, ah = a['box']; bx, by, bw, bh = b['box']
+                self.assertFalse(ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah, (a, b))
+        self.assertEqual(got['result']['moved'], 10)   # a group moves as one; nothing lost
         self.assertEqual(got['result']['cleared'], 0)
 
 
