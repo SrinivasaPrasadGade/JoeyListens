@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<!-- The notch's orb: Atticus.app loads this into the notch, puts orbs.js in place of the marker below, and calls window.orb(state, boost). -->
+<html><head><meta charset="utf-8">
+<style>html,body{margin:0;background:transparent;overflow:hidden}canvas{width:22px;height:22px;display:block}</style>
+</head><body>
+<canvas id="orb"></canvas>
+<script type="text/plain" id="orbsrc">/*ORBS*/</script>
+<script type="module">
+  // thinking-orbs engine, as the box draws it: M = MODE_FRAMES, p = paintFrame, r = resolvePreset
+  const E = await import(URL.createObjectURL(new Blob([document.getElementById('orbsrc').textContent], { type: 'text/javascript' })));
+  const cv = document.getElementById('orb'), ctx = cv.getContext('2d'), S = 64, dpr = 2;
+  cv.width = cv.height = S * dpr;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  let preset = E.r('breathing', S), state = 'breathing', boost = 1, t = 0, prev = performance.now();
+  window.orb = (s, b = 1) => { boost = b; if (s !== state) { state = s; preset = E.r(s, S); } };
+  (function frame(now) {
+    t += Math.min(0.05, (now - prev) / 1000) * preset.speed * boost * (reduced.matches ? 0 : 1);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, S, S);
+    E.p(ctx, E.M[preset.mode](S, t, preset.opts), true, null);
+    prev = now; requestAnimationFrame(frame);
+  })(prev);
+</script>
+</body></html>

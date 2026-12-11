@@ -3062,26 +3062,38 @@ final class NotchButton: NSButton {   // a click lands on the first try: Atticus
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
 
+final class NotchPage: NSView { override var isFlipped: Bool { true } }   // the answer reads top down as it scrolls
+final class NotchOrb: WKWebView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }   // a click on the orb is a click on the notch
+
+// The notch's window never resizes: it is as large as the notch can grow, clear everywhere but the black island,
+// whose shape springs between sizes in Core Animation. Clicks outside the island pass through (see NotchIsland.pointerMoved).
 final class NotchView: NSView {
-    let shape = CAShapeLayer(), glow = CAGradientLayer(), bars = (0..<4).map { _ in CALayer() }
+    let shape = CAShapeLayer(), glow = CAGradientLayer()
     let label = NSTextField(labelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
+    let scroll = NSScrollView(), page = NotchPage(), row = NSStackView()
+    let orb = NotchOrb(frame: NSRect(x: 0, y: 0, width: 22, height: 22), configuration: WKWebViewConfiguration())
+    static let rowHeight: CGFloat = 30, orbSize: CGFloat = 22, inset: CGFloat = 18
     var band: CGFloat = 32, expanded = false
-    let row = NSStackView()
-    static let rowHeight: CGFloat = 30
-    var entered: (() -> Void)?, exited: (() -> Void)?, clicked: (() -> Void)?
+    var clicked: (() -> Void)?
+    private(set) var island = NSRect.zero
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true; layer?.masksToBounds = false
         shape.fillColor = NSColor.black.cgColor; layer?.addSublayer(shape)
         glow.type = .radial; glow.startPoint = CGPoint(x: 0.5, y: 0.5); glow.endPoint = CGPoint(x: 1, y: 1); glow.opacity = 0; layer?.addSublayer(glow)
-        for b in bars { b.cornerRadius = 1.5; b.backgroundColor = NSColor.white.cgColor; layer?.addSublayer(b) }
-        label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white; label.lineBreakMode = .byTruncatingTail
-        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.86, alpha: 1); detail.maximumNumberOfLines = 9
-        detail.lineBreakMode = .byTruncatingTail; detail.alphaValue = 0
-        addSubview(label); addSubview(detail)
+        label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white; label.lineBreakMode = .byClipping
+        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.88, alpha: 1)
+        detail.maximumNumberOfLines = 0; detail.lineBreakMode = .byWordWrapping; detail.isSelectable = false
+        page.addSubview(detail)
+        scroll.documentView = page; scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
+        scroll.scrollerStyle = .overlay; scroll.borderType = .noBorder; scroll.alphaValue = 0
         row.orientation = .horizontal; row.spacing = 8; row.alignment = .centerY; row.distribution = .fillProportionally; row.alphaValue = 0
-        addSubview(row)
+        orb.setValue(false, forKey: "drawsBackground"); loadPage(orb, "notch-orb.html")
+        addSubview(label); addSubview(scroll); addSubview(row); addSubview(orb)
     }
+    required init?(coder: NSCoder) { nil }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func hitTest(_ point: NSPoint) -> NSView? { island.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
     // The buttons a card had: the last one is the main action, drawn bright.
     func buttons(_ titles: [String], pressed: @escaping (Int) -> Void) {
         row.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -3094,61 +3106,73 @@ final class NotchView: NSView {
             b.lineBreakMode = .byTruncatingTail
             b.heightAnchor.constraint(equalToConstant: NotchView.rowHeight - 4).isActive = true
             b.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            let tag = i; b.target = self; b.action = #selector(press(_:)); b.tag = tag
+            b.target = self; b.action = #selector(press(_:)); b.tag = i
             row.addArrangedSubview(b)
         }
         pressedButton = pressed
-        needsLayout = true
     }
     private var pressedButton: ((Int) -> Void)?
     @objc private func press(_ sender: NSButton) { pressedButton?(sender.tag) }
     var hasButtons: Bool { !row.arrangedSubviews.isEmpty }
-    required init?(coder: NSCoder) { nil }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func layout() {
-        super.layout()
+    // The answer's height at this width, wrapped: every word shows, none cut to "…".
+    func textHeight(width: CGFloat) -> CGFloat {
+        guard !detail.stringValue.isEmpty else { return 0 }
+        return ceil(detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? 18)
+    }
+    var labelWidth: CGFloat { ceil(label.attributedStringValue.size().width) + 2 }
+    // Moves the island to `r`: the black shape springs there; the words, orb and buttons travel with it.
+    func place(_ r: NSRect, animate: Bool, showText: Bool, showButtons: Bool) {
+        let from = shape.presentation()?.path ?? shape.path
+        let to = notchPath(r.size, radius: NotchGeometry.radius), moved = CGMutablePath()
+        moved.addPath(to, transform: CGAffineTransform(translationX: r.minX, y: r.minY))
+        island = r
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        shape.frame = bounds; shape.path = notchPath(bounds.size, radius: NotchGeometry.radius)
-        let y = bounds.height - band, mid = y + band / 2
-        label.frame = NSRect(x: 18, y: mid - 9, width: min(NotchGeometry.wing - 22, bounds.width / 2 - 20) + (expanded ? 120 : 0), height: 18)
-        for (i, b) in bars.enumerated() { b.bounds = CGRect(x: 0, y: 0, width: 3, height: 14); b.position = CGPoint(x: bounds.width - 46 + CGFloat(i) * 6, y: mid) }
-        glow.frame = CGRect(x: bounds.width - 70, y: mid - 30, width: 70, height: 60)
-        let rowSpace: CGFloat = hasButtons ? NotchView.rowHeight + 10 : 0
-        row.frame = NSRect(x: 16, y: 10, width: bounds.width - 32, height: NotchView.rowHeight)
-        detail.frame = NSRect(x: 18, y: 12 + rowSpace, width: bounds.width - 36, height: max(0, y - 16 - rowSpace))
+        shape.frame = bounds; shape.path = moved
+        CATransaction.commit()
+        var settle = 0.0
+        if animate, let from {
+            let spring = CASpringAnimation(keyPath: "path")
+            spring.fromValue = from; spring.toValue = moved
+            spring.mass = 1; spring.stiffness = 260; spring.damping = 24; spring.initialVelocity = 0
+            spring.duration = spring.settlingDuration; settle = spring.settlingDuration
+            shape.add(spring, forKey: "spring")
+        }
+        let mid = r.maxY - band / 2, rowSpace: CGFloat = showButtons ? NotchView.rowHeight + 10 : 0
+        let textBox = NSRect(x: r.minX + NotchView.inset, y: r.minY + 10 + rowSpace, width: max(0, r.width - 2 * NotchView.inset), height: max(0, r.height - band - 14 - rowSpace))
+        let h = textHeight(width: textBox.width)
+        NSAnimationContext.runAnimationGroup { c in
+            c.duration = animate ? min(0.42, max(0.2, settle * 0.55)) : 0
+            c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.85, 0.25, 1)
+            c.allowsImplicitAnimation = true
+            label.animator().frame = NSRect(x: r.minX + NotchView.inset, y: mid - 9, width: max(0, min(labelWidth, r.width - 2 * NotchView.inset - NotchView.orbSize - 10)), height: 18)
+            orb.animator().frame = NSRect(x: r.maxX - NotchView.inset - NotchView.orbSize + 4, y: mid - NotchView.orbSize / 2, width: NotchView.orbSize, height: NotchView.orbSize)
+            scroll.animator().frame = textBox
+            row.animator().frame = NSRect(x: r.minX + 16, y: r.minY + 10, width: max(0, r.width - 32), height: NotchView.rowHeight)
+            label.animator().alphaValue = r.width > 120 ? 1 : 0
+            orb.animator().alphaValue = r.width > 120 ? 1 : 0
+            scroll.animator().alphaValue = showText ? 1 : 0
+            row.animator().alphaValue = showButtons ? 1 : 0
+        }
+        page.frame = NSRect(x: 0, y: 0, width: textBox.width, height: max(h, textBox.height))
+        detail.frame = NSRect(x: 0, y: 0, width: textBox.width, height: h)
+        CATransaction.begin(); CATransaction.setDisableActions(true)
+        glow.frame = CGRect(x: r.maxX - 74, y: mid - 30, width: 74, height: 60)
         CATransaction.commit()
     }
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas(); trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect], owner: self))
-    }
-    override func mouseEntered(with event: NSEvent) { entered?() }
-    override func mouseExited(with event: NSEvent) { exited?() }
+    func scrollToEnd() { page.scroll(NSPoint(x: 0, y: max(0, page.frame.height - scroll.contentSize.height))) }
     override func mouseDown(with event: NSEvent) { if !hasButtons { clicked?() } }   // a card waiting for its answer: only its buttons act
-    // The live mark: bars that bounce (listening, speaking), breathe (thinking, working), or rest (done, needs you).
+    // The orb follows what Atticus is doing; Speaking keeps its warm glow.
     func mark(_ mode: NotchMode) {
-        let color: NSColor = switch mode {
-        case .speaking: NSColor(red: 1, green: 0.62, blue: 0.27, alpha: 1)
-        case .listening, .dictating: NSColor(red: 0.45, green: 0.78, blue: 1, alpha: 1)
-        case .thinking, .working: NSColor(red: 0.74, green: 0.62, blue: 1, alpha: 1)
-        case .needsYou: NSColor(red: 1, green: 0.84, blue: 0.3, alpha: 1)
-        case .done: NSColor(red: 0.4, green: 0.9, blue: 0.5, alpha: 1)
-        case .failed: NSColor(red: 1, green: 0.42, blue: 0.4, alpha: 1)
-        case .hidden: .clear
-        case .peek: NSColor(white: 1, alpha: 0.7)
+        let (state, boost): (String, Double) = switch mode {
+        case .listening, .dictating: ("listening", 1)
+        case .speaking: ("listening", 1.6)
+        case .thinking, .working, .needsYou: ("solving", 1)
+        default: ("breathing", 1)
         }
+        orb.evaluateJavaScript("window.orb && window.orb('\(state)', \(boost))") { _, _ in }
+        let color = NSColor(red: 1, green: 0.62, blue: 0.27, alpha: 1)
         glow.colors = [color.withAlphaComponent(0.55).cgColor, color.withAlphaComponent(0).cgColor]
         glow.opacity = mode == .speaking ? 1 : 0
-        let lively = [.listening, .speaking, .dictating].contains(mode), breathing = [.thinking, .working, .needsYou].contains(mode)
-        for (i, b) in bars.enumerated() {
-            b.removeAllAnimations(); b.backgroundColor = color.cgColor
-            guard lively || breathing else { b.transform = CATransform3DMakeScale(1, [0.35, 0.6, 0.6, 0.35][i], 1); continue }
-            let a = CABasicAnimation(keyPath: "transform.scale.y")
-            a.fromValue = lively ? 0.25 : 0.3; a.toValue = lively ? [0.8, 1, 0.65, 0.9][i] : 0.55
-            a.duration = lively ? [0.42, 0.33, 0.5, 0.38][i] : 0.9; a.autoreverses = true; a.repeatCount = .infinity
-            a.timeOffset = Double(i) * (lively ? 0.11 : 0.18); a.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-            b.add(a, forKey: "live")
-        }
     }
 }
 
@@ -3182,7 +3206,7 @@ final class NotchIsland: NSObject {
         panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false; panel.isMovable = false
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // over the menu bar and Atticus's box
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
-        panel.contentView = view; applySharing(panel)
+        panel.contentView = view; panel.ignoresMouseEvents = true; applySharing(panel)
         let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
@@ -3204,8 +3228,10 @@ final class NotchIsland: NSObject {
         let g = NotchGeometry.of(screen)
         let hot = mode == .hidden
             ? NSRect(x: g.centerX - max(g.notchWidth, 160) / 2, y: g.top - (g.hasNotch ? g.band : 4), width: max(g.notchWidth, 160), height: g.hasNotch ? g.band : 4)
-            : panel.frame.insetBy(dx: -2, dy: -2)
+            : island.insetBy(dx: -2, dy: -2)
         let inside = NSMouseInRect(p, hot, false)
+        let through = !(inside && panel.isVisible)
+        if panel.ignoresMouseEvents != through { panel.ignoresMouseEvents = through }   // the clear part of the window never takes a click
         if inside {
             leaving?.cancel(); leaving = nil
             if mode == .hidden { hovering = true; tap(); set(.peek, nil, detail: "Hold \(Prefs.str("hotkeyLabel")) to talk, or click to type") }
@@ -3250,36 +3276,41 @@ final class NotchIsland: NSObject {
     }
     func collapse() { if mode != .hidden { set(.hidden) } }
     private var expanded: Bool { mode != .hidden && (view.hasButtons || !detail.isEmpty && (hovering || [.peek, .listening, .needsYou, .speaking, .done].contains(mode))) }
+    private var island = NSRect.zero   // the black shape, in screen coordinates: the pointer's target
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
         let g = NotchGeometry.of(screen); geometry = g
+        let maxW: CGFloat = 640, maxH = min(screen.visibleFrame.height * 0.55, 600) + g.band
+        let window = NSRect(x: (g.centerX - maxW / 2).rounded(), y: g.top - maxH, width: maxW, height: maxH)
+        if panel.frame != window { panel.setFrame(window, display: false); view.frame = NSRect(origin: .zero, size: window.size) }
         view.band = g.band; view.expanded = expanded
-        let f: NSRect
-        if mode == .hidden {
-            f = g.frame(width: g.restWidth, height: g.band)
-        } else if expanded {
-            let width = max(g.compactWidth, NotchGeometry.expandedWidth)
-            let size = view.detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width - 36, height: 200)).height ?? 18
-            f = g.frame(width: width, height: g.band + min(size, 168) + 20 + (view.hasButtons ? NotchView.rowHeight + 10 : 0))
-        } else {
-            f = g.frame(width: g.compactWidth, height: g.band)
-        }
-        if mode != .hidden && !panel.isVisible {   // grows out of the notch
-            panel.setFrame(g.frame(width: g.restWidth, height: g.band), display: false); panel.alphaValue = 1; panel.orderFrontRegardless()
-        }
+        let wing = max(NotchGeometry.wing, view.labelWidth + NotchView.inset + 14)   // the whole label fits beside the notch
+        let compact = min(maxW, g.notchWidth + 2 * wing)
+        let buttons = expanded && view.hasButtons, rowSpace: CGFloat = buttons ? NotchView.rowHeight + 10 : 0
+        var size: CGSize
+        if mode == .hidden { size = CGSize(width: g.restWidth, height: g.band) }
+        else if expanded {
+            let width = min(maxW, max(compact, NotchGeometry.expandedWidth))
+            let text = min(view.textHeight(width: width - 2 * NotchView.inset), maxH - g.band - 24 - rowSpace)   // taller than that: it scrolls
+            size = CGSize(width: width, height: g.band + text + 24 + rowSpace)
+        } else { size = CGSize(width: compact, height: g.band) }
+        let r = NSRect(x: ((maxW - size.width) / 2).rounded(), y: maxH - size.height.rounded(), width: size.width.rounded(), height: size.height.rounded())
+        island = r.offsetBy(dx: window.minX, dy: window.minY)
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        NSAnimationContext.runAnimationGroup({ c in
-            c.duration = animate && !reduce ? 0.32 : 0; c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.9, 0.25, 1.05)
-            c.allowsImplicitAnimation = true
-            panel.animator().setFrame(f, display: true)
-            view.label.animator().alphaValue = mode == .hidden ? 0 : 1
-            view.detail.animator().alphaValue = expanded ? 1 : 0
-            view.row.animator().alphaValue = expanded && view.hasButtons ? 1 : 0
-            if !g.hasNotch { panel.animator().alphaValue = mode == .hidden ? 0 : 1 }
-        }) { [weak self] in
-            guard let self, mode == .hidden else { return }
-            panel.orderOut(nil); hovering = false
+        if mode != .hidden && !panel.isVisible {   // grows out of the notch
+            view.place(NSRect(x: (maxW - g.restWidth) / 2, y: maxH - g.band, width: g.restWidth, height: g.band), animate: false, showText: false, showButtons: false)
+            view.alphaValue = 1; panel.ignoresMouseEvents = true; panel.orderFrontRegardless()
+        }
+        view.place(r, animate: animate && !reduce, showText: expanded, showButtons: buttons)
+        if expanded && (mode == .speaking || mode == .done) { view.scrollToEnd() }
+        if !g.hasNotch { NSAnimationContext.runAnimationGroup { c in c.duration = reduce ? 0 : 0.25; view.animator().alphaValue = mode == .hidden ? 0 : 1 } }
+        if mode == .hidden {
+            let g = gen
+            DispatchQueue.main.asyncAfter(deadline: .now() + (reduce ? 0 : 0.5)) { [weak self] in   // once it has sprung back into the notch
+                guard let self, g == gen, mode == .hidden else { return }
+                panel.orderOut(nil); hovering = false
+            }
         }
     }
     // The box's messages, read for the notch: one place follows every status the box shows.
@@ -3291,11 +3322,11 @@ final class NotchIsland: NSObject {
         case "think", "thinking": if mode != .speaking { set(.thinking, detail: detail) }
         case "line":
             guard let s else { return }
-            if s.hasPrefix("… ") { let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n"); if !a.isEmpty { detail = String(a.suffix(600)); view.detail.stringValue = detail; if mode == .speaking || hovering { layout(animate: false) } }; return }   // the answer as it streams
+            if s.hasPrefix("… ") { let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n"); if !a.isEmpty { detail = a; view.detail.stringValue = detail; if mode == .speaking || hovering { layout(animate: false) } }; return }   // the answer as it streams
             if s.hasPrefix("▸ ") { if mode != .speaking { set(.working, notchStep(String(s.dropFirst(2)))) } }
             else if s.hasPrefix("✓") {   // the answer itself, in the notch: it stays long enough to read
                 let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
-                detail = String(a.prefix(600)); view.detail.stringValue = detail
+                detail = a; view.detail.stringValue = detail
                 if mode != .speaking { finish(.done, nil, after: readingTime) } else { layout(animate: true) }
             }
         case "ask":
