@@ -160,14 +160,16 @@ function apply(layer, animate) {
 }
 
 function frame(focusId, animate) {   // the camera takes in the whole model with room around it; a step's focus part sits in the middle
-  const box = new T.Box3();
+  const box = new T.Box3(), growing = [...parts.values()].map(p => [p.mesh, p.mesh.scale.x]);
+  growing.forEach(([m]) => m.scale.setScalar(1)); scene.updateMatrixWorld();   // measure parts at full size, not mid grow-in
   for (const p of parts.values()) box.expandByObject(p.mesh);
+  growing.forEach(([m, k]) => m.scale.setScalar(k)); scene.updateMatrixWorld();
   for (const a of arrows) box.expandByObject(a.group);
   if (box.isEmpty()) return;
   const sphere = box.getBoundingSphere(new T.Sphere()), focus = focusId && object(focusId);
   const target = focus ? new T.Box3().setFromObject(focus).getCenter(new T.Vector3()) : sphere.center;
   const radius = fitDistance(sphere.radius + (focus ? target.distanceTo(sphere.center) : 0));
-  view.min = sphere.radius * 1.1;   // never zoom inside the model
+  view.min = sphere.radius * 1.1; view.goal = radius;   // never zoom inside the model
   if (touched) { view.target.copy(target); view.radius = Math.max(view.radius, view.min); return; }
   if (!animate) { view.target.copy(target); view.radius = radius; return; }
   const t0 = view.target.clone(), r0 = view.radius;
@@ -199,7 +201,7 @@ window.scene3d = {
   clear() { clearAll(); shown = []; touched = false; },
   parts: () => [...parts.keys()],   // for tests
   labels: () => [...document.querySelectorAll('.name')].map(n => ({ text: n.textContent, shown: n.style.visibility !== 'hidden' && !n.hidden, box: [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight] })),
-  view: () => ({ radius: view.radius, min: view.min }),
+  view: () => ({ radius: view.radius, min: view.min, goal: view.goal }),
 };
 
 // Drag turns the scene, scroll zooms, a click (no drag) on a part asks about it.

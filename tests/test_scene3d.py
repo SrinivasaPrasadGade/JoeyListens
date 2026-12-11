@@ -49,7 +49,7 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual(len(scene['parts'][1]['label']), 60)
 
     def test_nothing_drawable_or_not_json_is_no_tag(self):
-        for body in ('3d {}', '3d {"parts":[{"shape":"teapot"}]}', '3d {not json}', '3d [1,2]', '3d {"x":' + '1' * 9000 + '}'):
+        for body in ('3d {}', '3d {"parts":[{"shape":"teapot"}]}', '3d {not json}', '3d [1,2]', '3d {"x":' + '1' * 31000 + '}'):
             self.assertIsNone(atticus.scene3d(body), body)
         self.assertIsNone(atticus.parse_draw('[DRAW:3d {"parts":[]}]'))
 
@@ -61,6 +61,13 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual([p['shape'] for p in scene['parts']], ['lathe', 'tube', 'ellipsoid', 'capsule', 'torus'])   # a profile needs 3 points, radii >= 0
         self.assertEqual(scene['parts'][0]['group'], 'heart')
         self.assertEqual(scene['parts'][1]['radii'], [0.5, 0.3, 0.2])
+
+    def test_a_whole_skeleton_is_not_too_long(self):   # 22:10 Dec 11: a 50-part skeleton was dropped and the jet stayed
+        bones = [{'id': f'b{i}', 'shape': 'capsule', 'size': [0.06, 0.5], 'at': [0.3 * (i % 5), 0.25 * i - 6, 0.1], 'turn': [0, 0, 10],
+                  'color': 'gray', 'group': 'sk', 'label': f'Bone number {i}'} for i in range(50)]
+        tag = '[DRAW:3d ' + json.dumps({'title': 'Human skeleton', 'parts': bones}) + ']'
+        self.assertGreater(len(tag), 8000)
+        self.assertEqual(len(layer(tag)['parts']), 50)
 
     def test_later_steps_move_and_hide_by_id(self):
         self.assertEqual(layer(OPEN), {'move': [{'id': 'door', 'to': [0, 1.6, -0.6], 'turn': [-60, 0, 0]}], 'focus': 'fan'})
@@ -189,10 +196,12 @@ scene3d.clear(); scene3d.show(NOZZLE, true); const followed = scene3d.parts();
 const big = JSON.stringify({title: 'Heart', parts: [{id: 'h', shape: 'sphere', at: [0, 0, 0], size: [6], color: '#fecaca'}]});
 scene3d.clear(); scene3d.show([big], false); await new Promise(r => setTimeout(r, 1200));
 const fit = scene3d.view();
+const tall = JSON.stringify({title: 'Skeleton', parts: [{id: 's', shape: 'capsule', at: [0, 0, 0], size: [0.3, 8], color: '#cbd5e1'}]});
+scene3d.clear(); scene3d.show([tall], true); const grown = scene3d.view();   // measured at full size while it is still growing in
 scene3d.clear(); scene3d.show([CROWD], false); const crowd = scene3d.labels();
 scene3d.show([CROWD, MOVEGROUP], false); const moved = scene3d.parts().length;
 scene3d.show([], false);
-return {first, second, back, forward, followed, fit, crowd, moved, cleared: scene3d.parts().length};
+return {first, second, back, forward, followed, fit, grown, crowd, moved, cleared: scene3d.parts().length};
 '''
         crowd = json.dumps([{'id': f'c{i}', 'shape': 'ellipsoid', 'at': [0.1 * i, 0, 0], 'size': [1, 1.3, 0.8], 'color': '#fecaca', 'group': 'heart', 'label': f'Chamber {i}'} for i in range(8)]
                            + [{'id': 'lv', 'shape': 'lathe', 'size': [1], 'profile': [[0, 0], [0.9, 0.6], [1.1, 1.6], [0.7, 2.4]], 'at': [2, -2, 0], 'color': '#fecaca', 'label': 'Left ventricle'},
@@ -228,6 +237,7 @@ return {first, second, back, forward, followed, fit, crowd, moved, cleared: scen
             for b in shown[i + 1:]:
                 ax, ay, aw, ah = a['box']; bx, by, bw, bh = b['box']
                 self.assertFalse(ax < bx + bw and bx < ax + aw and ay < by + bh and by < ay + ah, (a, b))
+        self.assertGreater(got['result']['grown']['goal'], 4.3 / __import__('math').sin(__import__('math').radians(17.5)))   # 22:12 Dec 11: only the legs showed
         self.assertEqual(got['result']['moved'], 10)   # a group moves as one; nothing lost
         self.assertEqual(got['result']['cleared'], 0)
 

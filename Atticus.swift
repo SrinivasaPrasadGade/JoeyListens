@@ -2755,7 +2755,7 @@ final class ScreenDrawing {
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
                 case "svg": return r.card != nil && (20...60000).contains(s.text?.count ?? 0)   // a card's illustration
-                case "scene3d": return r.card != nil && (2...20000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON
+                case "scene3d": return r.card != nil && (2...120000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON
                 case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
                 default: return false

@@ -8819,7 +8819,7 @@ def scene3d(body):
     """One [DRAW:3d …] tag's JSON, checked and normalized; parts or arrows that can't be drawn are dropped. None when
     nothing usable is left."""
     text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
-    if not text.startswith('{') or len(text) > 8000: return None
+    if not text.startswith('{') or len(text) > 30000: return None   # a whole skeleton or jet is a long line
     try: data, _ = json.JSONDecoder().raw_decode(text)
     except ValueError: return None
     if not isinstance(data, dict): return None
@@ -8827,7 +8827,7 @@ def scene3d(body):
     if title := _scene_label(data.get('title')): out['title'] = title
     parts = []
     for i, p in enumerate(data.get('parts') or []):
-        if not isinstance(p, dict) or len(parts) >= 40: continue
+        if not isinstance(p, dict) or len(parts) >= 60: continue
         shape = str(p.get('shape', 'box')).lower()
         if shape not in _SCENE_SHAPES: continue
         size = _scene_vec(p.get('size'), _SCENE_SHAPES[shape], 20, positive=True)
@@ -8888,6 +8888,7 @@ def parse_draw(raw):
         return {'screen': 'card', 'shapes': [{'kind': 'svg', 'text': svg}]} if svg else None
     if re.match(r'\s*3d\s*\{', body, re.I):   # [DRAW:3d {"parts":[…]}]: a 3D scene on the card, ui/scene3d.html
         scene = scene3d(body)
+        if not scene: log_draw_source('scene3d_dropped', f'{len(body)} chars: {body[:300]}')   # the old scene would stay: say why
         return {'screen': 'card', 'shapes': [{'kind': 'scene3d', 'text': json.dumps(scene, separators=(',', ':'))}]} if scene else None
     if found := _DRAW_SCREEN.search(body): screen, body = int(found[1]) if found[1] else 'card', body[:found.start()]
     elif early := _DRAW_SCREEN_EARLY.match(body): screen, body = int(early[2]) if early[2] else 'card', early[1] + ' ' + body[early.end():]
@@ -9081,7 +9082,7 @@ class InlineDrawing:
         except (OSError, ValueError, KeyError, TypeError): layers = []
         if not self.scene_started:
             self.scene_started = True
-            if 'title' in layer or not layers or len(json.dumps(layers)) + len(text) > 15000: layers = []
+            if 'title' in layer or not layers or len(json.dumps(layers)) + len(text) > 50000: layers = []
             elif layers: text = json.dumps({'base': layers, **layer}, separators=(',', ':'))
         layers = (layers + [layer])[-24:]
         try:
