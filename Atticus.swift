@@ -3484,6 +3484,10 @@ final class NotchIsland: NSObject {
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // over the menu bar and Atticus's box
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.contentView = view; panel.ignoresMouseEvents = true; applySharing(panel)
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            guard let self, mode != .hidden else { return }
+            panel.orderFrontRegardless(); layout(animate: false)   // a swipe into a full-screen app: the notch's words go with them
+        }
         let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
@@ -3610,7 +3614,7 @@ final class NotchIsland: NSObject {
         if mode != .hidden && !panel.isVisible {   // grows out of the notch
             view.place(NSRect(x: ((maxW - g.restWidth) / 2).rounded(), y: maxH - g.band - lift, width: g.restWidth, height: g.band + lift), animate: false, showText: false, showButtons: false)
             view.alphaValue = 1; panel.ignoresMouseEvents = true; panel.orderFrontRegardless()
-        }
+        } else if mode != .hidden && !panel.isOnActiveSpace { panel.orderFrontRegardless() }   // still up on the desktop while they ask from a full-screen app: it comes to their Space
         view.place(r, animate: animate && !reduce, showText: expanded, showButtons: buttons)
         if expanded && (mode == .speaking || mode == .done) { view.scrollToEnd() }
         if !g.hasNotch { NSAnimationContext.runAnimationGroup { c in c.duration = reduce ? 0 : 0.25; view.animator().alphaValue = mode == .hidden ? 0 : 1 } }
