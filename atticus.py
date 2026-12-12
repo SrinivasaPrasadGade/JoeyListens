@@ -870,9 +870,9 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - text x,y:words: one line of working (<45 chars; $TeX$ ok). Lines stack below the first, one step each (a synthetic division row, the next equation), signs kept; never in a figure.
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
-- An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
-- A machine, organ or object whose depth matters, when they ask for 3D: [DRAW:3d {{json}}] instead of sketch. Build it like a teacher at a board, a few parts per sentence: the first tag (with "title") is the rough body, each later sentence's tag adds only the 1-4 parts or arrows it names, in the order you explain. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, chambers, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles, cones), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, fins, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z; "group" moves shapes of one part together. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. "xray":true: a see-through outer body. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "solid":[id] (x-ray turns solid), "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Give each part its true silhouette, never a plain ball or box. About something on screen: [DRAW:about …] first. Under 30 parts; one JSON line; short labels on main parts. A heart, sentence by sentence: {{"title":"Heart","parts":[{{"id":"body","shape":"blob","size":[0.5],"balls":[[-0.7,-0.3,0,1.1,1.5,1],[0.6,-0.5,0,1.2,1.7,1],[-0.8,1.2,0,0.8,0.7,0.8],[0.8,1.1,0,0.8,0.7,0.8]],"color":"red","xray":true}}]}} · {{"parts":[{{"id":"vc","shape":"tube","size":[0.28],"path":[[-1,4,0],[-0.8,1.3,0.3]],"color":"navy","label":"Vena cava"}}],"arrows":[{{"path":[[-0.8,1.1,0.4],[-0.4,-1.2,0.4]],"color":"navy","label":"Right ventricle"}}]}} · … · {{"solid":["body"],"view":"front","photo":"Heart"}}
-- Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
+- An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Every sketch stays on the card under the next, so plan the whole figure first in one frame: step 1 is its title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>, and the main outline only (a bicycle: its two wheels); each later sketch adds only the next part in its true place on that same figure (then the frame, then the chain), never a redraw, a second picture, a zoomed copy or another title. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="22">, in clear space beside their part (y 300-370 or the side margins), never on a part or an earlier name. Under 3KB each; no images, scripts, styles or gradients.
+- Depth (an organ, molecule, machine, structure) or they ask for 3D: [DRAW:3d {{json}}]. Use a built-in exact figure when one fits, never your own: {{"model":"heart"}} (sets chambers ventricles atria aorta pulmonary veins cavae valves flow outside), {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, and p pi for C2H4 C2H2), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs). Sentence by sentence, "show":[sets or ids] adds only what that sentence names: {{"title":"Heart","model":"heart","show":["chambers"]}} · {{"show":["aorta","pulmonary"]}} · {{"show":["flow"],"xray":["outside"]}} · {{"solid":true,"view":"front"}}; sp³: {{"title":"sp³ hybrid orbitals","molecule":"CH4","show":["center","orbitals"]}} · {{"show":["atoms","bonds","s"]}} · {{"show":["angle"]}}. Else build it, the first tag (with "title") the rough body, each later one the 1-4 parts it names. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "xray"/"solid":[ids], "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Give each part its true silhouette, never a plain ball or box. About something on screen: [DRAW:about …] first. Under 30 parts; one JSON line; short labels on main parts.
+- Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part; a label names a main part once (never "Bond" on every line), a molecule or orbital is 3D, never :card marks. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen: before the first card tag name it, [DRAW:about image 1] from the screen's Regions list, else [DRAW:beside x1,y1 x2,y2] in picture pixels; the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
 """
@@ -8987,15 +8987,362 @@ def _scene_label(v):
     return re.sub(r'\s+', ' ', str(v or '')).strip()[:60]
 
 
-def scene3d(body):
+# Built-in 3D models: exact, checked figures the model names instead of sculpting them ("model":"heart", "molecule":"CH4",
+# "atom":"O", "dna":10). A hand-built heart from a few ellipsoids read as "a red bag" (12:20 Dec 12), and an sp3 carbon
+# drawn as flat marks had no orbitals and the wrong angles. Each builder returns its parts, arrows (with ids for "show")
+# and named sets; a layer's "show" picks which of them this sentence adds, so the figure still builds step by step.
+_HEART_MUSCLE, _HEART_ATRIUM, _HEART_RED, _HEART_BLUE, _HEART_VEIN, _HEART_VALVE = '#b9443d', '#cc5a52', '#d9463b', '#4f7fc9', '#4566b0', '#f2e6c9'
+_HEART = {   # front view: +x is the patient's left, +z faces the viewer; apex down and to the left, arch over to the back
+    'parts': [
+        {'id': 'rv', 'shape': 'blob', 'size': [0.6], 'color': _HEART_MUSCLE, 'label': 'Right ventricle', 'balls': [[-0.45, -0.3, 0.5, 1.2, 1.15, 0.8], [0.2, -1.2, 0.55, 0.95, 0.95, 0.7], [-0.15, 0.55, 0.7, 0.6, 0.55, 0.5]]},
+        {'id': 'lv', 'shape': 'blob', 'size': [0.6], 'color': _HEART_MUSCLE, 'label': 'Left ventricle', 'balls': [[0.75, -0.5, -0.25, 1.2, 1.4, 1.1], [1.0, -1.6, -0.05, 0.85, 1.05, 0.8], [1.15, -2.35, 0.1, 0.4, 0.45, 0.4]]},
+        {'id': 'ra', 'shape': 'blob', 'size': [0.5], 'color': _HEART_ATRIUM, 'label': 'Right atrium', 'balls': [[-1.45, 0.85, 0.05, 0.8, 0.95, 0.8], [-0.95, 1.35, 0.6, 0.5, 0.32, 0.38]]},
+        {'id': 'la', 'shape': 'blob', 'size': [0.5], 'color': _HEART_ATRIUM, 'label': 'Left atrium', 'balls': [[0.55, 1.0, -0.95, 1.05, 0.6, 0.7], [1.05, 1.3, 0.45, 0.42, 0.22, 0.3]]},
+        {'id': 'svc', 'shape': 'tube', 'size': [0.33], 'color': _HEART_VEIN, 'label': 'Superior vena cava', 'path': [[-1.55, 4.1, -0.15], [-1.55, 2.6, -0.1], [-1.5, 1.4, 0.0]]},
+        {'id': 'ivc', 'shape': 'tube', 'size': [0.34], 'color': _HEART_VEIN, 'label': 'Inferior vena cava', 'path': [[-1.45, 0.2, -0.25], [-1.45, -1.2, -0.4], [-1.4, -2.7, -0.5]]},
+        {'id': 'aorta', 'shape': 'tube', 'size': [0.4], 'radii': [0.42, 0.4, 0.36, 0.33], 'color': _HEART_RED, 'label': 'Aorta', 'group': 'arch',
+         'path': [[0.05, 0.5, 0.05], [0.0, 1.6, 0.15], [0.05, 2.6, 0.1], [0.5, 3.35, -0.25], [1.2, 3.25, -0.85], [1.3, 2.3, -1.5], [1.0, 0.6, -1.9], [0.9, -1.6, -2.0]]},
+        {'id': 'brach', 'shape': 'tube', 'size': [0.16], 'color': _HEART_RED, 'group': 'arch', 'path': [[0.25, 3.25, -0.05], [0.1, 3.8, 0.05], [-0.05, 4.4, 0.1]]},
+        {'id': 'carotid', 'shape': 'tube', 'size': [0.13], 'color': _HEART_RED, 'group': 'arch', 'path': [[0.75, 3.4, -0.45], [0.8, 4.45, -0.4]]},
+        {'id': 'subclav', 'shape': 'tube', 'size': [0.14], 'color': _HEART_RED, 'group': 'arch', 'path': [[1.1, 3.3, -0.75], [1.45, 3.9, -0.8], [1.8, 4.3, -0.85]]},
+        {'id': 'pa', 'shape': 'tube', 'size': [0.37], 'color': _HEART_BLUE, 'label': 'Pulmonary artery', 'group': 'trunk', 'path': [[-0.25, 0.6, 0.85], [-0.1, 1.5, 0.9], [0.25, 2.25, 0.55], [0.55, 2.45, 0.1]]},
+        {'id': 'lpa', 'shape': 'tube', 'size': [0.25], 'color': _HEART_BLUE, 'group': 'trunk', 'path': [[0.5, 2.45, 0.15], [1.3, 2.45, -0.25], [2.2, 2.3, -0.45]]},
+        {'id': 'rpa', 'shape': 'tube', 'size': [0.25], 'color': _HEART_BLUE, 'group': 'trunk', 'path': [[0.5, 2.4, 0.0], [-0.3, 2.15, -0.6], [-1.1, 2.05, -0.85], [-2.1, 2.05, -0.85]]},
+        {'id': 'pv', 'shape': 'tube', 'size': [0.17], 'color': _HEART_RED, 'group': 'veins', 'label': 'Pulmonary veins', 'path': [[1.3, 1.25, -0.95], [2.3, 1.5, -1.15]]},
+        {'id': 'pv2', 'shape': 'tube', 'size': [0.17], 'color': _HEART_RED, 'group': 'veins', 'path': [[1.35, 0.75, -1.0], [2.3, 0.6, -1.2]]},
+        {'id': 'pv3', 'shape': 'tube', 'size': [0.17], 'color': _HEART_RED, 'group': 'veins', 'path': [[-0.1, 1.25, -1.3], [-1.0, 1.45, -1.7]]},
+        {'id': 'pv4', 'shape': 'tube', 'size': [0.17], 'color': _HEART_RED, 'group': 'veins', 'path': [[-0.05, 0.75, -1.35], [-0.95, 0.6, -1.75]]},
+        {'id': 'tv', 'shape': 'torus', 'size': [0.36, 0.07], 'at': [-0.95, 0.35, 0.45], 'turn': [45, 0, -25], 'color': _HEART_VALVE, 'label': 'Tricuspid valve'},
+        {'id': 'mv', 'shape': 'torus', 'size': [0.34, 0.07], 'at': [0.8, 0.4, -0.35], 'turn': [45, 0, 20], 'color': _HEART_VALVE, 'label': 'Mitral valve'},
+        {'id': 'av', 'shape': 'torus', 'size': [0.33, 0.06], 'at': [0.05, 0.6, 0.05], 'turn': [60, 0, 0], 'color': _HEART_VALVE, 'label': 'Aortic valve'},
+        {'id': 'pvalve', 'shape': 'torus', 'size': [0.33, 0.06], 'at': [-0.25, 0.7, 0.85], 'turn': [50, 0, 0], 'color': _HEART_VALVE, 'label': 'Pulmonary valve'}],
+    'arrows': [   # the real route, through the chambers and valves: oxygen-poor blue in from the body, red out to it
+        {'id': 'from_body', 'label': 'From the body', 'color': '#2b4a8a', 'path': [[-1.55, 3.7, 0.25], [-1.5, 1.3, 0.45], [-1.0, 0.2, 0.85], [-0.35, -0.9, 1.0]]},
+        {'id': 'to_lungs', 'label': 'To the lungs', 'color': '#2b4a8a', 'path': [[-0.3, -0.7, 1.05], [-0.2, 0.7, 1.2], [0.15, 1.9, 1.0], [0.6, 2.5, 0.45], [1.9, 2.45, -0.2]]},
+        {'id': 'from_lungs', 'label': 'From the lungs', 'color': '#ff8a7a', 'path': [[2.4, 1.1, -1.0], [1.2, 1.0, -0.8], [0.95, -0.3, 0.2], [1.05, -1.5, 0.45]]},
+        {'id': 'to_body', 'label': 'To the body', 'color': '#ff8a7a', 'path': [[0.85, -1.2, 0.55], [0.3, 0.3, 0.55], [0.1, 2.5, 0.5], [0.7, 3.65, -0.3], [1.35, 2.4, -1.6]]}],
+    'sets': {'chambers': ['rv', 'lv', 'ra', 'la'], 'ventricles': ['rv', 'lv'], 'atria': ['ra', 'la'],
+             'aorta': ['aorta', 'brach', 'carotid', 'subclav'], 'pulmonary': ['pa', 'lpa', 'rpa'], 'veins': ['pv', 'pv2', 'pv3', 'pv4'],
+             'cavae': ['svc', 'ivc'], 'valves': ['tv', 'mv', 'av', 'pvalve'], 'flow': ['from_body', 'to_lungs', 'from_lungs', 'to_body']},
+    'default': ['chambers', 'aorta', 'pulmonary', 'veins', 'cavae'],
+}
+_HEART['sets']['vessels'] = _HEART['sets']['aorta'] + _HEART['sets']['pulmonary'] + _HEART['sets']['veins'] + _HEART['sets']['cavae']
+_HEART['sets']['outside'] = _HEART['sets']['chambers'] + _HEART['sets']['vessels']
+
+# Elements: name, CPK colour, ball radius (ball-and-stick, not to scale), electrons.
+_ELEMENTS = {'H': ('Hydrogen', '#eef0f2', 0.3, 1), 'He': ('Helium', '#7fd3e0', 0.3, 2), 'Li': ('Lithium', '#b07ad0', 0.5, 3), 'Be': ('Beryllium', '#c8d26b', 0.44, 4),
+             'B': ('Boron', '#f0a882', 0.46, 5), 'C': ('Carbon', '#4b5361', 0.5, 6), 'N': ('Nitrogen', '#4f7fc9', 0.48, 7), 'O': ('Oxygen', '#d9463b', 0.46, 8),
+             'F': ('Fluorine', '#9fd36b', 0.42, 9), 'Ne': ('Neon', '#7fd3e0', 0.4, 10), 'Na': ('Sodium', '#8f6bcb', 0.6, 11), 'Mg': ('Magnesium', '#6fbf5a', 0.58, 12),
+             'Al': ('Aluminium', '#c9b3a8', 0.58, 13), 'Si': ('Silicon', '#d8c08f', 0.58, 14), 'P': ('Phosphorus', '#ee8a3a', 0.58, 15), 'S': ('Sulfur', '#f2c544', 0.6, 16),
+             'Cl': ('Chlorine', '#4fae6a', 0.58, 17), 'Ar': ('Argon', '#7fd3e0', 0.56, 18), 'K': ('Potassium', '#8f6bcb', 0.68, 19), 'Ca': ('Calcium', '#6fbf5a', 0.64, 20),
+             'Fe': ('Iron', '#d08a52', 0.6, 26), 'Cu': ('Copper', '#c87f3c', 0.6, 29), 'Zn': ('Zinc', '#8a94b8', 0.6, 30), 'Br': ('Bromine', '#a5402d', 0.62, 35),
+             'Kr': ('Krypton', '#7fd3e0', 0.6, 36), 'I': ('Iodine', '#8a4bb0', 0.68, 53), 'Xe': ('Xenon', '#4fb3c9', 0.66, 54)}
+# Formula -> centre, atoms bonded to it (=: double, #: triple), lone pairs on the centre, bond angle; and the two-carbon chains.
+_MOLECULES = {'CH4': ('C', 'HHHH', 0, 109.5), 'CCl4': ('C', ['Cl'] * 4, 0, 109.5), 'SiH4': ('Si', 'HHHH', 0, 109.5), 'NH4': ('N', 'HHHH', 0, 109.5),
+              'NH3': ('N', 'HHH', 1, 107), 'PH3': ('P', 'HHH', 1, 93.5), 'H3O': ('O', 'HHH', 1, 107), 'H2O': ('O', 'HH', 2, 104.5), 'H2S': ('S', 'HH', 2, 92),
+              'HF': ('F', 'H', 3, None), 'HCl': ('Cl', 'H', 3, None), 'BF3': ('B', 'FFF', 0, 120), 'BCl3': ('B', ['Cl'] * 3, 0, 120), 'AlCl3': ('Al', ['Cl'] * 3, 0, 120),
+              'BeCl2': ('Be', ['Cl'] * 2, 0, 180), 'BeH2': ('Be', 'HH', 0, 180), 'CO2': ('C', ['=O', '=O'], 0, 180), 'HCN': ('C', ['H', '#N'], 0, 180),
+              'SO2': ('S', ['=O', '=O'], 1, 119), 'SO3': ('S', ['=O', '=O', '=O'], 0, 120), 'CH2O': ('C', ['H', 'H', '=O'], 0, 120),
+              'PCl5': ('P', ['Cl'] * 5, 0, 90), 'SF4': ('S', 'FFFF', 1, 102), 'ClF3': ('Cl', 'FFF', 2, 87.5), 'XeF2': ('Xe', 'FF', 3, 180),
+              'SF6': ('S', ['F'] * 6, 0, 90), 'BrF5': ('Br', ['F'] * 5, 1, 85), 'XeF4': ('Xe', 'FFFF', 2, 90),
+              'C2H6': 'chain', 'C2H4': 'chain', 'C2H2': 'chain'}
+_HYBRID = {2: 'sp', 3: 'sp²', 4: 'sp³', 5: 'sp³d', 6: 'sp³d²'}
+_SUB = str.maketrans('0123456789', '₀₁₂₃₄₅₆₇₈₉')
+
+
+def _unit(v):
+    n = math.sqrt(sum(x * x for x in v)) or 1.0
+    return [x / n for x in v]
+
+
+def _directions(steric, lone, angle):
+    """Unit directions for `steric` electron domains about a centre: lone pairs first, then bonds, laid out to face
+    the viewer (+z) with y up. Lone pairs bend the bonds to the real angle (NH3 107, H2O 104.5)."""
+    s, c, r = math.sin, math.cos, math.radians
+    if steric == 4:
+        if lone == 1 and angle:   # trigonal pyramid: the pair up, three bonds round -y at the angle between them
+            b = math.asin(min(1.0, math.sqrt((1 - c(r(angle))) / 1.5)))
+            return [[0, 1, 0]] + [[s(b) * s(r(a)), -c(b), s(b) * c(r(a))] for a in (60, 300, 180)]
+        if lone == 2 and angle:   # bent: both bonds in the picture plane, the pairs above, front and back
+            h = r(angle) / 2
+            return [[0, c(r(54.75)), s(r(54.75))], [0, c(r(54.75)), -s(r(54.75))], [-s(h), -c(h), 0], [s(h), -c(h), 0]]
+        t = math.acos(-1 / 3)   # tetrahedral: one straight up, three below, two coming forward and one going back
+        return [[0, 1, 0]] + [[s(t) * s(r(a)), c(t), s(t) * c(r(a))] for a in (60, 300, 180)]
+    if steric == 2: return [[-1, 0, 0], [1, 0, 0]]
+    if steric == 3:
+        if lone == 1 and angle: h = r(angle) / 2; return [[0, 1, 0], [-s(h), -c(h), 0], [s(h), -c(h), 0]]
+        return [[0, 1, 0], [-s(r(120)), c(r(120)), 0], [s(r(120)), c(r(120)), 0]]
+    if steric == 5:   # trigonal bipyramid: lone pairs take the roomier equator
+        eq = [[s(r(a)), 0, c(r(a))] for a in (60, 180, 300)]
+        return eq[:lone] + [[0, 1, 0], [0, -1, 0]] + eq[lone:] if lone else [[0, 1, 0], [0, -1, 0]] + eq
+    axial, square = [[0, 1, 0], [0, -1, 0]], [[1, 0, 0], [0, 0, 1], [-1, 0, 0], [0, 0, -1]]
+    return axial[:lone] + square + axial[lone:] if lone <= 2 else axial + square   # octahedral: pairs opposite each other
+
+
+def _lobe(pid, origin, d, length, width, color, label=None, group=None, back=True):
+    """A hybrid or lone-pair orbital: a teardrop along d from the nucleus (and its small back lobe), see-through."""
+    tip = lambda k: [round(origin[i] + d[i] * length * k, 3) for i in range(3)]
+    out = [{'id': pid, 'shape': 'tube', 'size': [width], 'path': [tip(0.04), tip(0.5), tip(1)], 'radii': [round(width * k, 3) for k in (0.08, 0.55, 0.9, 1, 0.97, 0.82, 0.55, 0.12)],
+            'color': color, 'xray': True, **({'label': label} if label else {}), **({'group': group} if group else {})}]
+    if back: out.append({'id': pid + 'b', 'shape': 'tube', 'size': [width * 0.4], 'path': [tip(-0.02), tip(-0.3)], 'radii': [round(width * k, 3) for k in (0.08, 0.35, 0.4, 0.2, 0.04)],
+                         'color': color, 'xray': True, **({'group': group} if group else {})})
+    return out
+
+
+def _arc(pid, origin, a, b, radius, label):
+    """The angle between two bonds: a thin arc between their directions, named with its degrees."""
+    dot = max(-1.0, min(1.0, sum(x * y for x, y in zip(a, b))))
+    w = math.acos(dot)
+    if w < 0.05: return []
+    pts = []
+    if w > math.pi - 0.05:   # a straight line (BeCl2, CO2): a half circle over the top, toward the viewer
+        up = _unit([0, 1, 0] if abs(a[1]) < 0.9 else [0, 0, 1]); up = _unit([up[i] - a[i] * sum(x * y for x, y in zip(up, a)) for i in range(3)])
+        for k in range(13):
+            t = math.pi * k / 12
+            pts.append([round(origin[i] + (a[i] * math.cos(t) + up[i] * math.sin(t)) * radius, 3) for i in range(3)])
+        return [{'id': pid, 'shape': 'tube', 'size': [0.035], 'path': pts, 'color': '#f2c544', 'label': label}]
+    for k in range(9):
+        t = k / 8; f1, f2 = math.sin((1 - t) * w) / math.sin(w), math.sin(t * w) / math.sin(w)
+        pts.append([round(origin[i] + (a[i] * f1 + b[i] * f2) * radius, 3) for i in range(3)])
+    return [{'id': pid, 'shape': 'tube', 'size': [0.035], 'path': pts, 'color': '#f2c544', 'label': label}]
+
+
+def _molecule(spec):
+    """A molecule from its formula or {"center","bonds","lone"}: atoms at their real VSEPR places, bonds, lone pairs,
+    hybrid orbitals and the bond angle, with fixed ids (center, atom1.., bond1.., orb1.., lp1.., angle) for steps."""
+    if isinstance(spec, str):
+        key = re.sub(r'[\s+⁺⁻\-^]|(?<=\d)\+', '', spec.translate(str.maketrans('₀₁₂₃₄₅₆₇₈₉', '0123456789')))
+        found = _MOLECULES.get(key) or next((v for k, v in _MOLECULES.items() if k.lower() == key.lower()), None)
+        if found == 'chain' or key.upper() in ('C2H6', 'C2H4', 'C2H2'): return _chain(key.upper())
+        if not found: return None
+        center, bonded, lone, angle = found; name = spec
+    elif isinstance(spec, dict) and str(spec.get('center')) in _ELEMENTS and isinstance(spec.get('bonds'), list):
+        center, bonded = spec['center'], [str(b) for b in spec['bonds'][:6]]
+        lone = spec.get('lone') if type(spec.get('lone')) is int and 0 <= spec['lone'] <= 3 else 0
+        angle = spec.get('angle') if type(spec.get('angle')) in (int, float) and 60 <= spec['angle'] <= 180 else None
+        name = center + ''.join(bonded)
+    else: return None
+    atoms = [(b[1:] if b[:1] in '=#' else b, {'=': 2, '#': 3}.get(b[:1], 1)) for b in list(bonded)]
+    if not atoms or any(a not in _ELEMENTS for a, _ in atoms) or len(atoms) + lone > 6 or len(atoms) + lone < 1: return None
+    steric = len(atoms) + lone
+    dirs = [[1, 0, 0]] if steric == 1 else _directions(steric, lone, angle)   # H2, Cl2: one bond, nothing to bend
+    cname, ccolor, cr, _ = _ELEMENTS[center]
+    hybrid = _HYBRID.get(steric, '')
+    parts, sets = [{'id': 'center', 'shape': 'sphere', 'size': [cr], 'color': ccolor, 'label': cname}], {'atoms': ['center'], 'bonds': [], 'orbitals': [], 'lone': [], 'angle': []}
+    named = {center}
+    for i, ((el, order), d) in enumerate(zip(atoms, dirs[lone:]), 1):
+        n, color, r, _ = _ELEMENTS[el]
+        length = 1.55 + cr + r
+        at = [round(x * length, 3) for x in d]
+        parts.append({'id': f'atom{i}', 'shape': 'sphere', 'size': [r], 'at': at, 'color': color, **({'label': n} if el not in named else {})}); named.add(el)
+        sets['atoms'].append(f'atom{i}')
+        side = _unit([d[1], -d[0], 0] if abs(d[2]) < 0.9 else [0, d[2], -d[1]])
+        for k in range(order):   # a double or triple bond: parallel sticks
+            off = (k - (order - 1) / 2) * 0.26
+            a0 = [round(side[j] * off + d[j] * cr * 0.6, 3) for j in range(3)]; a1 = [round(side[j] * off + d[j] * (length - r * 0.6), 3) for j in range(3)]
+            bid = f'bond{i}' + ('' if not k else 'abc'[k])
+            parts.append({'id': bid, 'shape': 'tube', 'size': [0.11 if order == 1 else 0.08], 'path': [a0, a1], 'color': '#d6dbe1',
+                          **({'label': {1: 'Single bond', 2: 'Double bond', 3: 'Triple bond'}[order]} if i == 1 or order > 1 and k == 0 else {})})
+            sets['bonds'].append(bid)
+        parts += _lobe(f'orb{i}', [0, 0, 0], d, length * 0.78, 0.5, '#9d7fe0', f'{hybrid} orbital' if i == 1 and hybrid else None, 'orbitals')
+        sets['orbitals'] += [f'orb{i}', f'orb{i}b']
+        if el == 'H':   # hydrogen's 1s orbital: where it overlaps the hybrid lobe is the σ bond
+            parts.append({'id': f's{i}', 'shape': 'sphere', 'size': [0.62], 'at': at, 'color': '#e8eef7', 'xray': True, 'group': 'sorbitals', **({'label': '1s orbital'} if i == 1 else {})})
+            sets.setdefault('s', []).append(f's{i}')
+    for i, d in enumerate(dirs[:lone], 1):
+        parts += _lobe(f'lp{i}', [0, 0, 0], d, 1.7, 0.55, '#2ea39a', 'Lone pair' if i == 1 else None, 'lone', back=False)
+        side = _unit([d[1], -d[0], 0] if abs(d[2]) < 0.9 else [0, d[2], -d[1]])
+        for k, sgn in enumerate((-1, 1)):   # its two electrons
+            parts.append({'id': f'lp{i}e{k + 1}', 'shape': 'sphere', 'size': [0.09], 'at': [round(d[j] * 1.1 + side[j] * 0.16 * sgn, 3) for j in range(3)], 'color': '#fde68a', 'group': 'lone'})
+            sets['lone'].append(f'lp{i}e{k + 1}')
+        sets['lone'].insert(0, f'lp{i}')
+    if len(atoms) >= 2:
+        bd = dirs[lone:]
+        def facing(pair):   # the pair whose plane faces the viewer: its angle reads true, not foreshortened
+            (a, b) = pair; n = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]
+            return abs(n[2]) / (math.sqrt(sum(x * x for x in n)) or 1)
+        pairs = [(bd[i], bd[j]) for i in range(len(bd)) for j in range(i + 1, len(bd)) if sum(x * y for x, y in zip(bd[i], bd[j])) > -0.99]
+        a, b = max(pairs, key=facing) if pairs else (bd[0], bd[1])
+        between = round(math.degrees(math.acos(max(-1, min(1, sum(x * y for x, y in zip(a, b)))))), 1)
+        shown = angle if angle and abs(angle - between) < 8 else between
+        parts += _arc('angle', [0, 0, 0], a, b, 1.25 if between < 179 else 1.0, f'{shown:g}°'); sets['angle'] = ['angle'] if parts[-1]['id'] == 'angle' else []
+    sets['shape'] = sets['atoms'] + sets['bonds']
+    title = re.sub(r'(?<=[A-Za-z)])(\d+)', lambda m: m[1].translate(_SUB), name if isinstance(name, str) else '')
+    return {'parts': parts, 'arrows': [], 'sets': sets, 'default': ['atoms', 'bonds', 'lone', 'angle'], 'title': title, 'hybrid': hybrid}
+
+
+def _chain(formula):
+    """Ethane, ethene, ethyne: two carbons along x, their sp³/sp²/sp orbitals, and for a double or triple bond the
+    unhybridized p orbitals side by side above and below (and in front and behind), which overlap as the π bond."""
+    n = {'C2H6': 4, 'C2H4': 3, 'C2H2': 2}[formula]
+    hybrid, cc = _HYBRID[n], {4: 1.55, 3: 1.35, 2: 1.2}[n] + 1.0
+    parts, sets = [], {'atoms': [], 'bonds': [], 'orbitals': [], 'p': [], 'pi': [], 'angle': []}
+    s, c, r = math.sin, math.cos, math.radians
+    count = 0
+    for side, x0 in ((1, -cc / 2), (2, cc / 2)):
+        sign = -1 if side == 1 else 1
+        cid = f'c{side}'
+        parts.append({'id': cid, 'shape': 'sphere', 'size': [0.5], 'at': [x0, 0, 0], 'color': '#4b5361', **({'label': 'Carbon'} if side == 1 else {})})
+        sets['atoms'].append(cid)
+        if n == 4: hd = [[sign * 0.334, 0.943 * c(r(a)), 0.943 * s(r(a))] for a in ((90, 210, 330) if side == 1 else (30, 150, 270))]   # staggered
+        elif n == 3: hd = [[sign * 0.5, 0, 0.866], [sign * 0.5, 0, -0.866]]   # flat, in the horizontal plane
+        else: hd = [[sign * 1, 0, 0]]
+        for d in hd:
+            count += 1; d = _unit(d)
+            at = [round(x0 + d[0] * 2.3, 3), round(d[1] * 2.3, 3), round(d[2] * 2.3, 3)]
+            parts.append({'id': f'atom{count}', 'shape': 'sphere', 'size': [0.3], 'at': at, 'color': '#eef0f2', **({'label': 'Hydrogen'} if count == 1 else {})})
+            parts.append({'id': f'bond{count}', 'shape': 'tube', 'size': [0.11], 'path': [[round(x0 + d[0] * 0.35, 3), round(d[1] * 0.35, 3), round(d[2] * 0.35, 3)], [round(x0 + d[0] * 2.1, 3), round(d[1] * 2.1, 3), round(d[2] * 2.1, 3)]], 'color': '#d6dbe1'})
+            sets['atoms'].append(f'atom{count}'); sets['bonds'].append(f'bond{count}')
+            parts += _lobe(f'orb{count}', [x0, 0, 0], d, 1.75, 0.45, '#9d7fe0', f'{hybrid} orbital' if count == 1 else None, 'orbitals')
+            sets['orbitals'] += [f'orb{count}', f'orb{count}b']
+        parts += _lobe(f'cc{side}', [x0, 0, 0], [-sign, 0, 0], cc * 0.62, 0.45, '#9d7fe0', None, 'orbitals')
+        sets['orbitals'] += [f'cc{side}', f'cc{side}b']
+        for k, axis in enumerate([[0, 1, 0], [0, 0, 1]][:4 - n] if n < 4 else []):   # the p orbitals left over: two lobes each
+            for half, sg in (('u', 1), ('d', -1)):
+                pid = f'p{side}{"yz"[k]}{half}'
+                parts += _lobe(pid, [x0, 0, 0], [axis[0] * sg, axis[1] * sg, axis[2] * sg], 1.5, 0.42, '#4f7fc9' if sg > 0 else '#f2c544',
+                               'p orbital' if side == 1 and k == 0 and sg > 0 else None, 'porbitals', back=False)
+                sets['p'].append(pid)
+    order = {4: 1, 3: 2, 2: 3}[n]
+    for k in range(order):
+        off = (k - (order - 1) / 2) * 0.24
+        axis = [0, 1, 0] if k < 2 else [0, 0, 1]
+        bid = 'ccbond' + ('' if not k else 'abc'[k])
+        parts.append({'id': bid, 'shape': 'tube', 'size': [0.11 if order == 1 else 0.08], 'path': [[-cc / 2 + 0.35, off * axis[1], off * axis[2]], [cc / 2 - 0.35, off * axis[1], off * axis[2]]], 'color': '#d6dbe1',
+                      **({'label': {1: 'C–C single bond', 2: 'C=C double bond', 3: 'C≡C triple bond'}[order]} if k == 0 else {})})
+        sets['bonds'].append(bid)
+    if n < 4:   # each π bond: the side-by-side p lobes merged into a cloud above and below the σ bond (and in front and behind)
+        sets['pi'] = list(sets['p'])
+        for k, axis in enumerate([[0, 1, 0], [0, 0, 1]][:4 - n]):
+            for half, sg in (('u', 1), ('d', -1)):
+                h = [axis[j] * sg * 1.05 for j in range(3)]; top = [axis[j] * sg * 1.25 for j in range(3)]
+                pid = f'pi{k + 1}{half}'
+                parts.append({'id': pid, 'shape': 'tube', 'size': [0.36], 'path': [[-cc / 2 + h[0], h[1], h[2]], [top[0], top[1], top[2]], [cc / 2 + h[0], h[1], h[2]]],
+                              'color': '#4f7fc9', 'xray': True, 'group': 'pibonds', **({'label': 'π bond'} if k == 0 and sg > 0 else {})})
+                sets['pi'].append(pid)
+    sets['shape'] = sets['atoms'] + sets['bonds']
+    angle = {4: '109.5°', 3: '120°', 2: '180°'}[n]
+    d1 = _unit(parts[1]['at'][:1] and [parts[1]['at'][0] + cc / 2, parts[1]['at'][1], parts[1]['at'][2]])
+    parts += _arc('angle', [-cc / 2, 0, 0], d1, [1, 0, 0], 0.9, angle); sets['angle'] = ['angle'] if parts[-1]['id'] == 'angle' else []
+    names = {'C2H6': 'Ethane', 'C2H4': 'Ethene', 'C2H2': 'Ethyne'}
+    return {'parts': parts, 'arrows': [], 'sets': sets, 'default': ['atoms', 'bonds', 'angle'], 'title': names[formula] + ' ' + formula.translate(_SUB), 'hybrid': hybrid}
+
+
+def _shells(z):
+    """Electrons per shell (aufbau order), as a Bohr model draws them."""
+    order = ['1s', '2s', '2p', '3s', '3p', '4s', '3d', '4p', '5s', '4d', '5p', '6s', '4f', '5d', '6p']
+    cap, shells, left = {'s': 2, 'p': 6, 'd': 10, 'f': 14}, {}, z
+    for o in order:
+        if left <= 0: break
+        k = min(left, cap[o[1]]); shells[int(o[0])] = shells.get(int(o[0]), 0) + k; left -= k
+    return [shells[n] for n in sorted(shells)]
+
+
+def _atom(symbol):
+    """A Bohr atom: nucleus of protons and neutrons, a ring per shell facing the viewer, its electrons spaced round it."""
+    el = next((k for k in _ELEMENTS if k.lower() == str(symbol).strip().lower() or _ELEMENTS[k][0].lower() == str(symbol).strip().lower()), None)
+    if not el: return None
+    name, _, _, z = _ELEMENTS[el]
+    shells = _shells(z)
+    parts, sets = [], {'nucleus': [], 'shells': [], 'electrons': []}
+    nucleons = min(12, max(2, z + 1))
+    for i in range(nucleons):   # a small cluster: protons red, neutrons gray, packed on a sphere
+        t = math.acos(1 - 2 * (i + 0.5) / nucleons); p = math.pi * (1 + 5 ** 0.5) * i
+        rr = 0.22 * (nucleons ** (1 / 3))
+        parts.append({'id': f'n{i + 1}', 'shape': 'sphere', 'size': [0.2], 'at': [round(rr * math.sin(t) * math.cos(p), 3), round(rr * math.cos(t), 3), round(rr * math.sin(t) * math.sin(p), 3)],
+                      'color': '#d9463b' if i % 2 == 0 else '#b8bec7', 'group': 'nucleus', **({'label': f'Nucleus ({z} protons)'} if i == 0 else {})})
+        sets['nucleus'].append(f'n{i + 1}')
+    for n, count in enumerate(shells, 1):
+        radius = 0.9 + n * 0.85
+        parts.append({'id': f'shell{n}', 'shape': 'torus', 'size': [round(radius, 3), 0.025], 'color': '#cfd5dc', 'label': f'Shell {n}: {count} e⁻'})
+        sets['shells'].append(f'shell{n}'); sets[f'shell{n}'] = [f'shell{n}']
+        shown = min(count, 18)
+        for k in range(shown):
+            a = 2 * math.pi * k / shown + n * 0.4
+            eid = f'e{n}_{k + 1}'
+            parts.append({'id': eid, 'shape': 'sphere', 'size': [0.13], 'at': [round(radius * math.cos(a), 3), round(radius * math.sin(a), 3), 0], 'color': '#4f7fc9',
+                          'group': f'electrons{n}', **({'label': 'Electron'} if n == 1 and k == 0 else {})})
+            sets['electrons'].append(eid); sets.setdefault(f'electrons{n}', []).append(eid); sets[f'shell{n}'].append(eid)
+    if len(parts) > 60: return None
+    return {'parts': parts, 'arrows': [], 'sets': sets, 'default': ['nucleus', 'shells', 'electrons'], 'title': f'{name} atom'}
+
+
+def _dna(pairs):
+    """A DNA double helix: two sugar-phosphate backbones winding round, base pairs (A–T, G–C) as rungs between them."""
+    n = max(4, min(14, pairs if type(pairs) is int else 10))
+    rise, turn, radius = 0.34 * 1.6, math.radians(36), 1.0
+    seq = 'ATGCGATCCGTAAG'[:n]
+    other = {'A': 'T', 'T': 'A', 'G': 'C', 'C': 'G'}
+    color = {'A': '#f2c544', 'T': '#4fae6a', 'G': '#4f7fc9', 'C': '#d9463b'}
+    y0 = -rise * (n - 1) / 2
+    strand = lambda phase: [[round(radius * math.cos(turn * i + phase), 3), round(y0 + rise * i, 3), round(radius * math.sin(turn * i + phase), 3)] for i in range(n)]
+    s1, s2 = strand(0), strand(math.radians(150))
+    parts = [{'id': 'strand1', 'shape': 'tube', 'size': [0.12], 'path': s1, 'color': '#cfd5dc', 'label': 'Sugar-phosphate backbone'},
+             {'id': 'strand2', 'shape': 'tube', 'size': [0.12], 'path': s2, 'color': '#cfd5dc'}]
+    sets = {'backbone': ['strand1', 'strand2'], 'pairs': []}
+    named = set()
+    for i, (a, b) in enumerate(zip(s1, s2)):
+        base = seq[i]; mid = [round((a[j] + b[j]) / 2, 3) for j in range(3)]
+        label = f'{base}–{other[base]} pair' if f'{base}{other[base]}' not in named and f'{other[base]}{base}' not in named else None
+        named.add(f'{base}{other[base]}')
+        parts.append({'id': f'b{i + 1}', 'shape': 'tube', 'size': [0.09], 'path': [a, mid], 'color': color[base], 'group': f'pair{i + 1}', **({'label': label} if label else {})})
+        parts.append({'id': f'b{i + 1}x', 'shape': 'tube', 'size': [0.09], 'path': [mid, b], 'color': color[other[base]], 'group': f'pair{i + 1}'})
+        sets['pairs'] += [f'b{i + 1}', f'b{i + 1}x']
+    return {'parts': parts, 'arrows': [], 'sets': sets, 'default': ['backbone', 'pairs'], 'title': 'DNA double helix'}
+
+
+_SCENE_BUILTINS = {'heart': lambda _: {**_HEART, 'title': 'Heart'}}
+
+
+def scene_builtin(data):
+    """The built-in figure a layer names, or None: (builder output, the spec to remember for later steps)."""
+    if isinstance(data.get('model'), str) and data['model'].strip().lower() in _SCENE_BUILTINS:
+        key = data['model'].strip().lower(); return _SCENE_BUILTINS[key](data), {'model': key}
+    if data.get('molecule') and (built := _molecule(data['molecule'])): return built, {'molecule': data['molecule']}
+    if data.get('atom') and (built := _atom(data['atom'])): return built, {'atom': data['atom']}
+    if 'dna' in data and data['dna'] not in (None, False) and (built := _dna(data['dna'] if type(data['dna']) is int else 10)): return built, {'dna': data['dna'] if type(data['dna']) is int else 10}
+    return None
+
+
+def _builtin_layer(data, built):
+    """The layer with the built-in figure's chosen parts and arrows put in, and set names in show, hide, xray, solid
+    and focus turned into their ids. No "show": the figure's usual parts."""
+    sets, all_ids = built['sets'], [p['id'] for p in built['parts']] + [a['id'] for a in built['arrows']]
+    def ids(names):
+        out = []
+        for n in names if isinstance(names, list) else [names] if isinstance(names, str) else []:
+            n = str(n)
+            for i in sets.get(n, [n] if n in all_ids else []):
+                if i not in out: out.append(i)
+        return out
+    raw = data.get('show')
+    show = set(all_ids) if raw in ('all', ['all']) else set(ids(built['default'] if raw is None else raw))
+    data = {**data, 'parts': [p for p in built['parts'] if p['id'] in show] + [p for p in data.get('parts') or [] if isinstance(p, dict)][:20],
+            'arrows': [{k: v for k, v in a.items() if k != 'id'} for a in built['arrows'] if a['id'] in show] + [a for a in data.get('arrows') or [] if isinstance(a, dict)][:6]}
+    if data.get('orbitals') is True and 'show' not in data: data['parts'] += [p for p in built['parts'] if p['id'] in ids(['orbitals', 'p']) and p not in data['parts']]
+    for key in ('hide', 'xray', 'solid'):
+        if isinstance(data.get(key), (list, str)): data[key] = ids(data[key])
+    if isinstance(data.get('focus'), str) and data['focus'] in sets: data['focus'] = (ids(data['focus']) or [None])[0]
+    return data
+
+
+def scene3d(body, active=None):
     """One [DRAW:3d …] tag's JSON, checked and normalized; parts or arrows that can't be drawn are dropped. None when
-    nothing usable is left."""
+    nothing usable is left. active: the built-in figure already on the card ({"model":"heart"}…), for a later step
+    that only says what to "show"."""
     text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
     if not text.startswith('{') or len(text) > 30000: return None   # a whole skeleton or jet is a long line
     try: data, _ = json.JSONDecoder().raw_decode(text)
     except ValueError: return None
     if not isinstance(data, dict): return None
-    out, ids = {}, set()
+    out, ids, spec = {}, set(), None
+    if named := scene_builtin(data):   # a built-in figure: its exact parts go in, through the same checks
+        built, spec = named
+        if not data.get('title') and spec != active and built.get('title'): data = {**data, 'title': built['title']}   # a new figure starts its own card
+        data = _builtin_layer(data, built)
+    elif isinstance(active, dict) and any(k in data for k in ('show', 'orbitals')) and (named := scene_builtin(active)):
+        spec = active; data = _builtin_layer(data, named[0])
+    if spec: out['builtin'] = spec   # later steps and a follow-up's [DRAW:add] build on the same figure
     if title := _scene_label(data.get('title')): out['title'] = title
     parts = []
     for i, p in enumerate(data.get('parts') or []):
@@ -9089,8 +9436,9 @@ def scene_photo(title):
     return photo
 
 
-def parse_draw(raw):
-    """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', 'add', or None."""
+def parse_draw(raw, active=None):
+    """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', 'add', or None.
+    active: the built-in 3D figure on the card, for a step that only says what to show."""
     whole = _DRAW_WHOLE.fullmatch(raw.strip())
     if not whole: return None
     body, screen = whole[1], None
@@ -9098,7 +9446,7 @@ def parse_draw(raw):
         svg = sketch_svg(body)
         return {'screen': 'card', 'shapes': [{'kind': 'svg', 'text': svg}]} if svg else None
     if re.match(r'\s*3d\s*\{', body, re.I):   # [DRAW:3d {"parts":[…]}]: a 3D scene on the card, ui/scene3d.html
-        scene = scene3d(body)
+        scene = scene3d(body, active)
         if not scene: log_draw_source('scene3d_dropped', f'{len(body)} chars: {body[:300]}')   # the old scene would stay: say why
         return {'screen': 'card', 'shapes': [{'kind': 'scene3d', 'text': json.dumps(scene, separators=(',', ':'))}]} if scene else None
     if found := _DRAW_SCREEN.search(body): screen, body = int(found[1]) if found[1] else 'card', body[:found.start()]
@@ -9267,6 +9615,12 @@ def card_note():
     bits = []
     if last['layers']:
         title = next((l['title'] for l in last['layers'] if l.get('title')), 'a model')
+        spec = next((l['builtin'] for l in reversed(last['layers']) if isinstance(l.get('builtin'), dict)), None)
+        if spec and (named := scene_builtin(spec)):   # a built-in figure: the sets still to show are what a follow-up needs
+            shown = {p['id'] for l in last['layers'] for p in l.get('parts') or [] if isinstance(p, dict)}
+            left = [k for k, v in named[0]['sets'].items() if not set(v) <= shown]
+            bits.append(f'3D "{title}", built-in {json.dumps(spec, ensure_ascii=False)}' + (f'; not shown yet: {", ".join(left)}' if left else '; all of it is shown'))
+            last = {**last, 'layers': []}
         parts, hidden = {}, set()
         for l in last['layers']:
             for part in l.get('parts') or []:
@@ -9280,9 +9634,12 @@ def card_note():
         bits.append('a sketch' + (f' "{" ".join(title[1].split())}"' if title else '') + f' in {len(sketches)} layer{"s" if len(sketches) > 1 else ""}')
     if marks := len(last['tags']) - len(sketches): bits.append(f'{marks} :card mark tag{"s" if marks > 1 else ""}')
     if not bits: return ''
-    return ('Your last answer\'s card (your own drawing, data): ' + '; '.join(bits) + '. A follow-up about it: start with [DRAW:add], '
-            'then draw only what is new (3D: new ids, or move/hide/focus/solid these ids; sketch: only the new strokes on the same 600x380 card). '
-            'A new subject: start with [DRAW:clear].\n')
+    layout = ''
+    if sketches and sum(map(len, sketches)) <= 3500:   # its own SVG: new strokes go in the same frame, in clear space, not over it
+        layout = ' Its sketches so far, in order: ' + ' '.join(re.sub(r'\s+', ' ', t[t.find('<svg'):t.rfind('</svg>') + 6]) for t in sketches) + '.'
+    return ('Your last answer\'s card (your own drawing, data): ' + '; '.join(bits) + '.' + layout + ' A follow-up about it: start with [DRAW:add], '
+            'then draw only what is new (3D: "show" the next sets, or new ids, or move/hide/focus/solid these ids; sketch: only the new strokes, in the same frame, '
+            'in clear space, never a second title or a redraw). A new subject: start with [DRAW:clear].\n')
 
 
 class InlineDrawing:
@@ -9294,6 +9651,7 @@ class InlineDrawing:
         self.guide, self.clears, self.sent, self.cache, self.snapshot, self.target = uuid.uuid4().hex, 0, [], {}, None, None
         self.walkthrough, self.card, self.subject = None, None, None
         self.base_tags, self.base_layers, self.layers, self.tags = [], [], [], []   # this answer's card, kept for a follow-up
+        self.card_tags = set()   # tags drawn on the card in its own units: their repeated names are dropped
 
     def screens(self):
         if self.snapshot is None:
@@ -9305,7 +9663,7 @@ class InlineDrawing:
     def shapes(self, tag):
         """One tag's shapes in Quartz points; the ones that can't be drawn are dropped."""
         if tag not in self.cache:
-            parsed, mappings, kept = parse_draw(tag), self.screens(), []
+            parsed, mappings, kept = parse_draw(tag, self.active_builtin()), self.screens(), []
             log_draw_source('tag', tag, isinstance(parsed, dict) and bool(parsed.get('wait')))
             if parsed in ('add', 'clear') and not self.scene_started and self.scene_mode is None: self.scene_mode = parsed
             if isinstance(parsed, dict) and ('beside' in parsed or 'about' in parsed):
@@ -9327,7 +9685,7 @@ class InlineDrawing:
                     q = [x + p[0] * k, y + p[1] * k]
                     if not (dx + 8 <= q[0] <= dx + dw - 8 and dy + 8 <= q[1] <= dy + dh - 8): raise ValueError('Point off the display')
                     return q
-                self.start_card(tag, parsed)
+                self.start_card(tag, parsed); self.card_tags.add(tag)
                 for shape in parsed['shapes']:
                     s = {**shape}
                     if s['kind'] == 'scene3d': s['text'] = self.scene_layer(s['text'])
@@ -9374,6 +9732,11 @@ class InlineDrawing:
             if three is None: self.base_tags = list(self.tags)   # its sketches and marks are drawn again under the first step
             else: self.base_layers = list(self.layers)
         else: save_card([], [])
+
+    def active_builtin(self):
+        """The built-in 3D figure this answer (or the card it builds on) last drew: a step may only say what to show."""
+        layers = self.layers if self.scene_started else last_card()['layers']
+        return next((l['builtin'] for l in reversed(layers) if isinstance(l.get('builtin'), dict)), None)
 
     def base_marks(self):
         """The last card's sketches and :card marks on this answer's card, for its first step; drawn once, kept."""
@@ -9470,10 +9833,21 @@ class InlineDrawing:
                 text += '' if not text.strip() else '\n' if re.search(r'[.!?:…]["\'”’)]*\s*$', text) else ' '
                 groups.append([text, [tag], ''])
             groups[-1][2] = chunks[i + 1]
-        out, steps, befores, clears = chunks[0], [], [], 0
+        out, steps, befores, clears, named = chunks[0], [], [], 0, set()
+        def unnamed(tag):   # a card's name once: "Bond" on all four lines pushed nine names to the card's edges (11:31 Dec 12)
+            shapes = self.shapes(tag)
+            if tag not in self.card_tags: return shapes
+            kept = []
+            for s in shapes:
+                key = ' '.join(str(s.get('text') or '').lower().split())
+                if s['kind'] == 'label' and key:
+                    if key in named: continue
+                    named.add(key)
+                kept.append(s)
+            return kept
         for n, (before, group, caption) in enumerate(groups):
-            if any(parse_draw(tag) == 'clear' for tag in group): clears += 1; steps, befores = [], []
-            marks = [s for tag in group for s in self.shapes(tag)][:40]
+            if any(parse_draw(tag) == 'clear' for tag in group): clears += 1; steps, befores = [], []; named = set()
+            marks = [s for tag in group for s in unnamed(tag)][:40]
             if marks and self.base_tags and self.first_card_tag in group and (room := 40 - len(marks)) > 0:
                 marks = self.base_marks()[-room:] + marks   # [DRAW:add]: the last card's sketches first, so only the new one draws on
             if marks and len(steps) < 12:

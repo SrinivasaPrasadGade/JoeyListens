@@ -18,6 +18,11 @@ text { font-family:'Caveat',cursive; font-weight:600; }
 const NS = 'http://www.w3.org/2000/svg', out = document.getElementById('out'), probe = document.getElementById('probe');
 const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
 let timeline = [], raf = 0, pen = null, view = '0 0 600 380', drawn = 0;
+// The pen's own clock: a step that comes while the last one is still being drawn waits its turn instead of snapping it
+// done, and when the drawing falls behind the voice the pen hurries a little rather than skipping (12:20 Dec 12: "it
+// drew one tire, then the whole bicycle at once").
+let shown = [], playhead = 0, ends = 0, lastNow = 0;
+let labels = [];   // the words already on the card (their boxes in card units): a later name never lands on one
 
 const apply = (m, p) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 const seed = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2147483646 + 1; };
@@ -72,6 +77,7 @@ function build(svgText, layer, animate, start) {
   clean(src);
   probe.setAttribute('viewBox', view); probe.replaceChildren(...[...src.childNodes].map(n => document.importNode(n, true)));
   const rc = rough.svg(probe), root = probe.getScreenCTM().inverse();
+  try { clearNames(root); } catch (e) { report('names: ' + e.message); }
   let t = start;
   const rel = el => root.multiply(el.getScreenCTM());
   for (const el of probe.querySelectorAll(SHAPES + ',text')) {
@@ -132,8 +138,49 @@ function build(svgText, layer, animate, start) {
   }
 }
 
+// A name (and the pastel box it sits in) that would land on words already on the card slides up or down to the nearest
+// clear spot inside the card. 12:20 Dec 12: a follow-up's "The gears" was written over "How a bicycle works".
+function clearNames(root) {
+  const vb = view.split(/[\s,]+/).map(Number);
+  const box = el => {
+    const b = el.getBBox(), m = root.multiply(el.getScreenCTM());
+    const p = apply(m, { x: b.x, y: b.y }), q = apply(m, { x: b.x + b.width, y: b.y + b.height });
+    return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
+  };
+  const inside = (a, b) => a.x >= b.x - 2 && a.x <= b.x + b.w && a.y + a.h / 2 >= b.y && a.y + a.h / 2 <= b.y + b.h;   // words written in a box
+  const hit = (u, d) => labels.some(l => l.x < u.x + u.w && u.x < l.x + l.w && l.y < u.y + d + u.h && u.y + d < l.y + l.h);
+  const shift = (el, d) => el.setAttribute('transform', `translate(0 ${d}) ` + (el.getAttribute('transform') || ''));
+  let pad = null;   // the last pastel box: the lines of words inside it move with it
+  for (const t of probe.querySelectorAll('text')) {
+    if (t.closest('defs,clipPath,mask,marker,pattern')) continue;
+    const b = box(t); if (!b.w || !b.h) continue;
+    if (pad && inside(b, pad.box)) { if (pad.d) shift(t, pad.d); continue; }
+    const prev = t.previousElementSibling, rect = prev && prev.nodeName === 'rect' && inside(b, box(prev)) ? prev : null;
+    if (rect) {   // Caveat runs wider than the font the box was sized for: the box grows to hold its words
+      const r = box(rect), need = b.x + b.w + 10 - r.x, w = rect.width.baseVal.value;
+      if (need > r.w && r.w > 0) rect.setAttribute('width', w * need / r.w);
+    }
+    const unit = rect ? box(rect) : b;
+    let d = 0;
+    if (hit(unit, 0)) {
+      const step = Math.max(8, unit.h * 0.5);
+      search: for (let k = 1; k < 40; k++) for (const s of [k * step, -k * step])
+        if (unit.y + s >= vb[1] + 2 && unit.y + s + unit.h <= vb[1] + vb[3] - 2 && !hit(unit, s)) { d = s; break search; }
+    }
+    if (d) { shift(t, d); if (rect) shift(rect, d); }
+    labels.push({ x: unit.x, y: unit.y + d, w: unit.w, h: unit.h });
+    pad = rect ? { box: unit, d } : null;
+  }
+}
+
 const ease = x => x < 0.5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2;
-function tick(now) { raf = frame((now - tick.zero) / 1000) ? 0 : requestAnimationFrame(tick); }
+function tick(now) {
+  const dt = Math.min(0.1, Math.max(0, (now - lastNow) / 1000)); lastNow = now;
+  const behind = ends - playhead, rate = behind > 3 ? Math.min(3, 1 + (behind - 3) / 2.5) : 1;
+  playhead += dt * rate;
+  raf = frame(playhead) ? 0 : requestAnimationFrame(tick);
+}
+function run() { if (!raf && timeline.length) { lastNow = performance.now(); raf = requestAnimationFrame(tick); } }
 function frame(time) {   // the drawing as it stands `time` seconds in; true once every stroke is down
   let active = null, done = true;
   for (const s of timeline) {
@@ -150,27 +197,39 @@ function frame(time) {   // the drawing as it stands `time` seconds in; true onc
   return done;
 }
 
+function add(svg, animate, start, n) {   // one step's picture as a layer; its strokes start at `start` on the pen's clock
+  const layer = node('g', {}, out); drawn = 0;
+  let t = start;
+  try { t = build(svg, layer, animate, start); } catch (e) { report('step ' + n + ': ' + e.message); probe.replaceChildren(); }
+  if (!drawn) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
+    layer.replaceChildren(); const src = parse(svg);
+    if (src) { clean(src); layer.append(...[...src.childNodes].map(n => document.importNode(n, true))); }
+  }
+  ends = Math.max(ends, t);
+}
+
 window.sketch = {
-  // svgs: every step's illustration so far; the last one draws on when animate is set, the rest show at once.
+  // svgs: every step's illustration so far. The same list again (a redraw) changes nothing, so a half-drawn step keeps
+  // drawing; one more (the next step) draws on after what is still being drawn; anything else (Back, a new picture)
+  // starts over with the earlier steps shown at once and the last drawn on when animate is set.
   show(svgs, animate, box) {
-    cancelAnimationFrame(raf); timeline = []; out.replaceChildren();
-    view = box || '0 0 600 380'; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
-    let t = 0;
-    svgs.forEach((svg, i) => {
-      const layer = node('g', {}, out); drawn = 0;
-      try { t = build(svg, layer, animate && i === svgs.length - 1, t); } catch (e) { report('step ' + (i + 1) + ': ' + e.message); probe.replaceChildren(); }
-      if (!drawn) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
-        layer.replaceChildren(); const src = parse(svg);
-        if (src) { clean(src); layer.append(...[...src.childNodes].map(n => document.importNode(n, true))); }
-      }
-    });
+    box = box || '0 0 600 380';
+    if (box === view && svgs.length === shown.length && svgs.every((s, i) => s === shown[i]) && out.childNodes.length) return ends;
+    const next = animate && box === view && shown.length && svgs.length === shown.length + 1 && shown.every((s, i) => s === svgs[i]);
+    if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length); shown = svgs.slice(); out.appendChild(pen); run(); return ends; }
+    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = [];
+    view = box; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
+    svgs.forEach((svg, i) => add(svg, animate && i === svgs.length - 1, ends, i + 1));
+    shown = svgs.slice();
     pen = node('g', { opacity: 0 }, out);
     node('path', { d: 'M0,0 L4,-12 L0,-9.5 L-4,-12 Z', fill: '#4ade80', stroke: '#fff', 'stroke-width': 1, transform: 'rotate(-35)' }, pen);
-    if (timeline.length) { tick.zero = performance.now(); raf = requestAnimationFrame(tick); }
-    return t;
+    run();
+    return ends;
   },
-  seek(time) { cancelAnimationFrame(raf); raf = 0; return frame(time); },
-  clear() { cancelAnimationFrame(raf); timeline = []; out.replaceChildren(); }
+  seek(time) { cancelAnimationFrame(raf); raf = 0; playhead = time; return frame(time); },
+  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; },
+  names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
+  state: () => ({ playhead, ends, layers: out.querySelectorAll(':scope > g').length - (pen ? 1 : 0) })   // for tests
 };
 document.fonts.ready.then(() => window.webkit?.messageHandlers.sketch?.postMessage('ready'));
 })();

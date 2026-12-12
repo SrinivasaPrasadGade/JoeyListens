@@ -542,7 +542,7 @@ window.scene3d = {
   labels: () => [...document.querySelectorAll('.name')].map(n => ({ text: n.textContent, shown: n.style.visibility !== 'hidden' && !n.hidden, box: [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight] })),
   view: () => ({ radius: view.radius, min: view.min, goal: view.goal, theta: view.theta, phi: view.phi }),
   xray: () => [...parts.values()].filter(p => p.xray).map(p => p.data.id),
-  advance(secs) { for (let t = 0; t < secs; t += 1 / 30) step(1 / 30); draw(); return { pointer: pointer.on ? [pointer.x, pointer.y] : null, waiting: tour.length }; },   // for tests: time passes
+  advance(secs) { for (let t = 0; t < secs; t += 1 / 30) { step(1 / 30); draw(); } return { pointer: pointer.on ? [pointer.x, pointer.y] : null, waiting: tour.length }; },   // for tests: time passes, a frame drawn each step as the app does
   settle() { for (let i = 0; i < 400 && tweens.length; i++) step(0.05); finishTour(); draw(true); },   // for tests: every motion to its end
 };
 

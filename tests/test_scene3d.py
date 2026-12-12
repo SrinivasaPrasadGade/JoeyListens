@@ -279,6 +279,116 @@ class FollowUpCardTests(unittest.TestCase):
         self.assertEqual(swift.count('forgetChat()'), 5)   # the definition and the four ways a conversation ends
 
 
+def angle(a, b):
+    import math
+    return math.degrees(math.acos(sum(x * y for x, y in zip(a, b)) / (math.dist(a, [0, 0, 0]) * math.dist(b, [0, 0, 0]))))
+
+
+class BuiltinFigureTests(unittest.TestCase):
+    """Built-in 3D figures (12:20 Dec 12: a hand-built heart was "a red bag", an sp3 carbon a flat star): exact parts
+    by name, still drawn sentence by sentence through "show"."""
+    def figure(self, data, active=None):
+        return atticus.scene3d('3d ' + json.dumps(data), active)
+
+    def atoms(self, scene):
+        return {p['id']: p['at'] for p in scene['parts'] if p['id'] == 'center' or p['id'].startswith('atom')}
+
+    def test_heart_builds_by_sets_and_a_later_step_needs_only_show(self):
+        first = self.figure({'title': 'Heart', 'model': 'heart', 'show': ['chambers']})
+        self.assertEqual([p['id'] for p in first['parts']], ['rv', 'lv', 'ra', 'la'])
+        self.assertEqual(first['builtin'], {'model': 'heart'})
+        vessels = self.figure({'show': ['aorta', 'pulmonary']}, first['builtin'])   # no "model": the card's figure
+        self.assertEqual({p['id'] for p in vessels['parts']}, {'aorta', 'brach', 'carotid', 'subclav', 'pa', 'lpa', 'rpa'})
+        flow = self.figure({'show': ['flow'], 'xray': ['outside']}, first['builtin'])
+        self.assertEqual([a['label'] for a in flow['arrows']], ['From the body', 'To the lungs', 'From the lungs', 'To the body'])
+        self.assertIn('rv', flow['xray']); self.assertIn('aorta', flow['xray'])   # set names become ids
+        whole = self.figure({'model': 'heart'})
+        self.assertEqual(whole['title'], 'Heart')   # a new figure names its own card
+        self.assertEqual(len([p for p in whole['parts'] if p.get('label')]), 9)   # chambers and vessels, not valves
+        self.assertIsNone(self.figure({'show': ['flow']}))   # nothing on the card to show from
+
+    def test_molecules_sit_at_their_real_angles(self):
+        ch4 = self.atoms(self.figure({'molecule': 'CH4'}))
+        bonds = [ch4[f'atom{i}'] for i in range(1, 5)]
+        for i in range(4):
+            for j in range(i + 1, 4): self.assertAlmostEqual(angle(bonds[i], bonds[j]), 109.47, delta=0.2)
+        nh3 = self.atoms(self.figure({'molecule': 'NH3'}))
+        self.assertAlmostEqual(angle(nh3['atom1'], nh3['atom2']), 107, delta=0.3)
+        h2o = self.figure({'molecule': 'H₂O'})
+        w = self.atoms(h2o)
+        self.assertAlmostEqual(angle(w['atom1'], w['atom2']), 104.5, delta=0.3)
+        self.assertEqual(len([p for p in h2o['parts'] if p['id'] in ('lp1', 'lp2')]), 2)   # both lone pairs, by default
+        self.assertEqual(next(p for p in h2o['parts'] if p['id'] == 'angle')['label'], '104.5°')
+        bf3 = self.atoms(self.figure({'molecule': 'BF3'}))
+        self.assertTrue(all(abs(v[2]) < 1e-6 for v in bf3.values()))   # flat
+        self.assertAlmostEqual(angle(bf3['atom1'], bf3['atom2']), 120, delta=0.2)
+        sf6 = self.atoms(self.figure({'molecule': 'SF6'}))
+        self.assertAlmostEqual(angle(sf6['atom1'], sf6['atom2']), 90, delta=0.2)
+        xef4 = self.figure({'molecule': 'XeF4'})
+        ring = self.atoms(xef4)
+        self.assertTrue(all(abs(ring[f'atom{i}'][1]) < 1e-6 for i in range(1, 5)))   # square planar, the pairs above and below
+        self.assertEqual(len([p for p in xef4['parts'] if p['id'].startswith('lp') and len(p['id']) == 3]), 2)
+        custom = self.figure({'molecule': {'center': 'S', 'bonds': ['=O', '=O'], 'lone': 1}})
+        self.assertIn('bond1b', [p['id'] for p in custom['parts']])   # a double bond: two sticks
+        self.assertIsNone(self.figure({'molecule': 'Unobtainium'}))
+
+    def test_sp3_steps_orbitals_first_then_hydrogens(self):
+        first = self.figure({'title': 'sp³', 'molecule': 'CH4', 'show': ['center', 'orbitals']})
+        self.assertEqual({p['id'] for p in first['parts']}, {'center'} | {f'orb{i}{b}' for i in range(1, 5) for b in ('', 'b')})
+        self.assertTrue(all(p.get('xray') for p in first['parts'] if p['id'].startswith('orb')))
+        self.assertEqual(next(p for p in first['parts'] if p['id'] == 'orb1')['label'], 'sp³ orbital')
+        then = self.figure({'show': ['atoms', 'bonds', 's']}, first['builtin'])
+        self.assertEqual(len([p for p in then['parts'] if p['id'].startswith('s') and p['id'][1:].isdigit()]), 4)   # each H's 1s orbital
+
+    def test_ethene_pi_bond_is_above_and_below_its_flat_plane(self):
+        e = self.figure({'molecule': 'C2H4', 'show': 'all'})
+        hydrogens = [p['at'] for p in e['parts'] if p['id'].startswith('atom')]
+        self.assertTrue(all(abs(h[1]) < 1e-6 for h in hydrogens))   # the molecule lies flat (y = 0)
+        lobes = [p for p in e['parts'] if p['id'].startswith('p1') or p['id'].startswith('p2')]
+        self.assertTrue(lobes and all(abs(p['path'][-1][1]) > 1 and abs(p['path'][-1][2]) < 1e-6 for p in lobes))   # p orbitals straight up and down
+        self.assertIn('π bond', [p.get('label') for p in e['parts']])
+        self.assertEqual(len([p for p in self.figure({'molecule': 'C2H2', 'show': ['pi']})['parts'] if p['id'].startswith('pi')]), 4)   # two π bonds
+
+    def test_atom_and_dna(self):
+        self.assertEqual(atticus._shells(11), [2, 8, 1])
+        self.assertEqual(atticus._shells(26), [2, 8, 14, 2])
+        na = self.figure({'atom': 'sodium'})
+        self.assertEqual(na['title'], 'Sodium atom')
+        self.assertEqual(len([p for p in na['parts'] if p['id'].startswith('e')]), 11)
+        dna = self.figure({'dna': 8})
+        self.assertEqual(len([p for p in dna['parts'] if p['id'].startswith('b')]), 16)
+
+    def test_the_prompt_offers_the_built_ins(self):
+        line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
+        for word in ('"model":"heart"', '"molecule":"CH4"', '"atom":"Na"', '"dna":10', '"show"'): self.assertIn(word, line)
+        sketch = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:sketch' in l)
+        self.assertIn('never a redraw, a second picture', sketch)
+        self.assertIn('molecule or orbital is 3D', atticus.DRAWING)
+
+
+class CardNameTests(unittest.TestCase):
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+
+    def test_a_card_names_each_thing_once(self):   # 11:31 Dec 12: "Bond" four times and "H" four times
+        text = ''.join(f'[DRAW:line 300,190 {x},{y} blue:Bond:card] ' for x, y in ((300, 60), (180, 290), (430, 290))) + 'Three bonds. [DRAW:circle 300,48 16 green fill:H:card] [DRAW:circle 168,300 16 green fill:H:card] Two hydrogens.'
+        steps = atticus.InlineDrawing().feed(text, final=True)[1][-1][1]['steps']
+        names = [s['text'] for step in steps for s in step['shapes'] if s['kind'] == 'label']
+        self.assertEqual(names, ['Bond', 'H'])
+        self.assertEqual(len([s for step in steps for s in step['shapes'] if s['kind'] in ('line', 'circle')]), 5)   # every mark stays
+
+    def test_a_follow_up_hears_the_built_in_figure_and_the_sketch_itself(self):
+        atticus.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] The heart.', final=True)
+        note = atticus.card_note()
+        self.assertIn('built-in {"model": "heart"}', note); self.assertIn('not shown yet: ', note); self.assertIn('aorta', note)
+        atticus.InlineDrawing().feed(SKETCH + ' A bicycle.', final=True)
+        self.assertIn('<circle cx="150" cy="250" r="60"/>', atticus.card_note())   # the frame the next strokes go in
+        steps = atticus.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] Back to the heart.', final=True)[1]
+        self.assertTrue(steps)
+
+
 HARNESS = r'''import Cocoa
 import WebKit
 final class Harness: NSObject, WKScriptMessageHandler {
@@ -421,6 +531,61 @@ return {xrayed, typing, half, written, keptOff, closing, first, second, back, fo
 if __name__ == '__main__':
     unittest.main()
 
+
+def run_page(test, page, handler, script):
+    """A page in a hidden WebKit view (HARNESS): the script's result and the page's posts."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, binary, html = Path(tmp, 'h.swift'), Path(tmp, 'h'), Path(tmp, 'page.html')
+        src.write_text(HARNESS.replace('name: "scene3d"', f'name: "{handler}"')); html.write_text(page)
+        built = subprocess.run(['swiftc', str(src), '-o', str(binary)], capture_output=True, text=True)
+        test.assertEqual(built.returncode, 0, built.stderr)
+        run = subprocess.run([str(binary), str(html), script, str(Path(tmp, 'shot.png'))], capture_output=True, text=True, timeout=60)
+    test.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+    got = json.loads(run.stdout.strip().splitlines()[-1])
+    test.assertEqual([p for p in got['posts'] if isinstance(p, str) and p.startswith('error')], [])
+    return got['result']
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS WebKit page check')
+class StepPageTests(unittest.TestCase):
+    def test_a_sketch_step_waits_for_the_last_one_instead_of_snapping_it_done(self):   # 12:20 Dec 12: one tire, then the whole bicycle
+        page = (ROOT / 'ui/sketch.html').read_text().replace('/*ROUGH*/', (ROOT / 'ui/vendor/rough.js').read_text()).replace('/*FREEHAND*/', (ROOT / 'ui/vendor/perfect-freehand.js').read_text())
+        wheels = '<svg viewBox="0 0 600 380"><circle cx="140" cy="250" r="75" fill="none" stroke="#e5e7eb"/><circle cx="460" cy="250" r="75" fill="none" stroke="#e5e7eb"/></svg>'
+        frame = '<svg viewBox="0 0 600 380"><path d="M140 250 L250 250 L320 150 L200 150 Z" fill="none" stroke="#bfdbfe" stroke-width="5"/></svg>'
+        one, two = json.dumps([wheels]), json.dumps([wheels, frame])
+        got = run_page(self, page, 'sketch', f"""
+const a = sketch.show({one}, true), first = sketch.state();
+sketch.show({one}, false); const redraw = sketch.state();
+sketch.seek(0.5); const midway = sketch.state();
+const b = sketch.show({two}, true), next = sketch.state();
+sketch.show({one}, false); const back = sketch.state();
+return {{a, first, redraw, midway, b, next, back}};""")
+        self.assertGreater(got['a'], 1)   # two wheels take a while to draw
+        self.assertEqual(got['redraw'], got['first'])   # the same step again keeps drawing where it was
+        self.assertEqual(got['next']['layers'], 2)
+        self.assertGreater(got['b'], got['a'] + 0.3)   # the frame is drawn after the wheels, not instead of finishing them
+        self.assertEqual(got['next']['playhead'], 0.5)   # nothing jumped ahead
+        self.assertEqual(got['back'], {'playhead': 0, 'ends': 0, 'layers': 1})   # Back: step 1 shown whole, at once
+
+    def test_a_later_name_never_lands_on_an_earlier_one_and_boxes_hold_their_words(self):   # 12:20 Dec 12: "The gears" over the title
+        page = (ROOT / 'ui/sketch.html').read_text().replace('/*ROUGH*/', (ROOT / 'ui/vendor/rough.js').read_text()).replace('/*FREEHAND*/', (ROOT / 'ui/vendor/perfect-freehand.js').read_text())
+        a = '<svg viewBox="0 0 600 380"><text x="30" y="50" font-size="34" fill="#f4f4f5">How a bicycle works</text><rect x="40" y="320" width="120" height="36" fill="#bfdbfe"/><text x="52" y="345" font-size="22" fill="#1f2937">Two wheels, one frame</text></svg>'
+        b = '<svg viewBox="0 0 600 380"><text x="30" y="50" font-size="34" fill="#f4f4f5">The gears</text><rect x="60" y="320" width="230" height="40" fill="#fde68a"/><text x="72" y="348" font-size="22" fill="#1f2937">Big gear</text></svg>'
+        got = run_page(self, page, 'sketch', 'sketch.show(%s, false); sketch.show(%s, true); return sketch.names();' % (json.dumps([a]), json.dumps([a, b])))
+        title, wheels, gears, big = got
+        self.assertGreaterEqual(wheels[2], 180)   # the box grew past its 120 to hold its words
+        overlap = lambda p, q: p[0] < q[0] + q[2] and q[0] < p[0] + p[2] and p[1] < q[1] + q[3] and q[1] < p[1] + p[3]
+        for i, p in enumerate(got):
+            for q in got[i + 1:]: self.assertFalse(overlap(p, q), (p, q))
+        self.assertTrue(all(0 <= p[1] and p[1] + p[3] <= 380 for p in got))   # still on the card
+
+    def test_the_built_in_heart_draws_every_part(self):
+        page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
+        layers = [atticus.parse_draw('[DRAW:3d ' + json.dumps(l) + ']', {'model': 'heart'})['shapes'][0]['text']
+                  for l in ({'title': 'Heart', 'model': 'heart', 'show': ['chambers']}, {'show': ['vessels']}, {'show': ['flow', 'valves'], 'xray': ['outside']})]
+        got = run_page(self, page, 'scene3d', 'const L = %s; for (let i = 1; i <= L.length; i++) scene3d.show(L.slice(0, i), false); scene3d.settle(); return {parts: scene3d.parts(), xray: scene3d.xray()};' % json.dumps(layers))
+        self.assertEqual(len(got['parts']), 21)
+        self.assertIn('rv', got['xray'])
 
 class BesideTests(unittest.TestCase):
     """[DRAW:beside …]: the card sits next to its subject, never over it, and stays on the display."""
