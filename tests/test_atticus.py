@@ -881,7 +881,7 @@ import atticus
 tempfile.tempdir = sys.argv[2]
 atticus.screens = lambda: [('Laptop', 0, 0, 1400, 900, True)]
 def capture(args, **kwargs):
-    if args[-1] == '--draw-target': return subprocess.CompletedProcess(args, 0, stdout='{}')
+    if args[-1] in ('--draw-target', '--map'): return subprocess.CompletedProcess(args, 0, stdout='{}')
     Path(args[-1]).write_bytes(b'fake image')
     return subprocess.CompletedProcess(args, 0)
 atticus.subprocess.run = capture
