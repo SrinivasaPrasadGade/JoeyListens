@@ -86,4 +86,23 @@ class KeepOutTests(unittest.TestCase):
         self.assertNotIn('keepOut', payload)
 
 
+    def test_about_names_a_listed_region(self):
+        self.assertEqual(atticus.parse_draw('[DRAW:about image 2]'), {'screen': None, 'about': ['image', 2], 'shapes': []})
+        self.assertEqual(atticus.parse_draw('[DRAW:about video 1:screen 2]')['screen'], 2)
+        self.assertEqual(atticus.parse_draw('[DRAW:beside code 1]')['about'], ['code', 1])
+        self.assertIsNone(atticus.parse_draw('[DRAW:about nothing]'))
+        self.assertEqual(atticus.parse_draw('[DRAW:beside 10,10 50,60]')['beside'], [10, 10, 40, 50])   # corners still work
+        photo, chart = [100, 100, 300, 300], [500, 500, 200, 200]
+        regions = [{'kind': 'image', 'rect': photo}, {'kind': 'text', 'rect': [0, 0, 50, 50]}, {'kind': 'image', 'rect': chart}]
+        inline, payload = self.run_with({'screens': {'1': {'frame': DISPLAY, 'pixels': [3456, 2234], 'name': 'Main', 'regions': regions}}}, tag='[DRAW:about image 2]')
+        self.assertEqual(inline.subject[0], chart)
+        inline.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
+        self.assertEqual(atticus._overlap(inline.card, chart), 0)
+        self.assertEqual(atticus._overlap(inline.card, photo), 0)
+
+    def test_prompt_teaches_about(self):
+        drawing = atticus.system_prompt(atticus.ASK_FIRST, 'sonnet')
+        self.assertIn('[DRAW:about image 1] from the screen\'s Regions list', drawing)
+
+
 if __name__ == '__main__': unittest.main()
