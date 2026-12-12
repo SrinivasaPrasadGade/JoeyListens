@@ -3799,11 +3799,59 @@ def picture_window_path():
     return os.path.join(os.environ['ATTICUS_ASK'], 'picture-window.json')   # KeyError outside an ask: its pictures' spots stay plain
 
 
+def screen_map():
+    """What is where on screen (Atticus --map): [{kind, rect, text?, front?}] in Quartz points, [] when the helper can't say."""
+    try: r = subprocess.run([APP, '--map'], capture_output=True, text=True, timeout=1.5)
+    except (OSError, subprocess.TimeoutExpired): return []
+    try: found = json.loads(r.stdout or '{}').get('regions', [])
+    except ValueError: return []
+    return [g for g in found if isinstance(g, dict) and isinstance(g.get('rect'), list) and len(g['rect']) == 4 and g.get('kind') in REGION_KINDS]
+
+
+REGION_KINDS = ('pointed', 'image', 'video', 'code', 'text', 'control', 'window')
+
+
+def screen_regions(found, frame, near=None, limit=8):
+    """The regions on one display [x,y,w,h], clipped to it, most important first: what they pointed at, pictures and videos,
+    code, text, then other apps' windows (the front window is what they are asking about, so it never counts), each by
+    size and nearness to `near` (the pointer) or the middle. At most `limit`."""
+    fx, fy, fw, fh = frame; out = []
+    for g in found:
+        if g.get('kind') == 'window' and g.get('front'): continue
+        x, y, w, h = (float(v) for v in g['rect'])
+        cx0, cy0, cx1, cy1 = max(x, fx), max(y, fy), min(x + w, fx + fw), min(y + h, fy + fh)
+        if cx1 - cx0 < 24 or cy1 - cy0 < 24: continue
+        out.append({'kind': g['kind'], 'rect': [cx0, cy0, cx1 - cx0, cy1 - cy0], **({'text': str(g['text'])[:80]} if g.get('text') else {})})
+    px, py = near or (fx + fw / 2, fy + fh / 2); diag = (fw * fw + fh * fh) ** 0.5 or 1
+    def rank(g):
+        x, y, w, h = g['rect']; d = ((x + w / 2 - px) ** 2 + (y + h / 2 - py) ** 2) ** 0.5 / diag
+        return (REGION_KINDS.index(g['kind']) if g['kind'] in ('pointed', 'window') else 1 if g['kind'] in ('image', 'video') else 2, d - (w * h) / (fw * fh))
+    kept = []
+    for g in sorted(out, key=rank):   # a block inside one already kept says nothing new
+        if not any(k['kind'] == g['kind'] and _overlap(k['rect'], g['rect']) >= 0.8 * g['rect'][2] * g['rect'][3] for k in kept): kept.append(g)
+    return kept[:limit]
+
+
+def regions_label(regions, frame, pixels, budget=400):
+    """The model's form of a screen's regions, in picture pixels, numbered per kind so [DRAW:about image 1] names one."""
+    fx, fy, fw, fh = frame; sx, sy = pixels[0] / fw, pixels[1] / fh; parts, counts = [], {}
+    for g in regions:
+        if g['kind'] == 'pointed': continue
+        counts[g['kind']] = n = counts.get(g['kind'], 0) + 1
+        x, y, w, h = g['rect']
+        text = re.sub(r'["\\\s]+', ' ', g.get('text', '')).strip()[:40]
+        part = f'{g["kind"]} {n} {round((x - fx) * sx)},{round((y - fy) * sy)}-{round((x + w - fx) * sx)},{round((y + h - fy) * sy)}' + (f' "{text}"' if text else '')
+        if sum(len(p) + 2 for p in parts) + len(part) > budget: break
+        parts.append(part)
+    return 'Regions (keep drawings off them unless marking one): ' + '; '.join(parts) + '.' if parts else ''
+
+
 def look(cleanup=True, window=None, pointer=None):
     """Every display, 1280 px wide -> [(path, label)]. Standalone CLI callers remove their own files.
     window (a window_target): only its display, with that window painted where it sits, covered or not."""
     from concurrent.futures import ThreadPoolExecutor
     target = ThreadPoolExecutor(1).submit(draw_target) if pref('draw', True) else None   # found while the displays are listed and captured
+    mapped = ThreadPoolExecutor(1).submit(screen_map) if pref('draw', True) else None   # what is where, read while they are captured
     scr = screens()
     x, y, w, h = (window or {}).get('windowFrame') or (0, 0, 0, 0)
     home = next((i for i, s in enumerate(scr, 1) if s[1] <= x + w / 2 < s[1] + s[3] and s[2] <= y + h / 2 < s[2] + s[4]), None) if window else None
@@ -3845,6 +3893,15 @@ def look(cleanup=True, window=None, pointer=None):
     anchor = (pointer.spots or pointer.path)[-1] if pointer else None
     order = sorted(range(1, len(scr)+1), key=lambda i: not geometry[i-1].screen.frame.contains(*anchor)) if anchor else list(range(1, len(scr)+1))
     shots = [r for r in ThreadPoolExecutor(len(scr) or 1).map(one, [home] if home else order) if os.path.exists(r[0])]
+    try: found = mapped.result() if mapped else []
+    except Exception: found = []
+    if pointer and pointer.meaningful and pointer.box: found = [{'kind': 'pointed', 'rect': [pointer.box.x, pointer.box.y, pointer.box.width, pointer.box.height]}] + found
+    regions = {i: screen_regions(found, list(scr[i - 1][1:5]), anchor if anchor and geometry[i - 1].screen.frame.contains(*anchor) else None) for i in range(1, len(scr) + 1)}
+    def mapped_label(path, label):
+        n = int(m[1]) if (m := re.search(r'Screen (\d+)', label)) else 0
+        extra = regions_label(regions.get(n, []), list(scr[n - 1][1:5]), (geometry[n - 1].width, geometry[n - 1].height)) if n else ''
+        return path, label + (' ' + extra if extra else '')
+    shots = [mapped_label(*r) for r in shots]
     if target:
         mappings = {}
         for path, label in shots:
@@ -3852,7 +3909,7 @@ def look(cleanup=True, window=None, pointer=None):
             size = subprocess.run(['sips', '-g', 'pixelWidth', '-g', 'pixelHeight', path], capture_output=True, text=True).stdout or ''
             dims = re.findall(r'pixel(?:Width|Height): (\d+)', size)
             if len(dims) == 2:
-                mappings[str(n)] = {'frame': list(scr[n-1][1:5]), 'pixels': list(map(int, dims)), 'name': scr[n-1][0]}
+                mappings[str(n)] = {'frame': list(scr[n-1][1:5]), 'pixels': list(map(int, dims)), 'name': scr[n-1][0], **({'regions': regions[n]} if regions.get(n) else {})}
         snapshot = os.path.join(os.environ.get('ATTICUS_ASK', DIR), 'draw-screens.json')
         try:
             if not mappings: raise ValueError('No captured displays')

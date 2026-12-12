@@ -8278,6 +8278,55 @@ if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == 
     exit(FileManager.default.fileExists(atPath: a[3]) ? 0 : 1)
 }
 
+// `Atticus --map` (atticus.py look): what is where on screen, so drawings keep off what matters. JSON {"regions": [{kind, rect, text?, front?}]},
+// rects in Quartz points (top-left origin). Other apps' windows, then the user's front window walked through Accessibility: images, videos,
+// text and code blocks. Bounded: about 300 elements and 150 ms, so a look never waits on a slow app.
+enum ScreenMap {
+    static let codeApps: Set<String> = ["com.apple.dt.Xcode", "com.microsoft.VSCode", "com.todesktop.230313mzl4w4u92", "com.sublimetext.4", "com.jetbrains.intellij",
+                                        "com.jetbrains.pycharm", "dev.zed.Zed", "com.apple.Terminal", "com.googlecode.iterm2", "com.panic.Nova", "com.exafunction.windsurf"]
+    static func kind(role: String, roleDescription: String, name: String, size: CGSize, code: Bool) -> String? {
+        let area = size.width * size.height, said = (roleDescription + " " + name).lowercased()
+        if (said.contains("video") || said.contains("player")) && ["AXGroup", "AXUnknown", "AXVideo", "AXImage"].contains(role) || role == "AXVideo" { return size.width >= 160 && size.height >= 90 ? "video" : nil }
+        if role == "AXImage" { return size.width >= 80 && size.height >= 80 ? "image" : nil }
+        if ["AXTextArea", "AXTextField"].contains(role) && area >= 200 * 60 { return code ? "code" : "text" }
+        if role == "AXStaticText" && area >= 240 * 40 { return "text" }
+        return nil
+    }
+    static func regions(budget: TimeInterval = 0.15, nodes: Int = 300) -> [[String: Any]] {
+        var out: [[String: Any]] = []
+        let front = Hands.userApp()
+        for info in CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? [] {
+            guard (info[kCGWindowLayer as String] as? Int) == 0, let pid = (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value,
+                  let app = NSRunningApplication(processIdentifier: pid), !Hands.isAtticus(app), let b = MiniScreen.bounds(info), b.width >= 120, b.height >= 80 else { continue }
+            out.append(["kind": "window", "rect": Hands.array(b), "text": String(Hands.mask(app.localizedName ?? "").prefix(60)), "front": pid == front?.processIdentifier])
+            if out.count >= 12 { break }
+        }
+        guard AXIsProcessTrusted(), let front else { return out }
+        let app = AXUIElementCreateApplication(front.processIdentifier); AXUIElementSetMessagingTimeout(app, 0.05)
+        guard let window = Hands.element(app, kAXFocusedWindowAttribute) ?? Hands.element(app, kAXMainWindowAttribute) else { return out }
+        let code = codeApps.contains(front.bundleIdentifier ?? ""), bounds = Hands.frame(window), start = Date()
+        var queue = [window], seen = 0, found = 0
+        while !queue.isEmpty && seen < nodes && found < 24 && Date().timeIntervalSince(start) < budget {
+            let e = queue.removeFirst(); seen += 1
+            let role = Hands.attribute(e, kAXRoleAttribute) as? String ?? ""
+            let r = Hands.frame(e).intersection(bounds)
+            if r.isNull || r.width < 20 || r.height < 20 { continue }   // off the window: nothing of it shows
+            let said = Hands.attribute(e, kAXRoleDescriptionAttribute) as? String ?? ""
+            let name = ["AXImage", "AXGroup", "AXVideo", "AXUnknown"].contains(role) ? Hands.name(e) : ""
+            if let k = kind(role: role, roleDescription: said, name: name, size: r.size, code: code) {
+                out.append(["kind": k, "rect": Hands.array(r), "text": String(name.prefix(80))]); found += 1
+                if k != "video" { continue }   // a block's children are the block
+            }
+            if !["AXStaticText", "AXImage", "AXButton", "AXTextField", "AXTextArea", "AXMenuBar"].contains(role) { queue += Hands.children(e).prefix(60) }
+        }
+        return out
+    }
+}
+if CommandLine.arguments.dropFirst() == ["--map"] {
+    let data = try! JSONSerialization.data(withJSONObject: ["regions": ScreenMap.regions()])
+    print(String(data: data, encoding: .utf8)!); exit(0)
+}
+
 // `Atticus --text <app> [title words]` (atticus.py --watch): the text in that app's window, read on this Mac, even when covered.
 if CommandLine.arguments.count >= 3, CommandLine.arguments[1] == "--text" {
     let a = CommandLine.arguments, words = a.count > 3 ? a[3].lowercased() : "", done = DispatchSemaphore(value: 0)
