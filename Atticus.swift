@@ -3083,6 +3083,7 @@ final class ScreenDrawing {
         let textObstacles = Self.markBounds(visibleShapes) + Self.markBounds(shapes,avoiding:hit.map { [$0] } ?? [])
             + [boardFrame,hit].compactMap { $0 }
             + r.steps.compactMap { $0.hit.map(Self.rect) }
+            + (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)   // labels keep off what matters on screen; a mark may still ring it
         let parts = visibleShapes
         for panel in panels {
             guard let view = panel.contentView as? DrawingView else { continue }

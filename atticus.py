@@ -9322,17 +9322,31 @@ class InlineDrawing:
                 cx, cy = pointed[0] + pointed[2] / 2, pointed[1] + pointed[3] / 2   # no [DRAW:beside]: what they circled or pointed at
                 here = next((m['frame'] for m in self.screens().values() if m['frame'][0] <= cx <= m['frame'][0] + m['frame'][2] and m['frame'][1] <= cy <= m['frame'][1] + m['frame'][3]), None)
                 if here: self.subject = ([float(v) for v in pointed], list(here))
+            if self.card and self.subject is None and (main := next((g for g in self.regions(frame) if g['kind'] in ('image', 'video')), None)):
+                self.subject = (list(main['rect']), list(frame))   # nothing named or pointed at: the main picture near the pointer
             if self.card and self.subject:   # [DRAW:beside …] came first: the card sits next to its subject, on that display
-                spot = beside_card(self.subject[0], self.subject[1], (CARD[0] * k, CARD[1] * k))
+                spot = place_card((CARD[0] * k, CARD[1] * k), [self.subject[0], *self.kept(self.subject[1])], self.subject[1], subject=self.subject[0])
                 if spot: self.card, self.card_display = spot, list(self.subject[1])
+            elif self.card and (kept := self.kept(frame)) and any(_overlap(self.card, r) for r in kept):   # the usual spot would cover something
+                spot = place_card((CARD[0] * k, CARD[1] * k), kept, frame, near=(self.card[0] + self.card[2] / 2, self.card[1] + self.card[3] / 2))
+                if spot: self.card = spot
         return self.card
+
+    def regions(self, frame):
+        """The screen map's regions on the display with this frame (look() wrote them into draw-screens.json)."""
+        return next((m.get('regions') or [] for m in self.screens().values() if list(m.get('frame') or []) == list(frame or [])), [])
+
+    def kept(self, frame):
+        """What a card or label must not cover on that display: what they pointed at, pictures, videos, code, then other windows."""
+        order = ('pointed', 'image', 'video', 'code', 'window')
+        return [list(g['rect']) for g in sorted(self.regions(frame), key=lambda g: order.index(g['kind']) if g['kind'] in order else 9) if g['kind'] in order][:8]
 
     def payload(self, steps):
         if self.target is None:   # a card needs no window under it
             try: self.target = (self.snapshot or {}).get('target') or ({'pid': os.getpid(), 'windowID': '1', 'windowFrame': self.card} if self.card else draw_target())
             except (OSError, ValueError, subprocess.TimeoutExpired): self.target = False; report_error('guide', stage='target')
         return {'steps': steps, 'teaching': True, 'target': self.target, 'state': hands_state(), 'guide': f'{self.guide}-{self.clears}', **({'card': self.card} if self.card else {}),
-                **({'keepOut': [self.subject[0]]} if self.card and self.subject else {}),
+                **({'keepOut': keep} if self.card and (keep := ([self.subject[0]] if self.subject else []) + [r for r in self.kept(self.card_display) if not self.subject or r != list(self.subject[0])][:8]) else {}),
                 **({'cancelFile': os.path.join(os.environ['ATTICUS_ASK'], 'guide-cancelled')} if os.environ.get('ATTICUS_ASK') else {})} if self.target else None
 
     def feed(self, raw, final=False):

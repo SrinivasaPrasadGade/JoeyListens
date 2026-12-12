@@ -50,6 +50,40 @@ class ScreenMapTests(unittest.TestCase):
         swift = (ROOT / 'Atticus.swift').read_text()
         self.assertIn('CommandLine.arguments.dropFirst() == ["--map"]', swift)
         self.assertIn('static func regions(budget: TimeInterval = 0.15, nodes: Int = 300)', swift)
+        self.assertIn('+ (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)   // labels keep off', swift)
+
+
+class KeepOutTests(unittest.TestCase):
+    FAN = '[DRAW:3d {"title":"Fan","parts":[{"name":"hub","shape":"cylinder","size":[1,1,1]}]}]'
+
+    def inline(self, root, snapshot):
+        (root / 'draw-screens.json').write_text(json.dumps(snapshot))
+        return atticus.InlineDrawing()
+
+    def run_with(self, snapshot, tag='[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]'):
+        from tests import scratch_dir
+        root = scratch_dir(self)
+        with patch.dict('os.environ', {'ATTICUS_ASK': str(root), 'ATTICUS_SCREEN': 'Main'}), patch.object(atticus, 'DIR', str(root)):
+            inline = self.inline(root, snapshot); inline.shapes(tag)
+            return inline, inline.payload([{'say': 'x', 'shapes': []}])
+
+    def test_no_subject_named_the_card_goes_beside_the_main_picture(self):
+        photo = [500, 60, 400, 400]   # right where the usual spot would be
+        inline, payload = self.run_with({'screens': {'1': {'frame': DISPLAY, 'pixels': [3456, 2234], 'name': 'Main', 'regions': [{'kind': 'image', 'rect': photo}]}}})
+        self.assertEqual(atticus._overlap(inline.card, photo), 0)
+        self.assertEqual(payload['keepOut'][0], photo)
+
+    def test_the_usual_spot_moves_off_other_kept_areas(self):
+        video, other = [400, 40, 900, 500], [0, 600, 500, 500]
+        regions = [{'kind': 'video', 'rect': video}, {'kind': 'window', 'rect': other}]
+        inline, payload = self.run_with({'screens': {'1': {'frame': DISPLAY, 'pixels': [3456, 2234], 'name': 'Main', 'regions': regions}}, 'pointed': [1400, 900, 100, 100]})
+        for r in (video, other): self.assertEqual(atticus._overlap(inline.card, r), 0, inline.card)
+        self.assertIn(video, payload['keepOut']); self.assertIn(other, payload['keepOut'])
+
+    def test_nothing_on_screen_keeps_the_usual_spot(self):
+        inline, payload = self.run_with({'screens': {'1': {'frame': DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}}})
+        self.assertEqual(inline.card[0], (1728 - 600) / 2)
+        self.assertNotIn('keepOut', payload)
 
 
 if __name__ == '__main__': unittest.main()
