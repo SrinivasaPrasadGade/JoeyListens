@@ -196,6 +196,89 @@ class SceneAnswerTests(unittest.TestCase):
         self.assertNotIn('base', got)
 
 
+SKETCH = '[DRAW:sketch <svg viewBox="0 0 600 380"><text x="30" y="50" font-size="34" fill="#f4f4f5">Bicycle</text><circle cx="150" cy="250" r="60"/></svg>]'
+PEDAL = '[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="300" cy="260" r="20"/></svg>]'
+
+
+class FollowUpCardTests(unittest.TestCase):
+    """Phase 3: a follow-up builds on the last answer's card with [DRAW:add]; [DRAW:clear] or a new subject starts over."""
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+
+    def answer(self, text):
+        """The last payload's steps for one whole streamed answer."""
+        events = atticus.InlineDrawing().feed(text, final=True)[1]
+        return events[-1][1]['steps'] if events else []
+
+    def sketches(self, step):
+        return [s['text'] for s in step['shapes'] if s['kind'] == 'svg']
+
+    def test_add_and_clear_are_their_own_tags(self):
+        self.assertEqual(atticus.parse_draw('[DRAW:add]'), 'add')
+        self.assertEqual(atticus.parse_draw('[DRAW: add ]'), 'add')
+        self.assertIsNone(atticus.parse_draw('[DRAW:add 10,10]'))
+        self.assertEqual(atticus.parse_draw('[DRAW:clear]'), 'clear')
+
+    def test_a_sketch_follow_up_with_add_draws_on_the_last_card(self):
+        self.answer(SKETCH + ' A bicycle has two wheels.')
+        steps = self.answer('[DRAW:add] ' + PEDAL + ' The pedal turns the chain. ' + '[DRAW:sketch <svg viewBox="0 0 600 380"><line x1="1" y1="1" x2="9" y2="9"/></svg>] The chain turns the wheel.')
+        first = self.sketches(steps[0])
+        self.assertEqual(len(first), 2); self.assertIn('Bicycle', first[0]); self.assertIn('r="20"', first[1])   # the old layer under, the new one last (it draws on)
+        self.assertEqual(len(self.sketches(steps[1])), 1)   # only the first step carries the old card
+        stored = json.loads((self.dir / 'scene3d-last.json').read_text())
+        self.assertEqual(len(stored['tags']), 3)   # a further follow-up keeps all three layers
+
+    def test_without_add_a_sketch_starts_over(self):
+        self.answer(SKETCH + ' A bicycle has two wheels.')
+        steps = self.answer(PEDAL + ' A pedal.')
+        self.assertEqual(len(self.sketches(steps[0])), 1)
+        self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['tags'], [PEDAL])
+
+    def test_card_marks_are_redrawn_on_the_new_card(self):
+        self.answer('[DRAW:circle 300,190 90 blue fill:Gear:card] A gear.')
+        steps = self.answer('[DRAW:add] [DRAW:arrow 100,100 200,150 yellow:Turn:card] It turns.')
+        kinds = [s['kind'] for s in steps[0]['shapes']]
+        self.assertIn('arrow', kinds); self.assertLess(kinds.index('circle'), kinds.index('arrow'))   # the gear is back, under the arrow
+
+    def test_clear_first_keeps_an_untitled_3d_layer_from_continuing(self):
+        self.answer(FAN + ' A lift fan.')
+        steps = self.answer('[DRAW:clear] ' + OPEN + ' The door opens.')
+        self.assertNotIn('base', json.loads(steps[0]['shapes'][0]['text']))
+        steps = self.answer(OPEN + ' The door opens.')   # the default for an untitled layer: it builds on the model
+        self.assertEqual(json.loads(steps[0]['shapes'][0]['text'])['base'], [layer(OPEN)])   # the cleared answer's layer is the whole model now
+        self.answer(FAN + ' A lift fan.')
+        titled = FAN.replace('"title":"Lift fan"', '"title":"Nozzle"')
+        steps = self.answer('[DRAW:add] ' + titled + ' And its nozzle.')
+        self.assertEqual([l.get('title') for l in json.loads(steps[0]['shapes'][0]['text'])['base']], ['Lift fan'])   # add wins over a title
+
+    def test_a_new_kind_of_card_forgets_the_other(self):
+        self.answer(FAN + ' A lift fan.')
+        self.answer(SKETCH + ' A bicycle.')
+        self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['layers'], [])
+        self.answer(FAN + ' A lift fan.')
+        self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['tags'], [])
+
+    def test_the_next_prompt_says_what_the_card_holds(self):
+        self.assertEqual(atticus.card_note(), '')
+        self.answer(FAN + ' A lift fan. ' + '[DRAW:3d {"hide":["wing"]}] No wing.')
+        note = atticus.card_note()
+        self.assertIn('3D "Lift fan"', note); self.assertIn('fan (Lift fan)', note); self.assertIn('door', note)
+        self.assertNotIn('wing', note.partition('part ids:')[2].partition('.')[0])   # hidden parts aren't offered
+        self.assertIn('[DRAW:add]', note); self.assertIn('[DRAW:clear]', note)
+        self.answer(SKETCH + ' A bicycle.')
+        self.assertIn('a sketch "Bicycle" in 1 layer', atticus.card_note())
+        with patch.object(atticus.time, 'time', return_value=time.time() + 601):
+            self.assertEqual(atticus.card_note(), '')   # past 10 minutes the card is not offered
+
+    def test_the_app_forgets_the_card_with_the_chat(self):
+        swift = (ROOT / 'Atticus.swift').read_text()
+        self.assertIn('"/scene3d-last.json"', swift)
+        self.assertNotIn('removeItem(atPath: app.recent)', swift)
+        self.assertEqual(swift.count('forgetChat()'), 5)   # the definition and the four ways a conversation ends
+
+
 HARNESS = r'''import Cocoa
 import WebKit
 final class Harness: NSObject, WKScriptMessageHandler {

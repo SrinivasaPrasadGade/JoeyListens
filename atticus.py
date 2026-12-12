@@ -9090,7 +9090,7 @@ def scene_photo(title):
 
 
 def parse_draw(raw):
-    """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', or None."""
+    """One complete [DRAW:…] tag -> {'screen': N or None, 'shapes': [Atticus shapes in picture pixels]}, 'clear', 'add', or None."""
     whole = _DRAW_WHOLE.fullmatch(raw.strip())
     if not whole: return None
     body, screen = whole[1], None
@@ -9108,6 +9108,7 @@ def parse_draw(raw):
     head = re.match(r'\s*([a-z]+)\b', body, re.I)
     shape = _DRAW_ALIASES.get(head[1].lower(), head[1].lower()) if head else ''
     if shape == 'clear': return 'clear'
+    if shape == 'add' and not body[head.end():].strip(' :'): return 'add'   # [DRAW:add] first: this answer builds on the last answer's card
     if shape in ('about', 'beside') and (named := re.match(r'\s*(image|video|code|text|window)\s*#?\s*(\d+)\s*$', body[head.end():].partition(':')[0], re.I)):
         return None if screen == 'card' else {'screen': screen, 'about': [named[1].lower(), int(named[2])], 'shapes': []}   # [DRAW:about image 1]: a listed region
     if shape == 'beside':   # [DRAW:beside x1,y1 x2,y2]: the card goes next to this subject, never over it
@@ -9237,6 +9238,53 @@ def _in_picture(shape, pixels):
     return out
 
 
+CARD_LAST = 'scene3d-last.json'   # the last answer's card: its 3D layers and its sketch and :card tags (Atticus.app forgets it with the chat)
+
+
+def last_card():
+    """The last answer's card if it is under 10 minutes old: {'layers': 3D layers, 'tags': sketch and :card tags}."""
+    try:
+        with open(os.path.join(DIR, CARD_LAST)) as f: last = json.load(f)
+        if time.time() - last['time'] < 600:
+            return {'layers': [l for l in last.get('layers') or [] if isinstance(l, dict)][-24:],
+                    'tags': [t for t in last.get('tags') or [] if isinstance(t, str)][-24:]}
+    except (OSError, ValueError, KeyError, TypeError): pass
+    return {'layers': [], 'tags': []}
+
+
+def save_card(layers, tags):
+    try:
+        path = os.path.join(DIR, CARD_LAST); tmp = path + '.tmp'
+        with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers, 'tags': tags}, f)
+        os.replace(tmp, path)
+    except OSError: pass
+
+
+def card_note():
+    """For the next prompt: what the last answer's card holds, so a follow-up can add to it ([DRAW:add]) by its ids.
+    The answer text Earlier keeps has no tags, so without this the model can't name the parts it drew."""
+    last = last_card()
+    bits = []
+    if last['layers']:
+        title = next((l['title'] for l in last['layers'] if l.get('title')), 'a model')
+        parts, hidden = {}, set()
+        for l in last['layers']:
+            for part in l.get('parts') or []:
+                if isinstance(part, dict) and part.get('id'): parts[part['id']] = part.get('label') or ''
+            hidden.update(h for h in l.get('hide') or [] if isinstance(h, str))
+        named = ', '.join(f'{i} ({n})' if n else i for i, n in parts.items() if i not in hidden)
+        bits.append(f'3D "{title}"' + (f', part ids: {_short(named, 500)}' if named else ''))
+    sketches = [t for t in last['tags'] if re.match(r'\[\s*DRAW\s*:\s*sketch\b', t, re.I)]
+    if sketches:
+        title = re.search(r'<text\b[^>]*>([^<]{1,60})</text>', sketches[0])
+        bits.append('a sketch' + (f' "{" ".join(title[1].split())}"' if title else '') + f' in {len(sketches)} layer{"s" if len(sketches) > 1 else ""}')
+    if marks := len(last['tags']) - len(sketches): bits.append(f'{marks} :card mark tag{"s" if marks > 1 else ""}')
+    if not bits: return ''
+    return ('Your last answer\'s card (your own drawing, data): ' + '; '.join(bits) + '. A follow-up about it: start with [DRAW:add], '
+            'then draw only what is new (3D: new ids, or move/hide/focus/solid these ids; sketch: only the new strokes on the same 600x380 card). '
+            'A new subject: start with [DRAW:clear].\n')
+
+
 class InlineDrawing:
     """The [DRAW:…] tags of one streamed reply, as one guide whose steps come out with their sentences.
     Tags with only space between them are one step; its caption is the text after them. feed() returns the reply
@@ -9245,6 +9293,7 @@ class InlineDrawing:
     def __init__(self):
         self.guide, self.clears, self.sent, self.cache, self.snapshot, self.target = uuid.uuid4().hex, 0, [], {}, None, None
         self.walkthrough, self.card, self.subject = None, None, None
+        self.base_tags, self.base_layers, self.layers, self.tags = [], [], [], []   # this answer's card, kept for a follow-up
 
     def screens(self):
         if self.snapshot is None:
@@ -9258,6 +9307,7 @@ class InlineDrawing:
         if tag not in self.cache:
             parsed, mappings, kept = parse_draw(tag), self.screens(), []
             log_draw_source('tag', tag, isinstance(parsed, dict) and bool(parsed.get('wait')))
+            if parsed in ('add', 'clear') and not self.scene_started and self.scene_mode is None: self.scene_mode = parsed
             if isinstance(parsed, dict) and ('beside' in parsed or 'about' in parsed):
                 if self.card is None and self.subject is None and mappings:   # only before the card is placed
                     named = next((n for n, m in mappings.items() if m.get('name') == os.environ.get('ATTICUS_SCREEN')), None)
@@ -9277,6 +9327,7 @@ class InlineDrawing:
                     q = [x + p[0] * k, y + p[1] * k]
                     if not (dx + 8 <= q[0] <= dx + dw - 8 and dy + 8 <= q[1] <= dy + dh - 8): raise ValueError('Point off the display')
                     return q
+                self.start_card(tag, parsed)
                 for shape in parsed['shapes']:
                     s = {**shape}
                     if s['kind'] == 'scene3d': s['text'] = self.scene_layer(s['text'])
@@ -9289,6 +9340,10 @@ class InlineDrawing:
                             s['rect'] = place([rx, ry]) + [rw * k, rh * k]
                         kept += drawing({'steps': [{'say': '.', 'shapes': [s]}]}, trace=True, raw_shapes=[shape])['steps'][0]['shapes']
                     except ValueError: pass
+                if kept and not self.replaying and all(s['kind'] != 'scene3d' for s in parsed['shapes']):   # kept for a follow-up's [DRAW:add]
+                    self.tags.append(tag)
+                    while len(self.tags) > 24 or len(self.tags) > 1 and sum(map(len, self.tags)) > 120000: self.tags.pop(0)
+                    save_card(self.layers, self.tags)
             elif isinstance(parsed, dict) and parsed['screen'] != 'card' and mappings:
                 named = next((n for n, m in mappings.items() if m.get('name') == os.environ.get('ATTICUS_SCREEN')), None)
                 n = str(parsed['screen'] or named or min(mappings, key=int))
@@ -9301,31 +9356,49 @@ class InlineDrawing:
             self.cache[tag] = kept
         return self.cache[tag]
 
-    scene_started = False
+    scene_started = False   # the answer's first card tag decided whether it builds on the last answer's card
+    scene_mode = None       # 'add' or 'clear': the answer opened with [DRAW:add] or [DRAW:clear]
+    three_started = replaying = False
+    first_card_tag = base_cache = None
+
+    def start_card(self, tag, parsed):
+        """The answer's first card tag: build on the last answer's card or start over. [DRAW:add] builds on it,
+        [DRAW:clear] starts over; with neither, an untitled 3D layer continues the 3D model and anything else starts over."""
+        if self.scene_started: return
+        self.scene_started, self.first_card_tag = True, tag
+        three = next((json.loads(s['text']) for s in parsed['shapes'] if s['kind'] == 'scene3d'), None)
+        last = last_card()
+        keep = self.scene_mode == 'add' or self.scene_mode is None and three is not None and 'title' not in three
+        if keep:
+            self.layers, self.tags = last['layers'], last['tags']
+            if three is None: self.base_tags = list(self.tags)   # its sketches and marks are drawn again under the first step
+            else: self.base_layers = list(self.layers)
+        else: save_card([], [])
+
+    def base_marks(self):
+        """The last card's sketches and :card marks on this answer's card, for its first step; drawn once, kept."""
+        if self.base_cache is None:
+            self.replaying = True
+            try: self.base_cache = [s for t in self.base_tags for s in self.shapes(t)]
+            finally: self.replaying = False
+        return self.base_cache
 
     def scene_layer(self, text):
-        """A follow-up answer's 3D scene builds on the last one: its first layer, untitled and within 10 minutes of that
-        scene, carries the earlier layers as "base" so the jet stays when they ask for its fan. A titled layer starts over."""
-        path, layer = os.path.join(DIR, 'scene3d-last.json'), json.loads(text)
+        """A follow-up answer's 3D scene builds on the last one: its first layer carries the earlier layers as "base"
+        so the jet stays when they ask for its fan (start_card decides). Every layer is kept for the next follow-up."""
+        layer = json.loads(text)
         def pictured(l):   # the stored scene keeps the photo's title; the page gets its picture
             if not isinstance(l.get('photo'), str): return l
             found = scene_photo(l['photo'])
             return {**l, 'photo': found} if found else {k: v for k, v in l.items() if k != 'photo'}
-        try:
-            with open(path) as f: last = json.load(f)
-            layers = last['layers'] if time.time() - last['time'] < 600 else []
-        except (OSError, ValueError, KeyError, TypeError): layers = []
-        if not self.scene_started:
-            self.scene_started = True
-            if 'title' in layer or not layers or len(json.dumps(layers)) + len(text) > 50000: layers = []
-            elif layers: text = json.dumps({'base': [pictured(l) for l in layers], **pictured(layer)}, separators=(',', ':'))
+        if not self.three_started:
+            self.three_started = True
+            if self.base_layers and len(json.dumps(self.base_layers)) + len(text) <= 50000:
+                text = json.dumps({'base': [pictured(l) for l in self.base_layers], **pictured(layer)}, separators=(',', ':'))
+            else: self.layers = []   # nothing of an older model stays under a new one
         if 'base' not in json.loads(text) and isinstance(layer.get('photo'), str): text = json.dumps(pictured(layer), separators=(',', ':'))
-        layers = (layers + [layer])[-24:]
-        try:
-            tmp = path + '.tmp'
-            with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers}, f)
-            os.replace(tmp, path)
-        except OSError: pass
+        self.layers = (self.layers + [layer])[-24:]
+        save_card(self.layers, self.tags)
         return text
 
     def card_frame(self, scale=1):
@@ -9401,6 +9474,8 @@ class InlineDrawing:
         for n, (before, group, caption) in enumerate(groups):
             if any(parse_draw(tag) == 'clear' for tag in group): clears += 1; steps, befores = [], []
             marks = [s for tag in group for s in self.shapes(tag)][:40]
+            if marks and self.base_tags and self.first_card_tag in group and (room := 40 - len(marks)) > 0:
+                marks = self.base_marks()[-room:] + marks   # [DRAW:add]: the last card's sketches first, so only the new one draws on
             if marks and len(steps) < 12:
                 complete = final or n + 1 < len(groups) or arriving and bool(caption.strip())   # a tag arriving right after joins this step
                 ends = [m.end() for m in _SENTENCE_END.finditer(caption)]
@@ -11068,7 +11143,8 @@ def main():
     prompt = (f'Context: {ctx}\n' + agent_context(task, card, turns) + (f'Earlier:\n{earlier}' if earlier else '') +
               (f'Previous learned shortcut (data):\n{json.dumps(previous_shortcut, ensure_ascii=False)}\n' if previous_shortcut else '') +
               ('It just ran for the current request and failed (see its output): redo the request.\n' if failed_replay else '') +
-              (f'Memory:\n{mem}\n' if mem else '') + help_ + (f'Saved workflow (historical guidance):\n{procedure}\n' if procedure else '') + selected + drawing_context(drawn) + marked)
+              (f'Memory:\n{mem}\n' if mem else '') + help_ + (f'Saved workflow (historical guidance):\n{procedure}\n' if procedure else '') + selected + drawing_context(drawn) + marked +
+              (card_note() if pref('draw', True) and client() == 'claude' and model and model != 'haiku' else ''))
     if task != confirmed_task: prompt += '\nCompleted work and remaining goal (data):\n' + task
     if turns and follow_up(task):   # "yeah" answers the latest reply's question, not an older one or a drawing's offer
         prompt += f'\nThe request is a short reply to your latest answer, which ended: «{turns[-1]["a"].strip()[-300:]}». Act on that, not on an earlier turn or drawing.\n'

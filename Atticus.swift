@@ -4973,6 +4973,11 @@ final class App: NSObject, WKScriptMessageHandler {
         now > allowUntil || allowUserApp || now.timeIntervalSince(userSwitch) <= 0.6
     }
     let recent = (Prefs.path as NSString).deletingLastPathComponent + "/recent.jsonl"
+    // A new conversation starts with a blank card too: the last answer's 3D model and sketches (scene3d-last.json) go with the chat.
+    func forgetChat() {
+        try? FileManager.default.removeItem(atPath: recent)
+        try? FileManager.default.removeItem(atPath: (recent as NSString).deletingLastPathComponent + "/scene3d-last.json")
+    }
     // ⌘-Tab, a Space swipe and Spotlight never reach a global event monitor, so the guard took them for an app jumping forward and pulled
     // the user back. Hardware ⌘/⌥ releases, clicks and gestures in the last second mean the user switched; plain typing does not.
     // Letting go of Atticus's own ⌃⌥ shortcut is a modifier change too, so one within 0.6 s of that release is not a switch.
@@ -5864,7 +5869,7 @@ final class App: NSObject, WKScriptMessageHandler {
         let pending = clear || replacement == nil ? nil : (replacement, selection)
         shush(); hush(); drawing.clear(); unpoint()   // gone means quiet: no mic, no voice, no answer, no drawing or ring
         if let pending { replacement = pending.0; selection = pending.1 }   // a hidden Insert/Replace keeps its validated target
-        if clear { try? FileManager.default.removeItem(atPath: recent); lastDone = .distantPast }
+        if clear { forgetChat(); lastDone = .distantPast }
         gen += 1
         let g = gen
         Motion.run(Motion.base, { panel.animator().alphaValue = 0 }) { [self] in if g == gen { gone() } }
@@ -6231,7 +6236,7 @@ final class App: NSObject, WKScriptMessageHandler {
         } else if replying { offerText = text } else { captureSelection(); replacement = nil }
         if !dictate && !drawingReply { targetScreen = currentRequestScreen(panel) }   // a guide may have moved the box to another display
         text = ""; ahead = ""; speechFailed = false; consumed = 0; consumedText = ""; liveRevised = false; did = []
-        if !panel.isVisible && Date().timeIntervalSince(lastDone) > 300 { js("reset"); try? FileManager.default.removeItem(atPath: recent) }
+        if !panel.isVisible && Date().timeIntervalSince(lastDone) > 300 { js("reset"); forgetChat() }
         quietFollowUp = quiet
         if !quiet { pill(dictate) }
         if typeOnly {
@@ -6586,7 +6591,7 @@ final class App: NSObject, WKScriptMessageHandler {
         on && now.timeIntervalSince(lastAsk) >= 86400 && now.timeIntervalSince(lastShown) >= 86400
     }
     func idea(_ i: Int) {
-        js("reset"); try? FileManager.default.removeItem(atPath: recent)   // a day later: a fresh box, like the next shortcut press
+        js("reset"); forgetChat()   // a day later: a fresh box, like the next shortcut press
         pill(true); show(); js("idea", [i, Self.ideas[i]]); hide(after: 8)
         telemetry(["idea", "shown", String(i)])
     }
@@ -9192,7 +9197,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "openLog": NSWorkspace.shared.open(URL(fileURLWithPath:(Prefs.path as NSString).deletingLastPathComponent + "/log.jsonl"))
         case "clearRecent":
             guard confirm("Forget this conversation?", "Follow-ups like “open the second one” will start fresh.", "Forget") else { return }
-            try? FileManager.default.removeItem(atPath: app.recent); app.lastDone = .distantPast; send("notice", ["text": "Conversation forgotten."])
+            app.forgetChat(); app.lastDone = .distantPast; send("notice", ["text": "Conversation forgotten."])
         case "profileImport": importProfile()   // the button is the only path that requests Contacts/Mail access
         case "aiImport": if let source = b["source"] as? String { aiImport(source) }
         case "aiImportCancel": stopAIWatch(); aiAnswer = ""
