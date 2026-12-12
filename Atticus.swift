@@ -6961,6 +6961,10 @@ final class App: NSObject, WKScriptMessageHandler {
                     }
                     if line.hasPrefix("✎ ") {
                         let data = Data(line.dropFirst(2).utf8)
+                        if let j = try? JSONSerialization.jsonObject(with: data) as? [String: Any], j.count == 1, j["clear"] as? Bool == true {   // [DRAW:clear] with nothing after it: the card goes
+                            self.drawing.clear(replacing: true); self.pendingDrawings.removeAll(); self.drawQueued = ("", 0)
+                            continue
+                        }
                         if let r = try? JSONDecoder().decode(DrawingRequest.self, from: data), let guide = r.guide {
                             if Prefs.bool("draw") { self.drawAlong(data, guide: guide, steps: r.steps.count) }
                         }

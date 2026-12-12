@@ -253,6 +253,26 @@ class FollowUpCardTests(unittest.TestCase):
         steps = self.answer('[DRAW:add] ' + titled + ' And its nozzle.')
         self.assertEqual([l.get('title') for l in json.loads(steps[0]['shapes'][0]['text'])['base']], ['Lift fan'])   # add wins over a title
 
+    def test_a_clear_with_nothing_after_it_takes_the_card_down(self):
+        """20:40 Dec 12: "[DRAW:clear] I cleared it" sent the app nothing, five times; the piston engine stayed and was still saved."""
+        self.answer(FAN + ' A lift fan.')
+        events = atticus.InlineDrawing().feed('[DRAW:clear] Okay, the board is clear.', final=True)[1]
+        self.assertEqual(events, [(None, {'clear': True})])
+        self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['layers'], [])
+        self.assertEqual(atticus.card_note(), '')
+        inline, sent = atticus.InlineDrawing(), []
+        text = '[DRAW:clear] Okay, the board is clear. Is it gone?'
+        for k in range(14, len(text) + 1, 5): sent += inline.feed(text[:k])[1]
+        sent += inline.feed(text, final=True)[1]
+        self.assertEqual(sent, [(None, {'clear': True})])   # once, as soon as it streams in
+        events = atticus.InlineDrawing().feed('[DRAW:clear] ' + FAN + ' A lift fan.', final=True)[1]
+        self.assertEqual(events[0][1], {'clear': True}); self.assertIn('steps', events[-1][1])   # the old card goes, then the new one draws
+        self.assertEqual(len(json.loads((self.dir / 'scene3d-last.json').read_text())['layers']), 1)   # the new card is kept
+        events = atticus.InlineDrawing().feed(SKETCH + ' A bicycle. [DRAW:clear] Never mind.', final=True)[1]
+        self.assertEqual(events[0][1], {'clear': True})   # cleared at the end with nothing after: the sketch goes too
+        self.assertIn('[DRAW:clear]', (ROOT / 'atticus.py').read_text())
+        self.assertIn('j["clear"] as? Bool == true', (ROOT / 'Atticus.swift').read_text())   # the app takes it down
+
     def test_a_new_kind_of_card_forgets_the_other(self):
         self.answer(FAN + ' A lift fan.')
         self.answer(SKETCH + ' A bicycle.')

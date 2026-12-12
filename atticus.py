@@ -871,7 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Every sketch stays on the card under the next, so plan the whole figure first in one frame: step 1 is its title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>, and the main outline only (a bicycle: its two wheels); each later sketch adds only the next part in its true place on that same figure (then the frame, then the chain), never a redraw, a second picture, a zoomed copy or another title. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="22">, in clear space beside their part (y 300-370 or the side margins), never on a part or an earlier name. Under 3KB each; no images, scripts, styles or gradients.
-- Depth (an organ, molecule, machine, structure) or they ask for 3D: [DRAW:3d {{json}}]. Use a built-in exact figure when one fits, never your own: {{"model":"heart"}} (sets chambers ventricles atria aorta pulmonary veins cavae valves flow outside), {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, and p pi for C2H4 C2H2), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs). Sentence by sentence, "show":[sets or ids] adds only what that sentence names: {{"title":"Heart","model":"heart","show":["chambers"]}} · {{"show":["aorta","pulmonary"]}} · {{"show":["flow"],"xray":["outside"]}} · {{"solid":true,"view":"front"}}; sp³: {{"title":"sp³ hybrid orbitals","molecule":"CH4","show":["center","orbitals"]}} · {{"show":["atoms","bonds","s"]}} · {{"show":["angle"]}}. Else build it, the first tag (with "title") the rough body, each later one the 1-4 parts it names. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "xray"/"solid":[ids], "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Give each part its true silhouette, never a plain ball or box. About something on screen: [DRAW:about …] first. Under 30 parts; one JSON line; short labels on main parts.
+- Depth (an organ, molecule, machine, structure) or they ask for 3D: [DRAW:3d {{json}}]. Use a built-in exact figure when one fits, never your own: {{"model":"heart"}} (sets chambers ventricles atria aorta pulmonary veins cavae valves flow outside), {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, and p pi for C2H4 C2H2), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs). Anything else is not built in: draw it yourself from parts, with its real shape and true numbers (lengths, angles, proportions); unsure of them, look them up first (--search, --read). Sentence by sentence, "show":[sets or ids] adds only what that sentence names: {{"title":"Heart","model":"heart","show":["chambers"]}} · {{"show":["aorta","pulmonary"]}} · {{"show":["flow"],"xray":["outside"]}} · {{"solid":true,"view":"front"}}; sp³: {{"title":"sp³ hybrid orbitals","molecule":"CH4","show":["center","orbitals"]}} · {{"show":["atoms","bonds","s"]}} · {{"show":["angle"]}}. Else build it, the first tag (with "title") the rough body, each later one the 1-4 parts it names. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "xray"/"solid":[ids], "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Give each part its true silhouette, never a plain ball or box. About something on screen: [DRAW:about …] first. Under 30 parts; one JSON line; short labels on main parts.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part; a label names a main part once (never "Bond" on every line), a molecule or orbital is 3D, never :card marks. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen: before the first card tag name it, [DRAW:about image 1] from the screen's Regions list, else [DRAW:beside x1,y1 x2,y2] in picture pixels; the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -8840,6 +8840,12 @@ _DRAW_NEEDS = {'clicks': 2, 'move': 2, 'flow': 2, 'arrow': 2, 'line': 2, 'curve'
 _GUIDE_START = re.compile(r'\[\s*(?:(?:DRAW|STEPS?|PLAN)\s*(?::|$)|DONE\s*(?:\]|$))', re.I)
 _DRAW_PARTIAL = re.compile(r'\[\s*(?:D(?:R(?:A(?:W)?)?|O(?:N(?:E)?)?)?|S(?:T(?:E(?:P(?:S)?)?)?)?|P(?:L(?:A(?:N)?)?)?)?\s*$', re.I)   # a tag's first characters, still arriving
 _DRAW_WHOLE = re.compile(r'\[\s*DRAW\s*:(.*)\]', re.I | re.S)
+_DRAW_CARD_KIND = re.compile(r'\[\s*DRAW\s*:\s*(?:3d|sketch)\b', re.I)   # a 3D or sketch tag: never a clear, never a click to wait for
+
+
+def _draw_clear(tag):
+    """[DRAW:clear] (or its alias), without building a 3D scene or sketch just to find out."""
+    return not _DRAW_CARD_KIND.match(tag) and parse_draw(tag) == 'clear'
 _DRAW_PAIR = re.compile(r'(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)')
 _DRAW_RADIUS = re.compile(r'(?:\br\s*=?\s*)?(?<![\d.,-])(\d+(?:\.\d+)?)(?![\d.]*\s*,)')
 _DRAW_SCREEN = re.compile(r'\s*:\s*(?:screen\s*(\d+)|card)\s*$', re.I)
@@ -9652,6 +9658,7 @@ class InlineDrawing:
         self.walkthrough, self.card, self.subject = None, None, None
         self.base_tags, self.base_layers, self.layers, self.tags = [], [], [], []   # this answer's card, kept for a follow-up
         self.card_tags = set()   # tags drawn on the card in its own units: their repeated names are dropped
+        self.wiped = 0   # the clear count the app was last told to take the card down for
 
     def screens(self):
         if self.snapshot is None:
@@ -9833,7 +9840,7 @@ class InlineDrawing:
                 text += '' if not text.strip() else '\n' if re.search(r'[.!?:…]["\'”’)]*\s*$', text) else ' '
                 groups.append([text, [tag], ''])
             groups[-1][2] = chunks[i + 1]
-        out, steps, befores, clears, named = chunks[0], [], [], 0, set()
+        out, steps, befores, clears, named, drew_before = chunks[0], [], [], 0, set(), False
         def unnamed(tag):   # a card's name once: "Bond" on all four lines pushed nine names to the card's edges (11:31 Dec 12)
             shapes = self.shapes(tag)
             if tag not in self.card_tags: return shapes
@@ -9846,7 +9853,7 @@ class InlineDrawing:
                 kept.append(s)
             return kept
         for n, (before, group, caption) in enumerate(groups):
-            if any(parse_draw(tag) == 'clear' for tag in group): clears += 1; steps, befores = [], []; named = set()
+            if any(_draw_clear(tag) for tag in group): clears += 1; drew_before = drew_before or bool(steps); steps, befores = [], []; named = set()
             marks = [s for tag in group for s in unnamed(tag)][:40]
             if marks and self.base_tags and self.first_card_tag in group and (room := 40 - len(marks)) > 0:
                 marks = self.base_marks()[-room:] + marks   # [DRAW:add]: the last card's sketches first, so only the new one draws on
@@ -9856,12 +9863,18 @@ class InlineDrawing:
                 if not complete and not ends: out = before; break   # its marks wait for a whole sentence, and so does its text
                 lines = [' '.join(line.split()) for line in (caption if complete else caption[:ends[-1]]).split('\n')]
                 say = re.sub(r'\n{3,}', '\n\n', '\n'.join(lines)).strip()   # the card renders the reply's lists and paragraphs
-                hit = _click_area([s for tag in group if isinstance(p := parse_draw(tag), dict) and p.get('wait') for s in self.shapes(tag)], [m['frame'] for m in self.screens().values()])
+                hit = _click_area([s for tag in group if not _DRAW_CARD_KIND.match(tag) and isinstance(p := parse_draw(tag), dict) and p.get('wait') for s in self.shapes(tag)], [m['frame'] for m in self.screens().values()])
                 steps.append({'say': _short(say, 1000) or 'Look here.', 'shapes': marks, **({'wait': True, 'hit': hit} if hit else {})}); befores.append(before)
             out = before + caption
         if clears != self.clears: self.clears, self.sent = clears, []
         old = min(len(self.sent), len(steps))
         events = [(None, self.payload(steps[:old]))] if old and [s['say'] for s in steps[:old]] != self.sent[:old] else []
+        # [DRAW:clear] with nothing drawn after it sent nothing, so the last card stayed up and was saved as still there
+        # (20:40 Dec 12: "it's not gone" five times). It goes now: at once when it opens the answer, else when the answer ends bare.
+        if clears and self.wiped != clears and (not drew_before or final and not steps):
+            self.wiped = clears
+            events.insert(0, (None, {'clear': True}))
+            if not steps: self.layers, self.tags = [], []; save_card([], [])
         events += [(befores[i], self.payload(steps[:i + 1])) for i in range(old, len(steps))]
         self.sent = [s['say'] for s in steps] + self.sent[len(steps):]
         return out, [(before, payload) for before, payload in events if payload]
