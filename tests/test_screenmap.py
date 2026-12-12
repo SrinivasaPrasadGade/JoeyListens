@@ -46,6 +46,15 @@ class ScreenMapTests(unittest.TestCase):
         self.assertLessEqual(len(atticus.regions_label(many, DISPLAY, (1280, 827))), 460)
         self.assertEqual(atticus.regions_label([], DISPLAY, (1280, 827)), '')
 
+    def test_vision_fills_in_when_accessibility_sees_no_picture(self):
+        spots = atticus.salient_regions('window\nsalient 128 80 256 160\npointed\n', DISPLAY, (1280, 827))
+        self.assertEqual(len(spots), 1)
+        self.assertAlmostEqual(spots[0]['rect'][0], 172.8); self.assertAlmostEqual(spots[0]['rect'][2], 345.6)
+        text_only = [{'kind': 'text', 'rect': [0, 0, 300, 300]}]
+        self.assertEqual(atticus.regions_with_fallback(text_only, spots, DISPLAY), text_only + spots)
+        self.assertEqual(atticus.regions_with_fallback(FIXTURE['regions'], spots, DISPLAY), FIXTURE['regions'])   # AX found the photo
+        self.assertEqual(atticus.salient_regions('', DISPLAY, (1280, 827)), [])
+
     def test_swift_has_a_bounded_map_helper(self):
         swift = (ROOT / 'Atticus.swift').read_text()
         self.assertIn('CommandLine.arguments.dropFirst() == ["--map"]', swift)
@@ -53,6 +62,7 @@ class ScreenMapTests(unittest.TestCase):
         self.assertIn('+ (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)   // labels keep off', swift)
         self.assertIn('backdrop:card.map { c in kept.contains { $0.intersects(c) } } ?? false', swift)   # a 3D card over a photo gets a faint sheet
         self.assertIn('web.run("scene3d.setKeepOut(', swift)
+        self.assertIn('VNGenerateAttentionBasedSaliencyImageRequest()', swift)
         self.assertIn('setKeepOut(rects)', (ROOT / 'ui' / 'scene3d.html').read_text())
 
 

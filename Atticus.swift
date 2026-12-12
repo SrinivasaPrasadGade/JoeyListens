@@ -8229,6 +8229,15 @@ if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == 
                 if let painted = c.makeImage() { img = painted; print("window") }
             }
         }
+        // What draws the eye (screen map fallback for apps Accessibility can't see into: games, canvases, some PDF viewers), picture pixels.
+        let salient = VNGenerateAttentionBasedSaliencyImageRequest()
+        if (try? VNImageRequestHandler(cgImage: img, options: [:]).perform([salient])) != nil,
+           let objects = (salient.results?.first as? VNSaliencyImageObservation)?.salientObjects {
+            for o in objects.prefix(3) where o.boundingBox.width * o.boundingBox.height >= 0.02 && o.boundingBox.width * o.boundingBox.height <= 0.9 {
+                let b = o.boundingBox, w = Double(img.width), h = Double(img.height)
+                print("salient \(Int(b.minX * w)) \(Int((1 - b.maxY) * h)) \(Int(b.width * w)) \(Int(b.height * h))")
+            }
+        }
         // Plip gesture.annotate, adapted to CoreGraphics: soft yellow marks without PIL.
         if a.count > 5, let data = a[5].data(using:.utf8),
            let mark = try? JSONSerialization.jsonObject(with:data) as? [String:Any],

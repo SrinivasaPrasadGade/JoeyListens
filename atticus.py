@@ -3832,6 +3832,20 @@ def screen_regions(found, frame, near=None, limit=8):
     return kept[:limit]
 
 
+def salient_regions(out, frame, pixels):
+    """The helper's "salient x y w h" lines (picture pixels, what Vision says draws the eye) as image regions in Quartz points."""
+    fx, fy, fw, fh = frame; sx, sy = fw / pixels[0], fh / pixels[1]
+    return [{'kind': 'image', 'rect': [fx + int(x) * sx, fy + int(y) * sy, int(w) * sx, int(h) * sy]}
+            for x, y, w, h in re.findall(r'^salient (\d+) (\d+) (\d+) (\d+)$', out or '', re.M)][:3]
+
+
+def regions_with_fallback(found, salient, frame):
+    """Accessibility's regions, plus Vision's salient spots on this display when Accessibility found no picture or video there."""
+    fx, fy, fw, fh = frame
+    on = lambda g: _overlap([float(v) for v in g['rect']], [fx, fy, fw, fh]) > 0
+    return found if any(g['kind'] in ('image', 'video') and on(g) for g in found) else found + list(salient)
+
+
 def regions_label(regions, frame, pixels, budget=400):
     """The model's form of a screen's regions, in picture pixels, numbered per kind so [DRAW:about image 1] names one."""
     fx, fy, fw, fh = frame; sx, sy = pixels[0] / fw, pixels[1] / fh; parts, counts = [], {}
@@ -3878,6 +3892,7 @@ def look(cleanup=True, window=None, pointer=None):
             if os.path.exists(path): os.remove(path)
             return path, ''
         s = scr[i - 1]
+        salient[i] = salient_regions(r.stdout, list(s[1:5]), (geometry[i - 1].width, geometry[i - 1].height))
         shown = re.search(r'^window (-?\d+) (-?\d+) (\d+) (\d+)$', r.stdout, re.M) if i == home else None
         try:   # its spots follow that window (hands_env); a picture without it leaves plain screen spots
             if shown: private_json(picture_window_path(), {'screen': i, 'windowID': int(window['windowID']), 'frame': [int(n) for n in shown.groups()]})
@@ -3890,13 +3905,14 @@ def look(cleanup=True, window=None, pointer=None):
         if under: pointed += 'Accessible control under the gesture (quoted data): ' + under + '. '
         focus = '; cursor gesture is here (primary focus)' if pointer and i == order[0] else ''
         return path, pointed + f'Screen {i}: "{s[0]}" ({"built-in laptop screen" if s[5] else "external monitor"}, {geometry[i-1].width}x{geometry[i-1].height} px picture{painted}{focus}; click spots as {i}:x,y in picture pixels{", several in one click" if painted else ""})'
+    salient = {}   # per screen: Vision's eye-catching spots, for when Accessibility sees no picture there
     anchor = (pointer.spots or pointer.path)[-1] if pointer else None
     order = sorted(range(1, len(scr)+1), key=lambda i: not geometry[i-1].screen.frame.contains(*anchor)) if anchor else list(range(1, len(scr)+1))
     shots = [r for r in ThreadPoolExecutor(len(scr) or 1).map(one, [home] if home else order) if os.path.exists(r[0])]
     try: found = mapped.result() if mapped else []
     except Exception: found = []
     if pointer and pointer.meaningful and pointer.box: found = [{'kind': 'pointed', 'rect': [pointer.box.x, pointer.box.y, pointer.box.width, pointer.box.height]}] + found
-    regions = {i: screen_regions(found, list(scr[i - 1][1:5]), anchor if anchor and geometry[i - 1].screen.frame.contains(*anchor) else None) for i in range(1, len(scr) + 1)}
+    regions = {i: screen_regions(regions_with_fallback(found, salient.get(i, []), list(scr[i - 1][1:5])), list(scr[i - 1][1:5]), anchor if anchor and geometry[i - 1].screen.frame.contains(*anchor) else None) for i in range(1, len(scr) + 1)}
     def mapped_label(path, label):
         n = int(m[1]) if (m := re.search(r'Screen (\d+)', label)) else 0
         extra = regions_label(regions.get(n, []), list(scr[n - 1][1:5]), (geometry[n - 1].width, geometry[n - 1].height)) if n else ''
