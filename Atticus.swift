@@ -1722,6 +1722,7 @@ struct DrawingRequest: Decodable {
     var cancelFile: String? = nil
     var guide: String? = nil   // a streamed answer's drawing: later requests with the same guide add its next steps
     var card: [Double]? = nil   // Quartz points of a solid card the marks are drawn on, for an idea with nothing on screen to mark
+    var keepOut: [[Double]]? = nil   // Quartz points of what the card explains ([DRAW:beside] or where they pointed): nothing of ours covers it
 }
 struct DrawingWindow: Decodable {
     let pid: Int32, windowID: String, windowFrame: [Double]
@@ -3071,7 +3072,7 @@ final class ScreenDrawing {
             }
         }
         var card = Self.cardFrame(r)
-        cardShown?(card != nil)   // the notch folds its answer away so the sheet under it shows whole
+        cardShown?(card != nil || r.teaching)   // the notch folds its answer away: the sheet shows whole and the steps box already holds the words
         for panel in panels { panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue - (card == nil ? 0 : 1)) }   // an opaque card goes under the box and its callout
         // Each show redraws from scratch, so Back removes this step's marks; earlier steps stay, dimmed, so the drawing builds up.
         var marks = CGRect.null, earlier: [CGRect] = []
@@ -3118,6 +3119,7 @@ final class ScreenDrawing {
         if !mathOnly, let guide = r.guide { NSLog("Ask timing: step %d of %@ shown at %.3f", index, guide, now.timeIntervalSince1970) }   // beside log.jsonl's started and draw_step_secs
         let words = cardText(step.say,shapes)
         calloutAvoid = earlier + [boardFrame,hit,card].compactMap { $0 } + panels.flatMap { ($0.contentView as? DrawingView)?.hitBounds ?? [] }
+            + (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)   // the subject the card explains stays in view
         if !tapping, !words.isEmpty || r.steps.count > 1 {
             showCallout(words,step:index+1,total:r.steps.count,marks:marks.isNull ? shapeBounds(shapes) ?? target.bounds : marks,avoid:calloutAvoid)
         }

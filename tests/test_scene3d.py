@@ -364,6 +364,25 @@ class BesideTests(unittest.TestCase):
             inline.shapes('[DRAW:beside 80,400 1080,1200]')   # pixels: 40,200 to 540,600 in points
             inline.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
             self.assertEqual(inline.card[:3], [556, 200, 600])
+            payload = inline.payload([{'say': 'x', 'shapes': []}])
+            self.assertEqual(payload['keepOut'], [[40.0, 200.0, 500.0, 400.0]])   # Swift keeps the steps box off the subject
             plain = atticus.InlineDrawing()
             plain.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
             self.assertEqual(plain.card[0], (1728 - 600) / 2)   # no subject: the usual spot
+
+    def test_with_no_beside_tag_the_card_goes_beside_what_they_pointed_at(self):
+        root = scratch_dir(self)
+        (root / 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': self.DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}},
+                                                             'pointed': [40, 200, 500, 400]}))
+        with patch.dict(os.environ, {'ATTICUS_ASK': str(root), 'ATTICUS_SCREEN': 'Main'}), patch.object(atticus, 'DIR', str(root)):
+            inline = atticus.InlineDrawing()
+            inline.shapes(FAN)   # a 3D answer that forgot [DRAW:beside]
+            x, y, w, h = inline.card
+            self.assertGreaterEqual(x, 540)   # right of the circled photo, not over it
+            self.assertIn('keepOut', inline.payload([{'say': 'x', 'shapes': []}]))
+
+    def test_swift_keeps_the_steps_box_off_the_subject_and_folds_the_notch(self):
+        swift = (ROOT / 'Atticus.swift').read_text()
+        self.assertIn('var keepOut: [[Double]]?', swift)
+        self.assertIn('(r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)', swift)
+        self.assertIn('cardShown?(card != nil || r.teaching)', swift)
