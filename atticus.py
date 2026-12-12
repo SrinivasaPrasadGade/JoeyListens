@@ -8773,29 +8773,57 @@ _DRAW_SCREEN = re.compile(r'\s*:\s*(?:screen\s*(\d+)|card)\s*$', re.I)
 _DRAW_SCREEN_EARLY = re.compile(r'([^:]*?)\s*:\s*(?:screen\s*(\d+)(?=[\s:]|$)|card(?=\s*(?:-?\d|:|$)))', re.I)   # "circle 315,480:screen2 16 red:label"
 _DRAW_CARD_MID = re.compile(r'\s*:\s*card\s*(?=:|$|(?:around|repeat)\b)', re.I)
 _DRAW_COPIES = re.compile(r'\b(around|repeat)\s*(\d+)\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)', re.I)   # Plip sketch copies: gear teeth, spokes, a row
-def beside_card(subject, display, size, gap=16, margin=12, top=40, least=0.6):
-    """Where a card of size (w, h) goes next to subject [x,y,w,h] on display [x,y,w,h], all Quartz points: the side
-    with the most room (right, left, below, above on ties), shrunk to at most `least` of its size to fit there,
-    lined up with the subject and kept on the display. None when no side holds it even shrunk: the caller keeps
-    its usual spot."""
-    sx, sy, sw, sh = subject; dx, dy, dw, dh = display; w, h = size
+def _overlap(a, b):
+    """The area two [x,y,w,h] rects share."""
+    return max(0, min(a[0] + a[2], b[0] + b[2]) - max(a[0], b[0])) * max(0, min(a[1] + a[3], b[1] + b[3]) - max(a[1], b[1]))
+
+
+def place_card(size, keep_out, display, subject=None, near=None, gap=16, margin=12, top=40, least=0.6):
+    """Where a card of size (w, h) goes on display [x,y,w,h] so it covers as little of keep_out ([x,y,w,h] rects,
+    Quartz points) as it can: never the subject itself, then the fewest other kept areas, then near the subject (or
+    `near`, a point), then as big as it can stay (no smaller than `least`). Candidates: the four sides of the
+    subject, lined up with it, then a coarse grid over the display. None when nothing fits: the caller keeps its spot."""
+    dx, dy, dw, dh = display; w, h = size
     x0, y0, x1, y1 = dx + margin, dy + top, dx + dw - margin, dy + dh - margin   # top: clear of the menu bar and notch
-    rooms = {'right': (x1 - (sx + sw + gap), y1 - y0), 'left': ((sx - gap) - x0, y1 - y0),
-             'below': (x1 - x0, y1 - (sy + sh + gap)), 'above': (x1 - x0, (sy - gap) - y0)}
+    if x1 <= x0 or y1 <= y0 or w <= 0 or h <= 0: return None
+    keep = [list(map(float, r)) for r in keep_out or [] if r and len(r) == 4 and r[2] > 0 and r[3] > 0]
+    if subject is not None: subject = list(map(float, subject))
+    if near is None and subject is not None: near = (subject[0] + subject[2] / 2, subject[1] + subject[3] / 2)
+    if near is None: near = (dx + dw / 2, dy + top)
+    diag = (dw * dw + dh * dh) ** 0.5 or 1
+    def clamp(v, lo, hi): return max(lo, min(v, hi)) if hi >= lo else lo
     best = None
-    for side, (rw, rh) in rooms.items():
-        k = min(1, rw / w, rh / h) if rw > 0 and rh > 0 else 0
-        if k >= least and (best is None or k > best[1] + 1e-9): best = (side, k)
-    if not best: return None
-    side, k = best; cw, ch = w * k, h * k
-    def clamp(v, lo, hi): return max(lo, min(v, hi))
-    if side in ('right', 'left'):
-        x = sx + sw + gap if side == 'right' else sx - gap - cw
-        y = clamp(sy + (sh - ch) / 2 if sh < ch else sy, y0, y1 - ch)
-    else:
-        y = sy + sh + gap if side == 'below' else sy - gap - ch
-        x = clamp(sx + (sw - cw) / 2, x0, x1 - cw)
-    return [x, y, cw, ch]
+    for k in (1, 0.9, 0.8, 0.7, 0.6, least):
+        if k < least - 1e-9: continue
+        cw, ch = w * k, h * k
+        if cw > x1 - x0 or ch > y1 - y0: continue
+        spots = []
+        if subject is not None:
+            sx, sy, sw, sh = subject
+            ay = clamp(sy + (sh - ch) / 2 if sh < ch else sy, y0, y1 - ch)
+            ax = clamp(sx + (sw - cw) / 2, x0, x1 - cw)
+            spots += [(sx + sw + gap, ay, 0), (sx - gap - cw, ay, 0.001), (ax, sy + sh + gap, 0.002), (ax, sy - gap - ch, 0.003)]
+        nx, ny = 8, 6
+        for i in range(nx + 1):
+            for j in range(ny + 1):
+                spots.append((x0 + (x1 - x0 - cw) * i / nx, y0 + (y1 - y0 - ch) * j / ny, 0.3 if subject is not None else 0))
+        for x, y, extra in spots:
+            if x < x0 - 0.5 or y < y0 - 0.5 or x + cw > x1 + 0.5 or y + ch > y1 + 0.5: continue
+            r = [x, y, cw, ch]
+            if subject is not None and _overlap(r, subject) > 0: continue
+            covered = sum(0.2 + _overlap(r, kr) / max(1.0, min(kr[2] * kr[3], cw * ch)) for kr in keep if _overlap(r, kr) > 0)   # any overlap costs more than shrinking
+            ex = max(x - near[0], 0, near[0] - (x + cw)); ey = max(y - near[1], 0, near[1] - (y + ch))   # edge to point
+            if subject is not None:   # edge to edge: every side of the subject is equally near
+                ex = max(x - (subject[0] + subject[2]), 0, subject[0] - (x + cw)); ey = max(y - (subject[1] + subject[3]), 0, subject[1] - (y + ch))
+            score = covered * 10 + (1 - k) * 3 + (ex * ex + ey * ey) ** 0.5 / diag + extra
+            if best is None or score < best[0] - 1e-9: best = (score, r)
+    return best[1] if best else None
+
+
+def beside_card(subject, display, size, gap=16, margin=12, top=40, least=0.6, keep_out=()):
+    """Where a card of size (w, h) goes next to subject [x,y,w,h] on display [x,y,w,h], all Quartz points: place_card
+    with the subject kept clear, plus any other keep_out areas. None when nothing holds it: the caller keeps its spot."""
+    return place_card(size, [subject, *keep_out], display, subject=subject, gap=gap, margin=margin, top=top, least=least)
 
 
 CARD = (600, 380)   # a [DRAW:…:card] tag's points: a solid card on the Request screen, for an idea with nothing on screen to mark

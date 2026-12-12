@@ -356,6 +356,23 @@ class BesideTests(unittest.TestCase):
         self.assertLess(w, 960); self.assertGreaterEqual(w, 960 * 0.6)
         self.assertIsNone(atticus.beside_card([20, 50, 1690, 1050], self.DISPLAY, (600, 380)))   # full screen: usual spot
 
+    def test_place_card_keeps_off_every_kept_area(self):
+        subject, video = [40, 200, 500, 400], [560, 150, 600, 500]   # the photo, and a video right of it
+        card = atticus.place_card((600, 380), [subject, video], self.DISPLAY, subject=subject)
+        self.assertIsNotNone(card)
+        for kept in (subject, video): self.assertEqual(atticus._overlap(card, kept), 0, (card, kept))
+        self.assertGreaterEqual(card[2], 600 * 0.6)
+
+    def test_place_card_with_no_subject_avoids_kept_areas_near_the_point(self):
+        kept = [[0, 0, 1728, 600]]   # the top of the screen matters
+        card = atticus.place_card((600, 380), kept, self.DISPLAY, near=(864, 300))
+        self.assertEqual(atticus._overlap(card, kept[0]), 0)
+        self.assertIsNone(atticus.place_card((600, 380), [], [0, 0, 100, 100]))   # too small a display
+
+    def test_beside_card_takes_extra_keep_out(self):
+        card = atticus.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380), keep_out=[[540, 0, 700, 1117]])
+        self.assertEqual(atticus._overlap(card, [540, 0, 700, 1117]), 0)
+
     def test_an_answer_places_its_card_beside_the_subject(self):
         root = scratch_dir(self)
         (root / 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': self.DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}}}))
