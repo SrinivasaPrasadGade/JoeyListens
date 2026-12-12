@@ -454,6 +454,9 @@ function finishTour() { for (const item of tour) { item.tag.hidden = false; item
 
 // Names sit in two columns beside the model, each on a thin line to a dot on its part, never on each other or the model.
 const placed = new Map();
+// What matters on the screen behind the card (Quartz rects in the card's own points, from Swift): names keep off it.
+let keepOut = [];
+const hits = (x, y, w, h) => keepOut.find(r => x < r[0] + r[2] && x + w > r[0] && y < r[1] + r[3] && y + h > r[1]);
 function layoutLabels(first) {
   const w = canvas.clientWidth, h = canvas.clientHeight, items = [];
   let mL = Infinity, mR = -Infinity;
@@ -469,7 +472,12 @@ function layoutLabels(first) {
   for (const it of items) {
     const s = toScreen(it.at); it.x = s.x; it.y = s.y; it.behind = s.behind;
     it.tw = it.tag.offsetWidth || 8; it.th = it.tag.offsetHeight || 22;
-    const side = it.tag._side || (s.x < mid ? 'left' : 'right');   // a name keeps its side, so it never jumps across as the model sways
+    let side = it.tag._side || (s.x < mid ? 'left' : 'right');   // a name keeps its side, so it never jumps across as the model sways
+    if (!it.tag._side && keepOut.length) {   // a new name takes the column that is clear of the screen behind
+      const at = sd => [sd === 'left' ? mL - 28 - it.tw : mR + 28, s.y - it.th / 2];
+      const other = side === 'left' ? 'right' : 'left';
+      if (hits(...at(side), it.tw, it.th) && !hits(...at(other), it.tw, it.th)) side = other;
+    }
     it.tag._side = side; cols[side].push(it);
   }
   const gap = 28, lines = [];
@@ -486,6 +494,8 @@ function layoutLabels(first) {
       const fits = it.top >= top - 0.5 && it.top + it.th <= h - 5 && !it.behind;
       let left = side === 'left' ? mL - gap - it.tw : mR + gap;
       left = Math.max(6, Math.min(w - it.tw - 6, left));
+      const kept = hits(left, it.top, it.tw, it.th);   // over something that matters: below it if the column has room there
+      if (kept && kept[1] + kept[3] + 4 + it.th <= h - 5) it.top = kept[1] + kept[3] + 4;
       const prev = placed.get(it.tag);   // ease toward the spot: names glide, never jitter
       const k = first || !prev ? 1 : 0.3, L = prev ? prev[0] + (left - prev[0]) * k : left, Tp = prev ? prev[1] + (it.top - prev[1]) * k : it.top;
       placed.set(it.tag, [L, Tp]);
@@ -522,6 +532,12 @@ window.scene3d = {
     draw(true);
   },
   clear() { clearAll(); shown = []; touched = false; draw(true); },
+  setKeepOut(rects) {   // each redraw sends it again: names pick their column anew only when what is behind changed
+    const next = (rects || []).filter(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite));
+    if (JSON.stringify(next) === JSON.stringify(keepOut)) return;
+    keepOut = next; for (const p of parts.values()) if (p.tag) p.tag._side = null;
+    for (const a of arrows) if (a.tag) a.tag._side = null;
+  },
   parts: () => [...parts.keys()],   // for tests
   labels: () => [...document.querySelectorAll('.name')].map(n => ({ text: n.textContent, shown: n.style.visibility !== 'hidden' && !n.hidden, box: [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight] })),
   view: () => ({ radius: view.radius, min: view.min, goal: view.goal, theta: view.theta, phi: view.phi }),

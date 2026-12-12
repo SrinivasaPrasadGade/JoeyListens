@@ -51,6 +51,9 @@ class ScreenMapTests(unittest.TestCase):
         self.assertIn('CommandLine.arguments.dropFirst() == ["--map"]', swift)
         self.assertIn('static func regions(budget: TimeInterval = 0.15, nodes: Int = 300)', swift)
         self.assertIn('+ (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)   // labels keep off', swift)
+        self.assertIn('backdrop:card.map { c in kept.contains { $0.intersects(c) } } ?? false', swift)   # a 3D card over a photo gets a faint sheet
+        self.assertIn('web.run("scene3d.setKeepOut(', swift)
+        self.assertIn('setKeepOut(rects)', (ROOT / 'ui' / 'scene3d.html').read_text())
 
 
 class KeepOutTests(unittest.TestCase):

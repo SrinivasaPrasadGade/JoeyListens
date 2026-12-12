@@ -274,10 +274,13 @@ const xrayed = scene3d.xray();
 scene3d.show([blob, vessel], true);
 const typing = scene3d.advance(0.5), half = scene3d.labels();
 scene3d.advance(4); const written = scene3d.labels();
+const W = document.querySelector('canvas').clientWidth, H = document.querySelector('canvas').clientHeight;
+scene3d.setKeepOut([[0, 0, W / 2, H]]); scene3d.advance(1); const keptOff = {labels: scene3d.labels(), half: W / 2};   // a photo behind the left half
+scene3d.setKeepOut([]);
 scene3d.show([blob, vessel, JSON.stringify({solid: ['body'], view: 'front'})], true); scene3d.settle();
 const closing = {xray: scene3d.xray(), view: scene3d.view()};
 scene3d.show([], false);
-return {xrayed, typing, half, written, closing, first, second, back, forward, followed, fit, grown, zoomed, handled, crowd, moved, cleared: scene3d.parts().length};
+return {xrayed, typing, half, written, keptOff, closing, first, second, back, forward, followed, fit, grown, zoomed, handled, crowd, moved, cleared: scene3d.parts().length};
 '''
         crowd = json.dumps([{'id': f'c{i}', 'shape': 'ellipsoid', 'at': [0.1 * i, 0, 0], 'size': [1, 1.3, 0.8], 'color': '#fecaca', 'group': 'heart', 'label': f'Chamber {i}'} for i in range(8)]
                            + [{'id': 'lv', 'shape': 'lathe', 'size': [1], 'profile': [[0, 0], [0.9, 0.6], [1.1, 1.6], [0.7, 2.4]], 'at': [2, -2, 0], 'color': '#fecaca', 'label': 'Left ventricle'},
@@ -324,6 +327,9 @@ return {xrayed, typing, half, written, closing, first, second, back, forward, fo
         self.assertIsNotNone(r['typing']['pointer'])   # the pointer is out, flying to the new part
         self.assertNotEqual([l['text'] for l in r['half']], ['Vena cava', 'Into the ventricle'])   # names are still being written
         self.assertEqual(sorted(l['text'] for l in r['written'] if l['shown']), ['Into the ventricle', 'Vena cava'])
+        kept = [l for l in r['keptOff']['labels'] if l['shown']]
+        self.assertTrue(kept)
+        for l in kept: self.assertGreaterEqual(l['box'][0], r['keptOff']['half'] - 1, l)   # names moved to the clear column
         self.assertEqual(r['closing']['xray'], [])   # the body turned solid
         self.assertAlmostEqual(r['closing']['view']['theta'], 0, delta=0.1)   # and faces them
         self.assertGreater(r['closing']['view']['phi'], 1.25)

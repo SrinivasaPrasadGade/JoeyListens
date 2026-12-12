@@ -1749,9 +1749,14 @@ final class DrawingView: NSView {
     }
     var card: CGRect?
     static let cardColor = NSColor(calibratedRed:0.09,green:0.10,blue:0.12,alpha:1)
-    func renderCard(_ frame: CGRect?, floating: Bool = false) {   // under every step's marks; Plip's sketch card, dark like the box in either appearance
+    func renderCard(_ frame: CGRect?, floating: Bool = false, backdrop: Bool = false) {   // under every step's marks; Plip's sketch card, dark like the box in either appearance
         card = frame
         if floating { cardLayer = nil; dotsLayer = nil }
+        if floating, backdrop, let frame, display.intersects(frame) {   // a 3D model over a photo or text: a faint dark sheet, so names never sit on it
+            let bg = CAShapeLayer(); bg.path = CGPath(roundedRect:frame.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil)
+            bg.fillColor = NSColor.black.withAlphaComponent(0.55).cgColor
+            layer?.insertSublayer(bg, at:0); return   // not cardLayer: a floating card never grows
+        }
         guard let frame, display.intersects(frame), !floating else { return }   // a 3D model floats on the screen itself, like a real object
         constrainInk()
         let bg = CAShapeLayer(); bg.path = CGPath(roundedRect:frame.offsetBy(dx:-origin.x,dy:-origin.y),cornerWidth:18,cornerHeight:18,transform:nil)
@@ -1783,7 +1788,7 @@ final class DrawingView: NSView {
     var sceneWeb: Scene3DWeb?
     var scenePick: ((CGRect, String) -> Void)?   // a part of the 3D scene clicked: its screen area (Quartz) and its name
     // The card's 3D scene: every step's layer so far; the newest one's parts grow in and its moves play.
-    func showScene(_ layers: [String], animate: Bool, frame: CGRect) {
+    func showScene(_ layers: [String], animate: Bool, frame: CGRect, keepOut: [CGRect] = []) {
         let local = frame.offsetBy(dx:-origin.x,dy:-origin.y)
         let web = sceneWeb ?? Scene3DWeb.make()
         if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }
@@ -1801,6 +1806,10 @@ final class DrawingView: NSView {
             }
             Scene3DWeb.onScreen = ["title":title, "parts":parts]
         }
+        let behind = keepOut.compactMap { r -> [Double]? in   // in the card's own points: its names keep off what matters behind it
+            let i = r.intersection(frame); return i.isNull ? nil : [i.minX-frame.minX, i.minY-frame.minY, i.width, i.height].map(Double.init)
+        }
+        if let k = try? JSONSerialization.data(withJSONObject:behind), let rects = String(data:k,encoding:.utf8) { web.run("scene3d.setKeepOut(\(rects))") }
         guard let data = try? JSONSerialization.data(withJSONObject:[layers,animate] as [Any]), let args = String(data:data,encoding:.utf8) else { return }
         web.run("scene3d.show(...\(args))")
     }
@@ -3087,7 +3096,8 @@ final class ScreenDrawing {
         let parts = visibleShapes
         for panel in panels {
             guard let view = panel.contentView as? DrawingView else { continue }
-            view.reset(); view.renderCard(card,floating:r.steps.allSatisfy { $0.shapes.allSatisfy { $0.kind == "scene3d" } })
+            let kept = (r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)
+            view.reset(); view.renderCard(card,floating:r.steps.allSatisfy { $0.shapes.allSatisfy { $0.kind == "scene3d" } },backdrop:card.map { c in kept.contains { $0.intersects(c) } } ?? false)
             earlier += r.steps[..<index].enumerated().map { view.render(Self.expandClicks($0.element.shapes,progress:.max,from:nil),animate:false,previous:nil,append:true,parts:parts,occupied:textObstacles,dim:true,step:$0.offset) }.filter { !$0.isNull }
             if let boardFrame { view.renderBoard(boardFrame,lines,current:index,animate:animate) }
             for (i,shape) in shapes.enumerated() where shape.kind == "text" {
@@ -3104,7 +3114,7 @@ final class ScreenDrawing {
             } else { view.hideSketch() }
             let scenes = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "scene3d" }.compactMap(\.text) }
             if let base = r.card, !scenes.isEmpty, view.display.intersects(Self.rect(base)) {
-                view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base))
+                view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base),keepOut:kept)
                 if shapes.contains(where: { $0.kind == "scene3d" }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideScene() }
         }
