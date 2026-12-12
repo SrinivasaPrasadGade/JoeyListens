@@ -873,7 +873,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Step 1 opens with a title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="24">. Later sketches add only the new parts. Under 3KB each; no images, scripts, styles or gradients.
 - A machine, organ or object whose depth matters, when they ask for 3D: [DRAW:3d {{json}}] instead of sketch. Build it like a teacher at a board, a few parts per sentence: the first tag (with "title") is the rough body, each later sentence's tag adds only the 1-4 parts or arrows it names, in the order you explain. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, chambers, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles, cones), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, fins, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z; "group" moves shapes of one part together. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. "xray":true makes an outer body see-through so what's inside shows. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "solid":[id] (x-ray turns solid), "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Model each part's true silhouette as an illustrator would, never a plain ball or box standing in for a named part. Under 30 parts; one JSON line; short labels on main parts. A heart, sentence by sentence: {{"title":"Heart","parts":[{{"id":"body","shape":"blob","size":[0.5],"balls":[[-0.7,-0.3,0,1.1,1.5,1],[0.6,-0.5,0,1.2,1.7,1.05],[-0.8,1.2,0,0.8,0.7,0.8],[0.8,1.1,-0.2,0.75,0.65,0.75]],"color":"red","xray":true}}]}} · {{"parts":[{{"id":"vc","shape":"tube","size":[0.28],"path":[[-1,4,0],[-1,2.4,0.1],[-0.8,1.3,0.3]],"color":"navy","label":"Vena cava"}}],"arrows":[{{"path":[[-0.8,1.1,0.4],[-0.6,-0.2,0.5],[-0.4,-1.2,0.4]],"color":"navy","label":"Right ventricle"}}]}} · … · {{"solid":["body"],"view":"front","photo":"Heart"}}
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
-Read the picture first: mark what's there, card only when nothing is. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
+Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen (a chart, video, code, a part of a photo): put [DRAW:beside x1,y1 x2,y2] with its corners in picture pixels before the first card tag, and the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
 """
 
@@ -8769,6 +8769,31 @@ _DRAW_SCREEN = re.compile(r'\s*:\s*(?:screen\s*(\d+)|card)\s*$', re.I)
 _DRAW_SCREEN_EARLY = re.compile(r'([^:]*?)\s*:\s*(?:screen\s*(\d+)(?=[\s:]|$)|card(?=\s*(?:-?\d|:|$)))', re.I)   # "circle 315,480:screen2 16 red:label"
 _DRAW_CARD_MID = re.compile(r'\s*:\s*card\s*(?=:|$|(?:around|repeat)\b)', re.I)
 _DRAW_COPIES = re.compile(r'\b(around|repeat)\s*(\d+)\s+(-?\d+(?:\.\d+)?)\s*,\s*(-?\d+(?:\.\d+)?)', re.I)   # Plip sketch copies: gear teeth, spokes, a row
+def beside_card(subject, display, size, gap=16, margin=12, top=40, least=0.6):
+    """Where a card of size (w, h) goes next to subject [x,y,w,h] on display [x,y,w,h], all Quartz points: the side
+    with the most room (right, left, below, above on ties), shrunk to at most `least` of its size to fit there,
+    lined up with the subject and kept on the display. None when no side holds it even shrunk: the caller keeps
+    its usual spot."""
+    sx, sy, sw, sh = subject; dx, dy, dw, dh = display; w, h = size
+    x0, y0, x1, y1 = dx + margin, dy + top, dx + dw - margin, dy + dh - margin   # top: clear of the menu bar and notch
+    rooms = {'right': (x1 - (sx + sw + gap), y1 - y0), 'left': ((sx - gap) - x0, y1 - y0),
+             'below': (x1 - x0, y1 - (sy + sh + gap)), 'above': (x1 - x0, (sy - gap) - y0)}
+    best = None
+    for side, (rw, rh) in rooms.items():
+        k = min(1, rw / w, rh / h) if rw > 0 and rh > 0 else 0
+        if k >= least and (best is None or k > best[1] + 1e-9): best = (side, k)
+    if not best: return None
+    side, k = best; cw, ch = w * k, h * k
+    def clamp(v, lo, hi): return max(lo, min(v, hi))
+    if side in ('right', 'left'):
+        x = sx + sw + gap if side == 'right' else sx - gap - cw
+        y = clamp(sy + (sh - ch) / 2 if sh < ch else sy, y0, y1 - ch)
+    else:
+        y = sy + sh + gap if side == 'below' else sy - gap - ch
+        x = clamp(sx + (sw - cw) / 2, x0, x1 - cw)
+    return [x, y, cw, ch]
+
+
 CARD = (600, 380)   # a [DRAW:…:card] tag's points: a solid card on the Request screen, for an idea with nothing on screen to mark
 _DRAW_CLOSE = re.compile(r'\](?=\s)')
 _SENTENCE_END = re.compile(r'[.!?…]+["\'”’)\]]*\s|\n')
@@ -8978,6 +9003,11 @@ def parse_draw(raw):
     head = re.match(r'\s*([a-z]+)\b', body, re.I)
     shape = _DRAW_ALIASES.get(head[1].lower(), head[1].lower()) if head else ''
     if shape == 'clear': return 'clear'
+    if shape == 'beside':   # [DRAW:beside x1,y1 x2,y2]: the card goes next to this subject, never over it
+        corners = [[float(x), float(y)] for x, y in _DRAW_PAIR.findall(body[head.end():].partition(':')[0])][:2]
+        if len(corners) < 2 or screen == 'card': return None
+        (ax, ay), (bx, by) = corners
+        return {'screen': screen, 'beside': [min(ax, bx), min(ay, by), abs(bx - ax) or 1, abs(by - ay) or 1], 'shapes': []}
     if shape not in _DRAW_NEEDS: return None
     args, _, label = body[head.end():].partition(':')
     copies = _DRAW_COPIES.search(args)
@@ -9107,7 +9137,7 @@ class InlineDrawing:
     that), and [(the reply up to a new step's tag, ✎ payload)] in order, so the marks show as that sentence starts."""
     def __init__(self):
         self.guide, self.clears, self.sent, self.cache, self.snapshot, self.target = uuid.uuid4().hex, 0, [], {}, None, None
-        self.walkthrough, self.card = None, None
+        self.walkthrough, self.card, self.subject = None, None, None
 
     def screens(self):
         if self.snapshot is None:
@@ -9121,7 +9151,16 @@ class InlineDrawing:
         if tag not in self.cache:
             parsed, mappings, kept = parse_draw(tag), self.screens(), []
             log_draw_source('tag', tag, isinstance(parsed, dict) and bool(parsed.get('wait')))
-            if isinstance(parsed, dict) and parsed['screen'] == 'card' and self.card_frame(1.6 if any(s['kind'] == 'scene3d' for s in parsed['shapes']) else 1):
+            if isinstance(parsed, dict) and 'beside' in parsed:
+                if self.card is None and self.subject is None and mappings:   # only before the card is placed
+                    named = next((n for n, m in mappings.items() if m.get('name') == os.environ.get('ATTICUS_SCREEN')), None)
+                    n = str(parsed['screen'] or named or min(mappings, key=int)); m = mappings.get(n)
+                    if m:
+                        (fx, fy, fw, fh), (pw, ph) = m['frame'], m['pixels']
+                        x, y, w, h = parsed['beside']
+                        x, y = max(0, min(x, pw)), max(0, min(y, ph)); w, h = min(w, pw - x), min(h, ph - y)
+                        if w > 0 and h > 0: self.subject = ([fx + x * fw / pw, fy + y * fh / ph, w * fw / pw, h * fh / ph], [fx, fy, fw, fh])
+            elif isinstance(parsed, dict) and parsed['screen'] == 'card' and self.card_frame(1.6 if any(s['kind'] == 'scene3d' for s in parsed['shapes']) else 1):
                 x, y, w, h = self.card; k = w / CARD[0]; dx, dy, dw, dh = self.card_display
                 def place(p):   # past 600x380 the card grows to hold it (Swift cardFrame); off its display it can't be drawn
                     q = [x + p[0] * k, y + p[1] * k]
@@ -9190,6 +9229,9 @@ class InlineDrawing:
             x, y, w, h = self.card_display = frame or (0, 0, 0, 0)
             k = min(scale, (w - 64) / CARD[0], (h - 160) / CARD[1])
             self.card = [x + (w - CARD[0] * k) / 2, y + 64, CARD[0] * k, CARD[1] * k] if k > 0 else False
+            if self.card and self.subject:   # [DRAW:beside …] came first: the card sits next to its subject, on that display
+                spot = beside_card(self.subject[0], self.subject[1], (CARD[0] * k, CARD[1] * k))
+                if spot: self.card, self.card_display = spot, list(self.subject[1])
         return self.card
 
     def payload(self, steps):

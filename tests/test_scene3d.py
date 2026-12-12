@@ -331,3 +331,39 @@ return {xrayed, typing, half, written, closing, first, second, back, forward, fo
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class BesideTests(unittest.TestCase):
+    """[DRAW:beside …]: the card sits next to its subject, never over it, and stays on the display."""
+    DISPLAY = [0, 0, 1728, 1117]
+
+    def test_tag_parses_to_a_subject_box(self):
+        self.assertEqual(atticus.parse_draw('[DRAW:beside 500,300 100,100]'), {'screen': None, 'beside': [100, 100, 400, 200], 'shapes': []})
+        self.assertEqual(atticus.parse_draw('[DRAW:beside 10,10 50,60:screen 2]')['screen'], 2)
+        self.assertIsNone(atticus.parse_draw('[DRAW:beside 10,10]'))
+
+    def test_picks_the_roomiest_side_and_never_covers_the_subject(self):
+        for subject in ([40, 200, 500, 400], [1200, 200, 480, 400], [100, 60, 1500, 300], [100, 700, 1500, 380]):
+            card = atticus.beside_card(subject, self.DISPLAY, (600, 380))
+            self.assertIsNotNone(card, subject)
+            x, y, w, h = card; sx, sy, sw, sh = subject
+            self.assertTrue(x + w <= sx or x >= sx + sw or y + h <= sy or y >= sy + sh, (subject, card))
+            self.assertTrue(0 <= x and x + w <= 1728 and 40 <= y and y + h <= 1117, (subject, card))
+        self.assertEqual(atticus.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380))[0], 556)   # right of it
+
+    def test_shrinks_to_fit_or_gives_up(self):
+        w = atticus.beside_card([0, 0, 1100, 1117], self.DISPLAY, (960, 608))[2]
+        self.assertLess(w, 960); self.assertGreaterEqual(w, 960 * 0.6)
+        self.assertIsNone(atticus.beside_card([20, 50, 1690, 1050], self.DISPLAY, (600, 380)))   # full screen: usual spot
+
+    def test_an_answer_places_its_card_beside_the_subject(self):
+        root = scratch_dir(self)
+        (root / 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': self.DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}}}))
+        with patch.dict(os.environ, {'ATTICUS_ASK': str(root), 'ATTICUS_SCREEN': 'Main'}), patch.object(atticus, 'DIR', str(root)):
+            inline = atticus.InlineDrawing()
+            inline.shapes('[DRAW:beside 80,400 1080,1200]')   # pixels: 40,200 to 540,600 in points
+            inline.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
+            self.assertEqual(inline.card[:3], [556, 200, 600])
+            plain = atticus.InlineDrawing()
+            plain.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
+            self.assertEqual(plain.card[0], (1728 - 600) / 2)   # no subject: the usual spot
