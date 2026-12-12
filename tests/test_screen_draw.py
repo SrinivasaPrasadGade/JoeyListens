@@ -367,7 +367,7 @@ class DrawingTests(unittest.TestCase):
         drawing = atticus.system_prompt(atticus.ASK_FIRST,'sonnet')
         self.assertIn('[DRAW:shape points style:label]',drawing)
         aloud = len(atticus.READ_ALOUD)   # read answers aloud is on by default (Nov 17, 2026)
-        self.assertLessEqual(len(drawing.replace(atticus.ME,installed)),11500+85+aloud)   # the model that draws carries the tag grammar; +85: charts graph line
+        self.assertLessEqual(len(drawing.replace(atticus.ME,installed)),17000)   # the model that draws carries the tag grammar; raised Dec 12, 2026 for 3D scenes and [DRAW:beside] (about 4,250 tokens, cached across asks)
         prompt = atticus.system_prompt(atticus.ASK_FIRST)
         self.assertNotIn('[DRAW:',prompt)
         self.assertLessEqual(len(prompt.replace(atticus.ME,installed)),10050+aloud)   # +50 for the send-to-running-input rule (1.3.2)
