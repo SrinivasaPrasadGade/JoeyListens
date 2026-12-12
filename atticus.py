@@ -3801,7 +3801,7 @@ def picture_window_path():
 
 def screen_map():
     """What is where on screen (Atticus --map): [{kind, rect, text?, front?}] in Quartz points, [] when the helper can't say."""
-    try: r = subprocess.run([APP, '--map'], capture_output=True, text=True, timeout=1.5)
+    try: r = subprocess.run([APP, '--map'], capture_output=True, text=True, timeout=3)   # ~1 s is the helper starting; it runs while the screens are captured
     except (OSError, subprocess.TimeoutExpired): return []
     try: found = json.loads(r.stdout or '{}').get('regions', [])
     except ValueError: return []
