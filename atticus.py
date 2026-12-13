@@ -9080,6 +9080,7 @@ def _ref_folder():
 def ref_cli(query):
     """--ref "<what>": the best freely licensed diagrams, a numbered sheet of them to Read, and how to pick one."""
     from concurrent.futures import ThreadPoolExecutor
+    if not pref('sketchRefs', True): return 'References are off in Settings: draw it from what you know.'
     query = ' '.join(query.split())[:120]
     if not query: return 'usage: --ref "<what to find a diagram of>"'
     try: found = ref_search(query)[:4]
@@ -10186,7 +10187,13 @@ def card_note():
     sketches = [t for t in last['tags'] if re.match(r'\[\s*DRAW\s*:\s*sketch\b', t, re.I)]
     if sketches:
         title = re.search(r'<text\b[^>]*>([^<]{1,60})</text>', sketches[0])
-        bits.append('a sketch' + (f' "{" ".join(title[1].split())}"' if title else '') + f' in {len(sketches)} layer{"s" if len(sketches) > 1 else ""}')
+        names = []
+        for t in sketches:   # its names, as [DRAW:part …] must give them: <text data-at>Name</text> and code's name('Name', …)
+            for n in re.findall(r'<text\b[^>]*\bdata-at=[^>]*>([^<]{1,40})</text>', t) + re.findall(r'''\bname\(\s*\\?["']([^"'\\]{1,40})''', t):
+                if (n := ' '.join(html.unescape(n).split())) and n not in names: names.append(n)
+        refs = sorted({r for t in sketches for r in re.findall(r'\br\d{1,2}\b', ''.join(re.findall(r'"refs"\s*:\s*\[[^\]]*\]', t)))})
+        bits.append('a sketch' + (f' "{" ".join(title[1].split())}"' if title else '') + f' in {len(sketches)} layer{"s" if len(sketches) > 1 else ""}'
+                    + (f', names: {_short(", ".join(names), 400)}' if names else '') + (f', drawn on {", ".join(refs)}' if refs else ''))
     if marks := len(last['tags']) - len(sketches): bits.append(f'{marks} :card mark tag{"s" if marks > 1 else ""}')
     failed = card_errors(last)
     if not bits and not failed: return ''

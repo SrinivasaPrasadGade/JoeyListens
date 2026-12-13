@@ -443,5 +443,31 @@ class SketchPromptTests(unittest.TestCase):
         self.assertEqual(atticus.label('Bash', {'command': atticus.shlex.quote(atticus.ME) + ' --sketch-help'}), 'Getting ready to draw')
 
 
+class SettingsTests(unittest.TestCase):
+    def test_both_switches_exist_and_default_on(self):
+        src, page = (ROOT / 'Atticus.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
+        self.assertIn('"sketchReview": true, "sketchRefs": true', src)
+        self.assertIn('data-k="sketchReview"', page)
+        self.assertIn('data-k="sketchRefs"', page)
+
+    def test_references_off_never_searches(self):
+        with patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchRefs' else d), patch.object(atticus, 'ref_search') as search:
+            self.assertIn('off in Settings', atticus.ref_cli('heart'))
+            search.assert_not_called()
+
+    def test_review_off_never_checks(self):
+        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), \
+                patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
+            self.assertFalse(atticus.sketch_review_on())
+
+    def test_a_follow_up_knows_the_sketch_names_and_references(self):
+        tags = ['[DRAW:sketch <svg viewBox="0 0 600 380"><text x="30" y="50">Title</text><text data-at="1,2">Left part</text></svg>]',
+                '[DRAW:sketch {"code":"name(\'Middle\', [1,2]); name(\\"Right\\", [3,4]);","refs":["r2"]}]']
+        with patch.object(atticus, 'last_card', return_value={'layers': [], 'tags': tags}):
+            note = atticus.card_note()
+        self.assertIn('names: Left part, Middle, Right', note)
+        self.assertIn('drawn on r2', note)
+
+
 if __name__ == '__main__':
     unittest.main()
