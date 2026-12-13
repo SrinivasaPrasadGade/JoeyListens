@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 import atticus
 from tests import scratch_dir
-from tests.test_scene3d import run_page
+from tests.test_scene3d import HARNESS, run_page
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -217,6 +217,79 @@ class SwiftCardKindTests(unittest.TestCase):
             self.assertIn(kind, src)
         self.assertIn('(1...(r.card == nil ? 12 : 24))', src)
         self.assertIn('view.focusSketch(', src)
+
+
+def run_sketch_posts(test, script):
+    """The sketch page in a hidden WebKit view: the script's result and what the page posted to the app."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, binary, html = Path(tmp, 'h.swift'), Path(tmp, 'h'), Path(tmp, 'page.html')
+        src.write_text(HARNESS.replace('name: "scene3d"', 'name: "sketch"')); html.write_text(sketch_page())
+        built = subprocess.run(['swiftc', str(src), '-o', str(binary)], capture_output=True, text=True)
+        test.assertEqual(built.returncode, 0, built.stderr)
+        run = subprocess.run([str(binary), str(html), script, str(Path(tmp, 'shot.png'))], capture_output=True, text=True, timeout=90)
+    test.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+    got = json.loads(run.stdout.strip().splitlines()[-1])
+    return got['result'], got['posts']
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS WebKit page check')
+class SketchCodePageTests(unittest.TestCase):
+    def test_sketch_code_runs_walled_off_keeps_its_state_and_a_runaway_step_is_stopped(self):
+        probe = ("S.k = 7; text(30, 40, [typeof window, typeof document, typeof webkit, typeof fetch, typeof importScripts === 'function' ? 'x' : 'y'].join('/'));"
+                 "path(ellipse(300, 200, 80, 60), {closed: true, fill: '#bfdbfe'});")
+        steps = [{'code': probe}, {'code': 'while (true) {}'}, {'code': "name('After', [300, 200]); path([[300 - S.k, 200], [300 + S.k, 200]]);"},
+                 {'code': 'this is not javascript'}, {'code': 'for (let i = 0; i < 700; i++) path([[i % 600, 10], [i % 600, 20]]);'}]
+        got, posts = run_sketch_posts(self, f"""
+const L = {json.dumps(steps)}, t0 = performance.now();
+for (let i = 1; i <= L.length; i++) sketch.show(L.slice(0, i), false);
+await sketch.settled();
+let net = 'blocked'; try {{ await fetch('https://example.com/'); net = 'open'; }} catch (e) {{}}
+return {{words: [...document.querySelectorAll('#out text')].map(t => t.textContent), named: sketch.named().map(n => n.name), layers: sketch.state().layers,
+         secs: (performance.now() - t0) / 1000, net}};""")
+        self.assertIn('undefined/undefined/undefined/function/x', got['words'])   # no page, no app bridge in the sandbox (fetch exists, but the CSP blocks it)
+        self.assertEqual(got['net'], 'blocked')
+        self.assertIn('After', got['named'])   # the step after the runaway one still ran, with S from the first
+        self.assertEqual(got['layers'], 5)   # every step keeps its place, failed ones draw nothing
+        self.assertLess(got['secs'], 30)
+        failures = [p for p in posts if isinstance(p, dict) and p.get('kind') == 'error']
+        self.assertEqual(sorted(p['step'] for p in failures), [2, 4, 5])   # the loop, the bad code and the 700 shapes each said why, once
+        self.assertTrue(any('ran over' in p['error'] for p in failures))
+        self.assertTrue(any('600 shapes' in p['error'] for p in failures))
+
+    def test_a_code_step_draws_on_by_hand_after_the_last_one(self):
+        a = {'code': "path(ellipse(200, 200, 60, 60), {closed: true});"}
+        b = {'code': "path(ellipse(400, 200, 60, 60), {closed: true});"}
+        got, _ = run_sketch_posts(self, f"""
+sketch.show([{json.dumps(a)}], true); await sketch.settled(); const one = sketch.state();
+sketch.show([{json.dumps(a)}, {json.dumps(b)}], true); await sketch.settled(); const two = sketch.state();
+sketch.show([{json.dumps(a)}, {json.dumps(b)}], true); await sketch.settled(); const again = sketch.state();
+return {{one, two, again}};""")
+        self.assertEqual(got['two']['layers'], 2)
+        self.assertGreater(got['two']['ends'], got['one']['ends'] + 0.3)   # drawn on after the first, not snapped
+        self.assertEqual(got['again'], got['two'])   # the same steps again change nothing
+
+
+class SketchCodeTagTests(unittest.TestCase):
+    def test_a_code_step_is_checked_json_with_its_newlines_and_brackets(self):
+        code = 'for (let i = 0; i < 3; i++) {\n  path([[i, 0], [i, 9]]);\n}\nname("Rib [1]", [1, 2]);'
+        tag = '[DRAW:sketch ' + json.dumps({'code': code}) + ']'
+        got = atticus.parse_draw(tag)
+        self.assertEqual(got['shapes'][0]['kind'], 'svgcode')
+        self.assertEqual(json.loads(got['shapes'][0]['text']), {'code': code})
+        self.assertEqual(atticus._draw_end(tag + ' After.'), len(tag))   # a "]" inside the code's strings is no end
+        self.assertIsNone(atticus._draw_end(tag[:40]))   # still arriving
+        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"code": ""}]'))
+        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"code": "' + 'x' * (atticus.SKETCH_CODE_MAX + 1) + '"}]'))
+        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"nocode": 1}]'))
+
+    def test_literal_newlines_in_the_code_are_fine(self):   # models often write the code across lines inside its JSON string
+        got = atticus.parse_draw('[DRAW:sketch {"code":"path([[1,1],[2,2]]);\nname(\'A\', [1,1]);"}]')
+        self.assertEqual(json.loads(got['shapes'][0]['text'])['code'], "path([[1,1],[2,2]]);\nname('A', [1,1]);")
+
+    def test_a_failed_code_step_is_told_to_the_next_prompt(self):
+        scratch = scratch_dir(self)
+        (scratch / 'sketch-errors.json').write_text(json.dumps([{'time': __import__('time').time(), 'step': 2, 'error': 'ReferenceError: foo is not defined', 'code': 'foo()'}]))
+        self.assertTrue(any('sketch step' in e and 'foo is not defined' in e for e in atticus.card_errors({'errors': []})))
 
 
 class SketchTagTests(unittest.TestCase):

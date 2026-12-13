@@ -1677,7 +1677,19 @@ final class SketchWeb: WKWebView, WKScriptMessageHandler {
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if let text = message.body as? String, text.hasPrefix("error: ") { NSLog("Sketch: %@", String(text.dropFirst(7).prefix(300))); return }   // one shape the page skipped
+        if let body = message.body as? [String:Any], body["kind"] as? String == "error", let error = body["error"] as? String {   // a step's code failed
+            Self.recordFailure(step: body["step"] as? Int ?? 0, error: error, code: body["code"] as? String ?? ""); return
+        }
+        guard message.body as? String == "ready" else { return }
         ready = true; if let js = pending { pending = nil; run(js) }
+    }
+    // A sketch step whose code failed in the page: atticus.py tells the next prompt and the look at the sketch, so it gets redrawn.
+    static let failures = (Prefs.path as NSString).deletingLastPathComponent + "/sketch-errors.json"
+    static func recordFailure(step: Int, error: String, code: String) {
+        NSLog("Sketch step %d failed: %@", step, String(error.prefix(300)))
+        var list = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: failures)))) as? [[String:Any]]) ?? []
+        list.append(["time": Date().timeIntervalSince1970, "step": step, "error": String(error.prefix(320)), "code": String(code.prefix(120))])
+        if let data = try? JSONSerialization.data(withJSONObject: Array(list.suffix(6))) { try? data.write(to: URL(fileURLWithPath: failures), options: .atomic) }
     }
 }
 // `Atticus --render-sketch <out.png> <steps.json> [--grid]`: a card's sketch as the pen leaves it, on the dark card, 1200 px

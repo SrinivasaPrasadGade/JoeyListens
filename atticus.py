@@ -9684,22 +9684,25 @@ def save_card(layers, tags, errors=()):
         with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers, 'tags': tags, 'errors': list(errors)[-6:]}, f)
         os.replace(tmp, path)
         if not layers and not tags:   # a new card: the page's failures on the old one are history
-            try: os.remove(os.path.join(DIR, CARD_ERRORS))
-            except OSError: pass
+            for name in (CARD_ERRORS, SKETCH_ERRORS):
+                try: os.remove(os.path.join(DIR, name))
+                except OSError: pass
     except OSError: pass
 
 
 CARD_ERRORS = 'scene3d-errors.json'   # steps whose code failed in the card page (Atticus.app writes it)
+SKETCH_ERRORS = 'sketch-errors.json'   # sketch steps whose code failed in the sketch page (Atticus.app writes it)
 
 
 def card_errors(last):
     """What did not draw on the last card, its own reasons: dropped tags (here) and code that failed in the page (the app)."""
     out = [e for e in last.get('errors') or [] if isinstance(e, str)]
-    try:
-        with open(os.path.join(DIR, CARD_ERRORS)) as f: page = json.load(f)
-        out += [f'a step\'s code failed: {e["error"]}' + (f' (code starting {json.dumps(e["code"][:60], ensure_ascii=False)})' if e.get('code') else '')
-                for e in page if isinstance(e, dict) and isinstance(e.get('error'), str) and time.time() - float(e.get('time', 0)) < 600][-4:]
-    except (OSError, ValueError, TypeError): pass
+    for name, what in ((CARD_ERRORS, 'a step\'s code'), (SKETCH_ERRORS, 'a sketch step\'s code')):
+        try:
+            with open(os.path.join(DIR, name)) as f: page = json.load(f)
+            out += [f'{what}{" (step " + str(e["step"]) + ")" if e.get("step") else ""} failed: {e["error"]}' + (f' (code starting {json.dumps(e["code"][:60], ensure_ascii=False)})' if e.get('code') else '')
+                    for e in page if isinstance(e, dict) and isinstance(e.get('error'), str) and time.time() - float(e.get('time', 0)) < 600][-4:]
+        except (OSError, ValueError, TypeError): pass
     return [_short(e, 300) for e in out][-6:]
 
 

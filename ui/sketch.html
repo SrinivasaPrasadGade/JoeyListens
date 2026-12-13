@@ -1,6 +1,8 @@
 <!doctype html>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:">
+<!-- 'unsafe-eval' and blob: workers: a sketch step written as code runs in a Web Worker made here (sketchSandbox), which has no
+     page, no window.webkit and, under default-src 'none', no network. The page itself never evaluates a string. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; font-src data:">
 <!-- A card's illustration: the model's SVG redrawn by hand. Rough.js (MIT) roughens every outline and fill,
      perfect-freehand (MIT) gives each stroke a pen's pressure, Caveat (OFL) writes the words; strokes draw on one by one. -->
 <style>
@@ -446,11 +448,166 @@ function focus(names) {
   return found;
 }
 
+// ---------- a sketch step as the model's own drawing code, in a sandbox ----------
+// [DRAW:sketch {"code": …}]: the code runs in a Web Worker made here, with no page, no window.webkit and (default-src
+// 'none') no network. All it can do is hand back SVG text, which goes through parse() and clean() like any sketch, so
+// the pen draws it by hand. One worker per card keeps S between steps; a step that runs too long has its worker stopped,
+// and a fresh one runs the card's earlier steps again first. Its helpers are listed in atticus.py's --sketch-help.
+function sketchSandbox() {   // runs inside the worker
+  const S = {}, MAX = 600;
+  let out = null, packs = {}, spots = {}, seed = 1;
+  Math.random = () => (seed = seed * 16807 % 2147483647) / 2147483647;   // the same picture every time the card is drawn
+  const fin = (v, what) => { v = +v; if (!Number.isFinite(v)) throw new Error((what || 'a number') + ' is not a finite number'); return Math.round(v * 100) / 100; };
+  const P = p => { if (!Array.isArray(p) || p.length < 2) throw new Error('a point is [x, y]'); return [fin(p[0], 'x'), fin(p[1], 'y')]; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  const attrs = o => Object.entries(o).filter(([k, v]) => v != null && v !== '' && /^[a-z][a-z-]*$/i.test(k)).map(([k, v]) => ` ${k}="${esc(v)}"`).join('');
+  const look = (o = {}) => ({ fill: o.fill || 'none', stroke: o.stroke === undefined ? '#e5e7eb' : o.stroke || 'none', 'stroke-width': o.width ?? (o.fill ? 2.5 : 3), opacity: o.opacity, 'stroke-dasharray': o.dash });
+  const emit = s => { if (!out) throw new Error('drawing works only while its step runs'); if (out.length >= MAX) throw new Error('more than ' + MAX + ' shapes in one step'); out.push(s); };
+  const line = (pts, closed) => { const q = pts.map(P); return 'M' + q.map(p => p.join(',')).join('L') + (closed ? 'Z' : ''); };
+  function smooth(pts, closed) {   // Catmull-Rom through every point, as cubic curves
+    const q = pts.map(P), n = q.length;
+    if (n < 3) return line(q, closed);
+    const at = i => closed ? q[(i + n) % n] : q[Math.max(0, Math.min(n - 1, i))];
+    let d = 'M' + q[0].join(',');
+    for (let i = 0; i < (closed ? n : n - 1); i++) {
+      const p0 = at(i - 1), p1 = at(i), p2 = at(i + 1), p3 = at(i + 2), r = v => Math.round(v * 100) / 100;
+      d += `C${r(p1[0] + (p2[0] - p0[0]) / 6)},${r(p1[1] + (p2[1] - p0[1]) / 6)} ${r(p2[0] - (p3[0] - p1[0]) / 6)},${r(p2[1] - (p3[1] - p1[1]) / 6)} ${p2.join(',')}`;
+    }
+    return d + (closed ? 'Z' : '');
+  }
+  const ellipse = (cx, cy, rx, ry, n = 48) => Array.from({ length: n }, (_, i) => [cx + rx * Math.cos(2 * Math.PI * i / n), cy + ry * Math.sin(2 * Math.PI * i / n)]);
+  const blob = (cx, cy, rx, ry, n = 14, wobble = 0.12) => Array.from({ length: n }, (_, i) => {
+    const a = 2 * Math.PI * i / n, k = 1 + (typeof wobble === 'function' ? wobble(a, i) : (Math.random() * 2 - 1) * wobble);
+    return [cx + rx * k * Math.cos(a), cy + ry * k * Math.sin(a)];
+  });
+  const arc = (cx, cy, r, a0, a1, n = 24) => Array.from({ length: n + 1 }, (_, i) => { const a = (a0 + (a1 - a0) * i / n) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; });
+  const polar = (cx, cy, r, deg) => [cx + r * Math.cos(deg * Math.PI / 180), cy + r * Math.sin(deg * Math.PI / 180)];
+  const lerp = (a, b, t) => Array.isArray(a) ? [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t] : a + (b - a) * t;
+  const mirror = (pts, cx = 300) => pts.map(([x, y]) => [2 * cx - x, y]).reverse();
+  const bounds = pts => { const xs = pts.map(p => p[0]), ys = pts.map(p => p[1]); const x = Math.min(...xs), y = Math.min(...ys); return { x, y, w: Math.max(...xs) - x, h: Math.max(...ys) - y }; };
+  const center = pts => { const b = bounds(pts); return [b.x + b.w / 2, b.y + b.h / 2]; };
+  const around = (n, cx, cy, r, fn) => { for (let i = 0; i < n; i++) fn(polar(cx, cy, r, 360 * i / n - 90), i, 360 * i / n - 90); };
+  const row = (n, x0, x1, fn) => { for (let i = 0; i < n; i++) fn(n === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * i / (n - 1), i); };
+  // References (atticus.py --ref-pack): traced outlines, 0-1 in the source's own box, placed on the card by place().
+  const pack = id => { const p = packs[id]; if (!p) throw new Error('no reference ' + JSON.stringify(id) + ': list it in the step\'s "refs"'); return p; };
+  function place(id, box = { x: 200, y: 60, w: 200, h: 310 }) {
+    const p = pack(id), [w, h] = p.size, k = Math.min(box.w / w, box.h / h);
+    spots[id] = { k, x: box.x + (box.w - w * k) / 2, y: box.y + (box.h - h * k) / 2 };
+    return spots[id];
+  }
+  const spot = id => spots[id] || place(id);
+  const toCard = (id, pts) => { const s = spot(id), [w, h] = pack(id).size; return pts.map(([u, v]) => [s.x + u * w * s.k, s.y + v * h * s.k]); };
+  function ref(id, n) {
+    const part = pack(id).parts.find(p => p.n === n);
+    if (!part) throw new Error(`reference ${id} has no part ${n}: parts('${id}') lists them`);
+    S.__used = S.__used || {}; S.__used[id] = true;
+    return toCard(id, part.outline);
+  }
+  const parts = id => pack(id).parts.map(p => { const [x0, y0, x1, y1] = p.bbox, [a, b] = toCard(id, [[x0, y0], [x1, y1]]); return { n: p.n, hint: p.hint || '', box: { x: a[0], y: a[1], w: b[0] - a[0], h: b[1] - a[1] }, area: p.area }; });
+  const api = {
+    svg: m => emit(String(m)),
+    path: (pts, o = {}) => emit(`<path d="${(o.smooth ? smooth : line)(pts, !!o.closed)}"${attrs(look(o))}/>`),
+    shape: (d, o = {}) => emit(`<path d="${esc(d)}"${attrs(look(o))}/>`),
+    circle: (cx, cy, r, o = {}) => emit(`<circle cx="${fin(cx)}" cy="${fin(cy)}" r="${fin(r)}"${attrs(look(o))}/>`),
+    text: (x, y, s, o = {}) => emit(`<text x="${fin(x)}" y="${fin(y)}"${attrs({ 'font-size': o.size || 22, fill: o.color || '#f4f4f5', 'text-anchor': o.anchor })}>${esc(s)}</text>`),
+    name: (label, at, o = {}) => { const [x, y] = P(at); emit(`<text data-at="${x},${y}"${attrs({ 'font-size': o.size || 18, fill: o.color || '#f4f4f5' })}>${esc(label)}</text>`); },
+    smooth, mirror, ellipse, blob, arc, polar, lerp, bounds, center, around, row, ref, place, parts, S,
+  };
+  self.onmessage = e => {
+    const { n, code, step, refs } = e.data || {};
+    if (typeof code !== 'string') return;
+    Object.assign(packs, refs || {});
+    out = []; S.__used = {};
+    let msg;
+    try {
+      new Function(...Object.keys(api), 'step', '"use strict";\n' + code)(...Object.values(api), step);
+      const svg = out.join('\n');
+      if (svg.length > 300000) throw new Error('the step drew over 300 KB of SVG: use fewer points');
+      if (!out.length) throw new Error('the step drew nothing: call path(), shape(), name() or svg()');
+      msg = { n, svg, used: Object.keys(S.__used) };
+    } catch (x) { msg = { n, error: ((x && x.name) || 'Error') + ': ' + String((x && x.message) || x).slice(0, 300) }; }
+    out = null;
+    self.postMessage(msg);
+  };
+  self.postMessage({ ready: true });
+}
+const BOX = { worker: null, live: [], waiting: null, n: 0, cache: new Map() }, STEP_SECS = 3, BOOT_SECS = 6;
+function bootSandbox() {
+  BOX.worker?.terminate(); BOX.live = [];
+  const w = BOX.worker = new Worker(URL.createObjectURL(new Blob(['(' + sketchSandbox.toString() + ')();'], { type: 'text/javascript' })));
+  w.onmessage = e => { const got = e.data, wait = BOX.waiting; if (wait && got && (got.ready ? wait.boot : got.n === wait.n)) { BOX.waiting = null; wait.done(got); } };
+  w.onerror = e => { e.preventDefault?.(); const wait = BOX.waiting; if (wait) { BOX.waiting = null; wait.done({ error: 'Error: ' + (e.message || 'the code stopped') }); } };
+  return ask({ boot: true }, BOOT_SECS);
+}
+function ask(wait, secs, message) {   // one answer from the worker, or an error once its time is up (and the worker goes)
+  return new Promise(done => {
+    const timer = setTimeout(() => {
+      if (BOX.waiting !== wait) return;
+      BOX.waiting = null; BOX.worker?.terminate(); BOX.worker = null; BOX.live = [];
+      done({ error: wait.boot ? 'Error: the sketch sandbox did not start' : `Error: the step's code ran over ${STEP_SECS} s and was stopped` });
+    }, secs * 1000);
+    BOX.waiting = { ...wait, done: got => { clearTimeout(timer); done(got); } };
+    wait = BOX.waiting;
+    if (message) BOX.worker.postMessage(message);
+  });
+}
+const canon = v => Array.isArray(v) ? '[' + v.map(canon).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).sort().map(k => JSON.stringify(k) + ':' + canon(v[k])).join(',') + '}' : JSON.stringify(v);
+async function runCode(before, step, n) {   // a code step's SVG after the code steps `before`, from the cache or the worker
+  const key = before.map(canon).join('\u0000') + '\u0001' + canon(step);
+  if (BOX.cache.has(key)) return BOX.cache.get(key);
+  const same = BOX.worker && BOX.live.length === before.length && before.every((c, i) => canon(c) === BOX.live[i]);
+  if (!same) {   // a new card, or the worker was stopped: a fresh one runs the earlier steps again first
+    const booted = await bootSandbox(); if (booted.error) return booted;
+    for (const [i, c] of before.entries()) {
+      const k = ++BOX.n, r = await ask({ n: k }, STEP_SECS, { n: k, code: c.code, step: i + 1, refs: c.refs });
+      if (r.error) return { error: 'Error: an earlier step no longer runs' };
+      BOX.live.push(canon(c));
+    }
+  }
+  const k = ++BOX.n, got = await ask({ n: k }, STEP_SECS, { n: k, code: step.code, step: n, refs: step.refs });
+  const result = got && typeof got.svg === 'string' ? { svg: got.svg, used: Array.isArray(got.used) ? got.used : [] } : { error: String(got?.error || 'Error: no answer').slice(0, 320) };
+  if (!result.error) BOX.live.push(canon(step));
+  BOX.cache.set(key, result);
+  if (BOX.cache.size > 64) BOX.cache.delete(BOX.cache.keys().next().value);
+  return result;
+}
+const told = new Set();   // a failed step is said once, not on every redraw
+const failed = (n, error, code) => {
+  const k = n + '\u0000' + error + '\u0000' + code; if (told.has(k)) return; told.add(k);
+  window.webkit?.messageHandlers.sketch?.postMessage({ kind: 'error', step: n, error: String(error).slice(0, 320), code: String(code || '').slice(0, 120) });
+};
+// Every step as SVG text: a code step is run (or found in the cache); one that fails draws nothing and says why. A step
+// drawn on a reference carries its credit, once per card.
+async function resolveSteps(items) {
+  const texts = [], before = [], credited = new Set();
+  for (const [i, item] of items.entries()) {
+    if (typeof item === 'string') { texts.push(item); continue; }
+    if (!item || typeof item.code !== 'string') { texts.push(`<svg xmlns="${NS}" viewBox="${view}"></svg>`); continue; }
+    const r = await runCode(before.slice(), item, i + 1);
+    if (r.error) { failed(i + 1, r.error, item.code); texts.push(`<svg xmlns="${NS}" viewBox="${view}"></svg>`); continue; }
+    before.push(item);
+    const credit = r.used.filter(id => !credited.has(id) && item.refs?.[id]?.source).map(id => { credited.add(id); return item.refs[id].source; })
+      .map(s => `<text x="592" y="373" font-size="11" fill="#9ca3af" text-anchor="end">${String('Based on ' + [s.title, s.artist, s.license].filter(Boolean).join(' · ') + ' · Wikimedia Commons').replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' })[c]).slice(0, 140)}</text>`).join('');
+    texts.push(`<svg xmlns="${NS}" viewBox="${view}">${r.svg}${credit}</svg>`);
+  }
+  return texts;
+}
+const ready = items => items.every(s => typeof s === 'string');
+
+let busy = Promise.resolve(), queued = 0;   // code steps run first, in order: shows wait their turn behind them
+
 window.sketch = {
   // svgs: every step's illustration so far. The same list again (a redraw) changes nothing, so a half-drawn step keeps
   // drawing; one more (the next step) draws on after what is still being drawn; anything else (Back, a new picture)
   // starts over with the earlier steps shown at once and the last drawn on when animate is set.
+  // svgs: each step's SVG text, or a code step {"code", "refs"} that the sandbox turns into SVG text first.
   show(svgs, animate, box) {
+    if (!queued && ready(svgs)) return sketch.draw(svgs, animate, box);
+    queued++;
+    busy = busy.then(async () => { try { sketch.draw(await resolveSteps(svgs), animate, box); } catch (e) { report('code: ' + e.message); } finally { queued--; } });
+    return ends;
+  },
+  draw(svgs, animate, box) {
     box = box || '0 0 600 380';
     const keys = svgs.map(s => typeof s === 'string' ? s : JSON.stringify(s));
     if (box === view && keys.length === shown.length && keys.every((s, i) => s === shown[i]) && out.childNodes.length) return ends;
@@ -472,7 +629,7 @@ window.sketch = {
   names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
   // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.
   named: () => labels.filter(l => l.name).map(l => ({ name: l.name, box: [l.x, l.y, l.w, l.h].map(v => Math.round(v)), ...(l.at ? { at: l.at.map(v => Math.round(v)) } : {}) })),
-  settled: () => Promise.resolve(ends),   // every step built (a code step runs first): what a picture of the card waits for
+  settled: () => busy.then(() => ends),   // every step built (a code step runs first): what a picture of the card waits for
   // Atticus --render-sketch: the dark dotted card under the drawing, and for the model's own review a faint grid every
   // 50 card units with its numbers, so it can say where a part should go.
   paper(grid) {
