@@ -469,5 +469,15 @@ class SettingsTests(unittest.TestCase):
         self.assertIn('drawn on r2', note)
 
 
+class InkTests(unittest.TestCase):
+    def test_words_without_a_colour_get_the_light_ink(self):   # live eval Dec 13: names with no fill came out black on the dark card
+        page = (ROOT / 'ui/sketch.html').read_text()
+        self.assertIn("t.setAttribute('fill', '#f4f4f5')", page)
+        self.assertIn("!t.closest('[fill]')", page)   # a colour the model gave, on the word or its group, is kept
+
+    def test_the_prompt_leaves_room_for_names(self):
+        self.assertIn('the figure within x 150-450 so names fit beside it', atticus.DRAWING)
+
+
 if __name__ == '__main__':
     unittest.main()

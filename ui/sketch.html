@@ -72,6 +72,8 @@ const report = why => window.webkit?.messageHandlers.sketch?.postMessage('error:
 const clean = src => {
   src.querySelectorAll('script,foreignObject,image,use,a,animate,animateTransform,animateMotion,set,style,iframe').forEach(e => e.remove());
   [src, ...src.querySelectorAll('*')].forEach(e => [...e.attributes].forEach(a => { if (/^on/i.test(a.name) || /href/i.test(a.name) || /url\(\s*['"]?(?!#)/i.test(a.value)) e.removeAttribute(a.name); }));
+  // words with no colour of their own (on them or a group round them) would be black on the dark card: the card's light ink
+  src.querySelectorAll('text').forEach(t => { if (!t.closest('[fill]') && !/(^|;)\s*fill\s*:/.test(t.getAttribute('style') || '')) t.setAttribute('fill', '#f4f4f5'); });
   return src;
 };
 

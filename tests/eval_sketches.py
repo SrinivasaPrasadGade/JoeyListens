@@ -58,7 +58,7 @@ def live(question, review=False):
     """The real model's answer to the question, drawn as Atticus would: its sketch steps, its words, and the review's fixes."""
     sys.path.insert(0, str(ROOT))
     import atticus
-    system = atticus.system_prompt(False, 'opus')
+    system = atticus.system_prompt(atticus.ASK_FIRST, 'opus')
     started = time.monotonic()
     p = subprocess.run(['claude', '-p', '--model', 'opus', '--system-prompt', system, '--tools', '', '--output-format', 'json', question],
                        capture_output=True, text=True, timeout=600)
