@@ -7716,7 +7716,7 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
     def close_input():
         try: p.stdin.close()
         except (OSError, ValueError, AttributeError): pass
-    inline = InlineDrawing() if pref('draw', True) else None   # its [DRAW:…] tags
+    inline = InlineDrawing(task, walkthrough) if pref('draw', True) else None   # its [DRAW:…] tags
     spoken_shown = ''
     streams = os.environ.get('ATTICUS_UI') == '1' and pref('showAnswers', 'stream') != 'once'   # Settings › Show answers: All at once
     speaks = os.environ.get('ATTICUS_UI') == '1' and pref('speak', True)
@@ -7749,7 +7749,7 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
                 if TURN and '_monotonic' in TURN and delta: TURN.setdefault('first_token_secs', round(time.monotonic() - TURN['_monotonic'], 3))
                 if event.get('type') == 'message_start' or block.get('type') == 'tool_use':   # a tool call: the text before it was a note
                     live = None if block.get('type') == 'tool_use' else ''
-                    inline = InlineDrawing() if pref('draw', True) else None
+                    inline = InlineDrawing(task, walkthrough) if pref('draw', True) else None
                     if shown: say('…', ''); shown = ''
                     if spoken_shown: say('♬!', ''); spoken_shown = ''
                 elif delta.get('type') == 'text_delta' and isinstance(delta.get('text'), str) and not walkthrough:
@@ -8842,7 +8842,7 @@ _DRAW_NEEDS = {'clicks': 2, 'move': 2, 'flow': 2, 'arrow': 2, 'line': 2, 'curve'
 _GUIDE_START = re.compile(r'\[\s*(?:(?:DRAW|STEPS?|PLAN)\s*(?::|$)|DONE\s*(?:\]|$))', re.I)
 _DRAW_PARTIAL = re.compile(r'\[\s*(?:D(?:R(?:A(?:W)?)?|O(?:N(?:E)?)?)?|S(?:T(?:E(?:P(?:S)?)?)?)?|P(?:L(?:A(?:N)?)?)?)?\s*$', re.I)   # a tag's first characters, still arriving
 _DRAW_WHOLE = re.compile(r'\[\s*DRAW\s*:(.*)\]', re.I | re.S)
-_DRAW_CARD_KIND = re.compile(r'\[\s*DRAW\s*:\s*(?:3d|sketch)\b', re.I)   # a 3D or sketch tag: never a clear, never a click to wait for
+_DRAW_CARD_KIND = re.compile(r'\[\s*DRAW\s*:\s*(?:3d|sketch|part)\b', re.I)   # a 3D, sketch or part tag: never a clear, never a click to wait for
 
 
 def _draw_clear(tag):
@@ -8926,7 +8926,7 @@ def _draw_end(raw, final=False):
     """Where the [DRAW:…] tag at raw[0] ends: balanced brackets first; a label with an unclosed one ("[0, 1)") ends at
     the first "]" before a space once 60 more characters (or a line) have arrived. None while it may still be arriving."""
     depth, quoted, escaped = 0, False, False
-    json_body = bool(re.match(r'\[\s*DRAW\s*:\s*3d\s*\{', raw, re.I))   # a 3D tag's JSON: brackets inside its strings (code) don't count
+    json_body = bool(re.match(r'\[\s*DRAW\s*:\s*(?:3d|sketch|fix\s+\d+)\s*\{', raw, re.I))   # a JSON body (3D, sketch code): brackets inside its strings don't count
     for i, c in enumerate(raw):
         if quoted:
             if escaped: escaped = False
@@ -8961,6 +8961,26 @@ def _drawing_parts(raw, final=False):
         if tags[-1][1:-1].strip().upper() == 'DONE': chunks.append(''); break
         if '`' in tags[-1]: plain = plain[:pos] + _code_mask(raw[pos:])   # a backtick in a tag's code is not the start of inline code after it
     return chunks, tags, arriving
+
+
+SKETCH_CODE_MAX = 16000   # one sketch step's code: the page's sandbox runs it in under 3 s
+_SKETCH_REF = re.compile(r'r\d{1,2}')
+
+
+def sketch_code(text):
+    """[DRAW:sketch {"code": "…", "refs": ["r1"]}] -> {"code", "refs": {id: the traced reference it draws on}}, or None.
+    Literal newlines in the code are fine (strict=False); the page runs it in a Worker with no page, app or network."""
+    try: step = json.loads(text, strict=False)
+    except ValueError: return None
+    if not isinstance(step, dict) or not isinstance(step.get('code'), str) or not step['code'].strip() or len(step['code']) > SKETCH_CODE_MAX: return None
+    wanted = [r for r in step.get('refs') or [] if isinstance(r, str) and _SKETCH_REF.fullmatch(r)][:3]
+    refs = {r: pack for r in wanted if (pack := ref_pack_for(r, step['code']))}
+    return {'code': step['code'], **({'refs': refs} if refs else {})}
+
+
+def ref_pack_for(ref, code):
+    """A traced reference (--ref-pack) from this ask's folder, with only the parts the code uses; None when there is none."""
+    return None
 
 
 def sketch_svg(body):
@@ -9493,9 +9513,16 @@ def parse_draw(raw, active=None):
     whole = _DRAW_WHOLE.fullmatch(raw.strip())
     if not whole: return None
     body, screen = whole[1], None
+    if re.match(r'\s*sketch\s*\{', body, re.I):   # [DRAW:sketch {"code":…}]: a sketch step as the model's own drawing code, run walled off by the card page
+        step = sketch_code(body[body.index('{'):])
+        return {'screen': 'card', 'shapes': [{'kind': 'svgcode', 'text': json.dumps(step, separators=(',', ':'))}]} if step else None
     if re.match(r'\s*sketch\b', body, re.I):   # [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>]: a card illustration, drawn by hand in ui/sketch.html
         svg = sketch_svg(body)
         return {'screen': 'card', 'shapes': [{'kind': 'svg', 'text': svg}]} if svg else None
+    if part := re.match(r'\s*part\b\s*:?(.*)$', body, re.I | re.S):   # [DRAW:part Liver, Bile duct]: the explanation's sentence lights those parts of the sketch
+        names = [_short(' '.join(n.split()).strip(' "\''), 40) for n in re.split(r'[,;|]', part[1])]
+        names = [n for n in names if n][:8]
+        return {'screen': 'card', 'shapes': [{'kind': 'svgfocus', 'text': json.dumps(names, ensure_ascii=False)}]} if names else None
     if re.match(r'\s*3d\s*\{', body, re.I):   # [DRAW:3d {"parts":[…]}]: a 3D scene on the card, ui/scene3d.html
         scene = scene3d(body, active)
         if not scene: log_draw_source('scene3d_dropped', f'{len(body)} chars: {body[:300]}')   # the old scene would stay: say why
@@ -9846,6 +9873,96 @@ def scene_fix(title, code, error=None, shot=None, model=None):
     return fixed
 
 
+# The look at a finished sketch (Phase 1 of things and plans/make sketches 2D better): drawing blind, the model gets names,
+# sizes and places wrong that it sees at once in a picture. Once the sketch's steps are all in, Atticus draws the card
+# offscreen (Atticus --render-sketch, the same pen), shows it to the model with each step's source, and the steps it
+# corrects take their place on the card while the pen is still drawing. The explanation after the drawing waits for it.
+SKETCH_REVIEW_SECS = 90     # one look's call: Opus, the picture and every step's source (a medium look at a 9-step body: about 35 s)
+SKETCH_REVIEW_BUDGET = 30   # a second look only when the first changed something within this many seconds: the explanation waits for it
+SKETCH_REVIEW_SYSTEM = (
+    'You check and correct the 2D teaching sketch you drew for Atticus\'s card: a 600x380 card (y down) where each step is an SVG '
+    '(or a small drawing program) that adds one part, redrawn by hand stroke by stroke on a dark sheet. A <text data-at="x,y"> is a name: '
+    'the card itself writes it beside the drawing with a thin line to x,y, so x,y must be on that part. You see the card as it came out, '
+    'with a faint grid in card units. Be strict, as a teacher checking a textbook figure before a class sees it; a first draft drawn '
+    'blind usually has several mistakes. Part by part, against the real thing: is it recognizable from its shape alone (not a blob, a '
+    'bare ellipse or a rough "U" where the real outline is distinctive)? Its true size next to its neighbours (the biggest part drawn '
+    'biggest)? Its true place and way round? Is anything hidden behind another part, missing, cut off, or crossed by a line? Does every '
+    'name\'s line land on its own part? Does each step add only its part? Redraw every step that would teach something wrong, with real '
+    'outlines (paths with curves). Reply only with the steps to replace, each whole, as [DRAW:fix N <svg viewBox="0 0 600 380">…</svg>] '
+    'or [DRAW:fix N {"code":"…"}] (N: the step number, the same form as that step), keeping every name\'s words exactly (the explanation '
+    'names them). If it is truly right, reply only [DONE]. No other words.')
+SKETCH_REVIEW_EFFORT = 'medium'
+
+
+def sketch_review_on(walkthrough=False):
+    """Settings › Check sketches (on by default): Claude only, only when the app shows the card, never in a walkthrough."""
+    return os.environ.get('ATTICUS_UI') == '1' and not walkthrough and client() == 'claude' and bool(pref('sketchReview', True))
+
+
+def sketch_render(steps, out, grid=True, focus=None):
+    """The card as the pen leaves it (Atticus --render-sketch): a 1200 px PNG at out and the page's report
+    {"names", "errors", "state"}, or None when it could not be drawn."""
+    spec = out + '.json'
+    try:
+        with open(spec, 'w') as f: json.dump({'steps': steps, **({'focus': focus} if focus else {})}, f)
+        r = subprocess.run([APP, '--render-sketch', out, spec, *(['--grid'] if grid else [])], capture_output=True, text=True, timeout=30)
+        report = json.loads(r.stdout.strip().splitlines()[-1])
+    except (OSError, ValueError, IndexError, subprocess.TimeoutExpired): return None
+    return report if isinstance(report, dict) and os.path.exists(out) else None
+
+
+def parse_fixes(reply, count):
+    """The look's corrections, [DRAW:fix N <svg…>] or [DRAW:fix N {"code":…}] -> {N: the new step (SVG text or a code dict)}.
+    A step number past the sketch, or a step that does not parse, is left out."""
+    out = {}
+    for found in re.finditer(r'\[\s*DRAW\s*:\s*fix\s+(\d{1,2})\b', reply or '', re.I):
+        end = _draw_end(reply[found.start():], final=True)
+        if not end: continue
+        n, body = int(found[1]), reply[found.end():found.start() + end - 1].strip()
+        if not 1 <= n <= count:
+            log_draw_source('review_dropped', f'step {n} of {count}'); continue
+        parsed = parse_draw('[DRAW:sketch ' + body + ']')
+        shape = parsed['shapes'][0] if isinstance(parsed, dict) and parsed.get('shapes') else None
+        if not shape or shape['kind'] not in ('svg', 'svgcode'):
+            log_draw_source('review_dropped', f'step {n}: unreadable'); continue
+        out[n] = shape['text'] if shape['kind'] == 'svg' else json.loads(shape['text'])
+    return out
+
+
+def _review_source(step):
+    if isinstance(step, str): return step
+    return json.dumps({k: v for k, v in step.items() if k != 'refs'} | ({'refs': sorted(step['refs'])} if step.get('refs') else {}), ensure_ascii=False)
+
+
+def sketch_review(question, steps, captions, folder=None, model='opus'):
+    """The model's look at its finished sketch, at most two rounds: the corrected list of steps, or None when it was right
+    (or could not be looked at). steps: SVG text or code dicts in order; captions: what each step's sentence said."""
+    if client() != 'claude' or not steps: return None
+    folder = folder or os.environ.get('ATTICUS_ASK') or tempfile.gettempdir()
+    started, current, changed = time.monotonic(), list(steps), False
+    for look in (1, 2):
+        if look == 2 and (not changed or time.monotonic() - started > SKETCH_REVIEW_BUDGET): break
+        png = os.path.join(folder, f'sketch-look-{look}.png')
+        report = sketch_render(current, png)
+        if not report: log_draw_source('review', f'look {look}: the card could not be drawn offscreen'); break
+        try:
+            with open(png, 'rb') as f: picture = base64.b64encode(f.read()).decode()
+        except OSError: break
+        listing = '\n'.join(f'Step {i} ("{_short(" ".join(str(c).split()), 80)}"): {_review_source(step)}' for i, (step, c) in enumerate(zip(current, list(captions) + [''] * len(current)), 1))
+        trouble = report.get('errors') or []
+        ask = (f'They asked: {_short(" ".join(str(question).split()), 300)}\n\nThis is your sketch as the card drew it. Its steps, in order:\n{listing}\n'
+               + (f'\nThe card could not draw some of it: {"; ".join(map(str, trouble[:6]))}\n' if trouble else '')
+               + '\nCheck it and reply with [DRAW:fix N …] for each wrong step, or [DONE].')
+        reply = _scene_call(SKETCH_REVIEW_SYSTEM, [{'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': picture}},
+                                                   {'type': 'text', 'text': ask}], model, SKETCH_REVIEW_EFFORT, SKETCH_REVIEW_SECS)
+        fixes = parse_fixes(reply, len(current))
+        log_draw_source('review', f'look {look}: {len(fixes)} step(s) fixed at {time.monotonic() - started:.1f} s' + ('' if reply else ' (no reply)'))
+        if not fixes: break
+        for n, step in fixes.items(): current[n - 1] = step
+        changed = True
+    return current if changed else None
+
+
 def card_note():
     """For the next prompt: what the last answer's card holds, so a follow-up can add to it ([DRAW:add]) by its ids.
     The answer text Earlier keeps has no tags, so without this the model can't name the parts it drew."""
@@ -9889,7 +10006,9 @@ class InlineDrawing:
     Tags with only space between them are one step; its caption is the text after them. feed() returns the reply
     with tags as line breaks, cut before a step that is not ready yet (no full sentence after it and nothing after
     that), and [(the reply up to a new step's tag, ✎ payload)] in order, so the marks show as that sentence starts."""
-    def __init__(self):
+    def __init__(self, question='', walkthrough=False):
+        self.question, self.walkthrough_run = question, walkthrough   # the ask, for the look at the sketch
+        self.review = None   # the look at the finished sketch: {'done' (Event), 'thread'}; the explanation after the drawing waits for it
         self.guide, self.clears, self.sent, self.cache, self.snapshot, self.target = uuid.uuid4().hex, 0, [], {}, None, None
         self.walkthrough, self.card, self.subject = None, None, None
         self.base_tags, self.base_layers, self.layers, self.tags = [], [], [], []   # this answer's card, kept for a follow-up
@@ -9943,7 +10062,7 @@ class InlineDrawing:
                 for shape in parsed['shapes']:
                     s = {**shape}
                     if s['kind'] == 'scene3d': s['text'] = self.scene_layer(s['text'])
-                    if s['kind'] in ('svg', 'scene3d'): kept.append(s); continue   # drawn in the card's own units by the sketch or 3D page
+                    if s['kind'] in ('svg', 'svgcode', 'svgfocus', 'scene3d'): kept.append(s); continue   # drawn in the card's own units by the sketch or 3D page
                     try:
                         if 'at' in s: s['at'] = place(s['at'])
                         if 'points' in s: s['points'] = [place(p) for p in s['points']]
@@ -9952,7 +10071,7 @@ class InlineDrawing:
                             s['rect'] = place([rx, ry]) + [rw * k, rh * k]
                         kept += drawing({'steps': [{'say': '.', 'shapes': [s]}]}, trace=True, raw_shapes=[shape])['steps'][0]['shapes']
                     except ValueError: pass
-                if kept and not self.replaying and all(s['kind'] != 'scene3d' for s in parsed['shapes']):   # kept for a follow-up's [DRAW:add]
+                if kept and not self.replaying and all(s['kind'] not in ('scene3d', 'svgfocus') for s in parsed['shapes']):   # kept for a follow-up's [DRAW:add]
                     self.tags.append(tag)
                     while len(self.tags) > 24 or len(self.tags) > 1 and sum(map(len, self.tags)) > 120000: self.tags.pop(0)
                     save_card(self.layers, self.tags, self.errors)
@@ -10056,6 +10175,53 @@ class InlineDrawing:
 
     def wait_build(self, secs=None):
         if self.build: self.build['done'].wait(SCENE_BUILD_SECS + 10 if secs is None else secs)
+        if self.review is None and self.last_steps: self.start_review(self.last_steps)   # no [DRAW:part]: the sketch is checked as the answer ends
+        if self.review: self.review['done'].wait(2 * SKETCH_REVIEW_SECS + 10 if secs is None else secs)
+
+    def sketch_shapes(self, steps):
+        """The sketch's steps as drawn so far, in order: [(shape, its sentence)] for each SVG or code step."""
+        return [(s, step['say']) for step in steps for s in step['shapes'] if s.get('kind') in ('svg', 'svgcode')]
+
+    def start_review(self, steps):
+        """The look at the finished sketch, in its own thread; it starts once per answer, and only with a sketch to look at."""
+        if self.review is not None or self.replaying: return
+        drawn = self.sketch_shapes(steps)
+        if not drawn or not sketch_review_on(self.walkthrough_run): return
+        self.review = {'done': threading.Event()}
+        self.review['thread'] = threading.Thread(target=self.run_review, args=(drawn, list(steps)), daemon=True)
+        self.review['thread'].start()
+
+    def reviewing(self, group, steps):
+        """A sentence that lights a part ([DRAW:part …]) starts the explanation: the sketch is finished, so it is checked now
+        and that sentence (and the rest) waits until its corrections are on the card. True while it must wait."""
+        if not any(s.get('kind') == 'svgfocus' for tag in group for s in self.shapes(tag)): return False
+        self.start_review(steps)
+        return self.review is not None and not self.review['done'].is_set()
+
+    def run_review(self, drawn, steps):
+        try:
+            before = [s['text'] if s['kind'] == 'svg' else json.loads(s['text']) for s, _ in drawn]
+            fixed = sketch_review(self.question, before, [say for _, say in drawn])
+            if not fixed: return
+            with self.lock:
+                tags = {id(shape): tag for tag, kept in self.cache.items() for shape in kept}
+                renamed = {}
+                for (shape, _), old, new in zip(drawn, before, fixed):
+                    if new == old: continue
+                    text = new if isinstance(new, str) else json.dumps(new, separators=(',', ':'))
+                    if tag := tags.get(id(shape)):   # a follow-up's [DRAW:add] builds on the corrected sketch
+                        source = new if isinstance(new, str) else json.dumps({'code': new['code'], **({'refs': sorted(new['refs'])} if new.get('refs') else {})}, ensure_ascii=False)
+                        renamed[tag] = '[DRAW:sketch ' + source + ']'
+                    shape.update(kind='svg' if isinstance(new, str) else 'svgcode', text=text)
+                if renamed:
+                    self.tags = [renamed.get(t, t) for t in self.tags]
+                    save_card(self.layers, self.tags, self.errors)
+                latest = list(self.last_steps)
+            if latest and (payload := self.payload(latest)): say('✎', json.dumps(payload, ensure_ascii=False))   # the card ends on the corrected sketch
+        except Exception as e:   # the draft stays: a failed look never takes the drawing down
+            log_draw_source('review', f'failed: {type(e).__name__}: {_short(str(e), 160)}')
+        finally:
+            self.review['done'].set()
 
     def with_fixes(self, steps):
         """Each fixed step's code rides after it as {"redo": key, "code"}: the page puts it in the step's place."""
@@ -10161,11 +10327,12 @@ class InlineDrawing:
         held = False   # a new model is being built: the sentences after its intro wait for it, so they explain what is there
         for n, (before, group, caption) in enumerate(groups):
             if held: out = before; break
+            if self.reviewing(group, steps): out = before; break   # the drawing is done: its explanation waits for the look at it
             if any(_draw_clear(tag) for tag in group): clears += 1; drew_before = drew_before or bool(steps); steps, befores = [], []; named = set()
             marks = [s for tag in group for s in unnamed(tag)][:40]
             if marks and self.base_tags and self.first_card_tag in group and (room := 40 - len(marks)) > 0:
                 marks = self.base_marks()[-room:] + marks   # [DRAW:add]: the last card's sketches first, so only the new one draws on
-            if marks and len(steps) < 12:
+            if marks and len(steps) < (24 if self.card else 12):   # a sketch is drawn in steps, then explained part by part
                 complete = final or n + 1 < len(groups) or arriving and bool(caption.strip())   # a tag arriving right after joins this step
                 ends = [m.end() for m in _SENTENCE_END.finditer(caption)]
                 if not complete and not ends: out = before; break   # its marks wait for a whole sentence, and so does its text

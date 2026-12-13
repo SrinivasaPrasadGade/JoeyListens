@@ -5,10 +5,13 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import atticus
+from tests import scratch_dir
 from tests.test_scene3d import run_page
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -67,6 +70,153 @@ return {{named: sketch.named(), ends: [...document.querySelectorAll('#out [data-
         far, near = sorted(line, key=lambda p: p[0])
         self.assertAlmostEqual(far[1], 280, delta=2)
         self.assertAlmostEqual(near[1], pancreas['box'][1] + pancreas['box'][3] / 2, delta=12)   # …its name's end is at the name
+
+
+BODY = ('<svg viewBox="0 0 600 380"><text x="30" y="44" font-size="30" fill="#f4f4f5">Inside</text>'
+        '<path d="M240,80 L360,80 L380,360 L220,360 Z" fill="#6b7280" stroke="#e5e7eb" stroke-width="3"/></svg>')
+ORGANS = ('<svg viewBox="0 0 600 380"><ellipse cx="270" cy="200" rx="30" ry="22" fill="#fecaca" stroke="#e5e7eb"/>'
+          '<text data-at="270,200" font-size="18" fill="#f4f4f5">Liver</text>'
+          '<circle cx="330" cy="150" r="20" fill="#fecaca" stroke="#e5e7eb"/><text data-at="330,150" font-size="18" fill="#f4f4f5">Heart</text></svg>')
+GUT = '<svg viewBox="0 0 600 380"><rect x="260" y="260" width="80" height="60" fill="#fde68a" stroke="#e5e7eb"/><text data-at="300,290" font-size="18" fill="#f4f4f5">Gut</text></svg>'
+GUT_FIXED = '<svg viewBox="0 0 600 380"><rect x="250" y="250" width="100" height="80" fill="#fde68a" stroke="#e5e7eb"/><text data-at="300,290" font-size="18" fill="#f4f4f5">Intestines</text></svg>'
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS WebKit page check')
+class FixAndFocusPageTests(unittest.TestCase):
+    def test_a_correction_keeps_what_is_right_redraws_what_is_not_drawn_yet_and_fades_in_the_rest(self):
+        got = run_page(self, sketch_page(), 'sketch', f"""
+const a = {json.dumps(BODY)}, b = {json.dumps(ORGANS)}, c = {json.dumps(GUT)}, c2 = {json.dumps(GUT_FIXED)};
+sketch.show([a], true); sketch.show([a, b], true); sketch.show([a, b, c], true);
+const before = sketch.state();
+sketch.seek(before.ends * 0.5);   // the pen is partway: the last step is not drawn yet
+const firstLayer = document.querySelector('#out > g');
+const ends = sketch.show([a, b, c2], false), after = sketch.state();
+await new Promise(r => setTimeout(r, 700));
+return {{before, after, ends, kept: document.querySelector('#out > g') === firstLayer, names: sketch.named().map(n => n.name), layers: sketch.state().layers}};""")
+        self.assertTrue(got['kept'])   # the steps before the correction are the very same drawing
+        self.assertIn('Intestines', got['names']); self.assertNotIn('Gut', got['names'])
+        self.assertEqual(got['layers'], 3)
+        self.assertGreater(got['after']['ends'], got['after']['playhead'])   # the corrected step is still to be drawn by the pen
+        self.assertAlmostEqual(got['after']['playhead'], got['before']['ends'] * 0.5, places=3)   # nothing jumped
+
+    def test_a_sentence_lights_the_part_it_names_and_the_next_one_moves_the_light(self):
+        got = run_page(self, sketch_page(), 'sketch', f"""
+sketch.show({json.dumps([BODY, ORGANS])}, false);
+const liver = sketch.focus(['liver']), litLiver = [...document.querySelectorAll('#out text.on')].map(t => t.textContent);
+const heart = sketch.focus(['Heart', 'Spleen']), litHeart = [...document.querySelectorAll('#out text.on')].map(t => t.textContent);
+const dim = document.getElementById('out').classList.contains('lit');
+sketch.focus([]);
+return {{liver, litLiver, heart, litHeart, dim, after: document.getElementById('out').classList.contains('lit'), on: document.querySelectorAll('#out .on').length}};""")
+        self.assertEqual(got['liver'], ['Liver']); self.assertEqual(got['litLiver'], ['Liver'])
+        self.assertEqual(got['heart'], ['Heart']); self.assertEqual(got['litHeart'], ['Heart'])   # a name not on the card lights nothing
+        self.assertTrue(got['dim'])
+        self.assertFalse(got['after']); self.assertEqual(got['on'], 0)
+
+
+def sketch(body):
+    return '[DRAW:sketch <svg viewBox="0 0 600 380">' + body + '</svg>]'
+
+
+OUTLINE = sketch('<text x="30" y="44" font-size="30" fill="#f4f4f5">Inside you</text><path d="M240,80 L360,80 L380,360 L220,360 Z" fill="#6b7280"/>')
+LIVER = sketch('<ellipse cx="270" cy="200" rx="30" ry="22" fill="#fecaca"/><text data-at="270,200" font-size="18">Liver</text>')
+LIVER_FIXED = '<svg viewBox="0 0 600 380"><ellipse cx="270" cy="200" rx="48" ry="30" fill="#fecaca"/><text data-at="270,200" font-size="18">Liver</text></svg>'
+ANSWER = (OUTLINE + ' First the outline of the body. ' + LIVER + ' Now the liver, under the ribs. '
+          '[DRAW:part Liver] The liver is the biggest organ inside you. It cleans the blood. Want to see the stomach next?')
+
+
+class ReviewTagTests(unittest.TestCase):
+    def test_a_part_tag_names_what_its_sentence_lights(self):
+        got = atticus.parse_draw('[DRAW:part Liver, Bile duct ; "Gall bladder"]')
+        self.assertEqual(got['screen'], 'card')
+        self.assertEqual(got['shapes'], [{'kind': 'svgfocus', 'text': json.dumps(['Liver', 'Bile duct', 'Gall bladder'])}])
+        self.assertIsNone(atticus.parse_draw('[DRAW:part ]'))
+
+    def test_fixes_are_whole_steps_by_number_and_anything_else_is_left_out(self):
+        code = json.dumps({'code': "name('Liver', [270, 200]); svg('<g>]</g>');"})
+        reply = (f'[DRAW:fix 2 {LIVER_FIXED}]\n[DRAW:fix 9 {LIVER_FIXED}]\n[DRAW:fix 1 nothing here]\n[DRAW:fix 3 {code}]')
+        got = atticus.parse_fixes(reply, 3)
+        self.assertEqual(sorted(got), [2, 3])   # step 9 is past the sketch; step 1 had no picture
+        self.assertIn('rx="48"', got[2])
+        self.assertEqual(got[3], {'code': "name('Liver', [270, 200]); svg('<g>]</g>');"})   # a "]" inside the code's strings is no end
+        self.assertEqual(atticus.parse_fixes('[DONE]', 3), {})
+
+    def test_only_claude_on_the_app_checks_sketches_and_never_in_a_walkthrough(self):
+        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'pref', side_effect=lambda k, d=None: d):
+            self.assertTrue(atticus.sketch_review_on())
+            self.assertFalse(atticus.sketch_review_on(walkthrough=True))
+        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='codex'):
+            self.assertFalse(atticus.sketch_review_on())
+        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
+            self.assertFalse(atticus.sketch_review_on())
+
+
+class ReviewFlowTests(unittest.TestCase):
+    """The drawing steps go out with their short lines; the explanation waits for the look at the finished sketch."""
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        for p in (patch.object(atticus, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
+                  patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}),
+                  patch.object(atticus, 'sketch_review_on', return_value=True)):
+            p.start(); self.addCleanup(p.stop)
+
+    def test_the_explanation_waits_for_the_look_and_the_card_ends_on_the_corrected_sketch(self):
+        go, said, asked = threading.Event(), [], []
+        def review(question, steps, captions):
+            asked.append((question, steps, captions)); go.wait(5)
+            return [steps[0], LIVER_FIXED]
+        with patch.object(atticus, 'sketch_review', side_effect=review), patch.object(atticus, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
+            inline = atticus.InlineDrawing('What is inside me?')
+            text, events = inline.feed(ANSWER)
+            self.assertIn('Now the liver, under the ribs.', text)   # the drawing's own lines are spoken as it draws
+            self.assertNotIn('biggest organ', text)   # the explanation waits
+            self.assertEqual(len(events[-1][1]['steps']), 2)
+            question, steps, captions = asked[0]
+            self.assertEqual(question, 'What is inside me?')
+            self.assertEqual(len(steps), 2); self.assertIn('Liver', steps[1]); self.assertIn('the liver', captions[1])
+            self.assertNotIn('biggest organ', inline.feed(ANSWER)[0])   # still waiting while more of the answer streams in
+            go.set(); inline.review['thread'].join(5)
+            self.assertEqual(len(said), 1)   # the corrected steps go up by themselves, the same guide
+            fixed = [s['text'] for st in said[0]['steps'] for s in st['shapes'] if s['kind'] == 'svg']
+            self.assertIn('rx="48"', fixed[1])
+            self.assertEqual(said[0]['guide'], events[-1][1]['guide'])
+            text, events = inline.feed(ANSWER, final=True)
+            self.assertIn('biggest organ', text)   # now the explanation goes on
+            last = events[-1][1]['steps']
+            self.assertEqual(len(last), 3)
+            self.assertEqual([s['kind'] for s in last[2]['shapes']], ['svgfocus'])
+            self.assertIn('rx="48"', [s['text'] for s in last[1]['shapes']][0])   # every later payload carries the corrected sketch
+        stored = json.loads((self.dir / 'scene3d-last.json').read_text())
+        self.assertTrue(any('rx="48"' in t for t in stored['tags']))   # a follow-up builds on what the card shows
+        self.assertFalse(any('DRAW:part' in t for t in stored['tags']))
+
+    def test_a_sketch_without_part_tags_is_still_checked_as_the_answer_ends(self):
+        with patch.object(atticus, 'sketch_review', return_value=None) as review, patch.object(atticus, 'say'):
+            inline = atticus.InlineDrawing('q')
+            inline.feed(OUTLINE + ' The outline. ' + LIVER + ' The liver cleans blood.')
+            review.assert_not_called()
+            inline.wait_build(5)
+            review.assert_called_once()
+
+    def test_without_the_check_the_explanation_never_waits(self):
+        with patch.object(atticus, 'sketch_review_on', return_value=False), patch.object(atticus, 'sketch_review') as review:
+            text, events = atticus.InlineDrawing('q').feed(ANSWER)
+            self.assertIn('biggest organ', text)
+            review.assert_not_called()
+
+    def test_a_sketch_answer_may_take_24_steps(self):
+        body = ''.join(sketch(f'<circle cx="{40 + i * 20}" cy="200" r="8"/>') + f' Step {i}.' for i in range(20)) + ' Done.'
+        with patch.object(atticus, 'sketch_review_on', return_value=False):
+            steps = atticus.InlineDrawing().feed(body, final=True)[1][-1][1]['steps']
+        self.assertEqual(len(steps), 20)
+
+
+class SwiftCardKindTests(unittest.TestCase):
+    def test_the_app_takes_sketch_code_and_lit_parts_and_long_sketch_answers(self):
+        src = (ROOT / 'Atticus.swift').read_text()
+        for kind in ('case "svgcode":', 'case "svgfocus":', 'static let cardKinds'):
+            self.assertIn(kind, src)
+        self.assertIn('(1...(r.card == nil ? 12 : 24))', src)
+        self.assertIn('view.focusSketch(', src)
 
 
 class SketchTagTests(unittest.TestCase):

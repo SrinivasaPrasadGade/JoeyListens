@@ -1620,6 +1620,15 @@ struct DrawingShape: Codable {
     var rect: [Double]?, at: [Double]?, points: [[Double]]?, text: String?, color: String?, size: String?, fill: Bool?, curve: Bool?, smooth: Bool?, dashed: Bool?
     var loop: Bool? = nil   // move: act the path out there and back
     var geometry: String?   // coordinate-only provenance from the model boundary
+    // What the card's own pages draw, never a mark: a sketch step as SVG or as code, the parts a sentence lights, a 3D scene.
+    static let cardKinds: Set<String> = ["svg", "svgcode", "svgfocus", "scene3d"]
+    // A sketch step for ui/sketch.html: SVG text as it is, a code step as its JSON object ({"code", "refs"}).
+    static func sketchStep(_ s: DrawingShape) -> Any? {
+        guard let text = s.text else { return nil }
+        if s.kind == "svg" { return text }
+        if s.kind == "svgcode", let step = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String:Any] { return step }
+        return nil
+    }
     func logGeometry(ink: CGRect?, step: Int, backingScale: CGFloat?) {
         guard let raw = geometry?.data(using:.utf8),
               var row = try? JSONSerialization.jsonObject(with:raw) as? [String:Any] else { return }
@@ -1701,13 +1710,14 @@ final class SketchRender: NSObject, WKScriptMessageHandler {
         }
         guard wait(8, until: { me.ready }) else { return fail("the sketch page did not load") }
         var result: String?, finished = false
-        web.callAsyncJavaScript("sketch.show(steps, false); sketch.paper(grid); await sketch.settled(); return JSON.stringify({names: sketch.named(), state: sketch.state()})",
-                                arguments: ["steps": steps, "grid": grid], in: nil, in: .page) { r in
+        let focus = (spec["focus"] as? [String]) ?? []   // a sentence of the explanation: those parts lit as the card shows them
+        web.callAsyncJavaScript("sketch.show(steps, false); sketch.paper(grid); await sketch.settled(); if (focus.length) { sketch.focus(focus); sketch.seek(1e6); } return JSON.stringify({names: sketch.named(), state: sketch.state()})",
+                                arguments: ["steps": steps, "grid": grid, "focus": focus], in: nil, in: .page) { r in
             switch r { case .success(let v): result = v as? String; case .failure(let e): me.errors.append("page: " + e.localizedDescription) }
             finished = true
         }
         guard wait(20, until: { finished }) else { return fail("the sketch did not finish") }
-        _ = wait(0.25, until: { false })   // one painted frame
+        _ = wait(focus.isEmpty ? 0.25 : 0.6, until: { false })   // one painted frame (a lit part: once the rest has dimmed)
         var png: Data?, shot = false
         let cfg = WKSnapshotConfiguration(); cfg.snapshotWidth = NSNumber(value: width)
         web.takeSnapshot(with: cfg) { image, _ in
@@ -1876,7 +1886,7 @@ final class DrawingView: NSView {
     var cardLayer: CAShapeLayer?
     var sketchWeb: SketchWeb?
     // The card's illustrations: every step's SVG so far, the newest drawn on stroke by stroke (ui/sketch.html).
-    func showSketch(_ svgs: [String], animate: Bool, frame: CGRect) {
+    func showSketch(_ svgs: [Any], animate: Bool, frame: CGRect) {
         let local = frame.offsetBy(dx:-origin.x,dy:-origin.y)
         let web = sketchWeb ?? SketchWeb.make()
         if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }   // over the card, drawn after it
@@ -1886,6 +1896,10 @@ final class DrawingView: NSView {
         web.run("sketch.show(...\(args))")
     }
     func hideSketch() { sketchWeb?.run("sketch.clear()"); sketchWeb?.isHidden = true }
+    func focusSketch(_ names: [String]) {
+        guard let web = sketchWeb, let data = try? JSONSerialization.data(withJSONObject: [Array(names.prefix(8))]), let args = String(data: data, encoding: .utf8) else { return }
+        web.run("sketch.focus(...\(args)); void 0")
+    }
     var sceneWeb: Scene3DWeb?
     var scenePick: ((CGRect, String) -> Void)?   // a part of the 3D scene clicked: its screen area (Quartz) and its name
     // The card's 3D scene: every step's layer so far; the newest one's parts grow in and its moves play.
@@ -2072,7 +2086,7 @@ final class DrawingView: NSView {
                 hits.append((bounds.contains(area.boundingBoxOfPath) ? area : area.intersection(CGPath(rect:bounds,transform:nil)),step,indexed[shape].0))
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" && shape.kind != "scene3d" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && !DrawingShape.cardKinds.contains(shape.kind) {
             currentShape = i
             let color = colors[shape.color ?? "red"] ?? .systemRed
             if shape.kind == "clicks" { continue }   // showStep expands a run into rings and the pointer
@@ -2208,7 +2222,7 @@ final class DrawingView: NSView {
                 pen += seconds + ScreenDrawing.penLift
             }
         }
-        for (i, shape) in shapes.enumerated() where shape.kind != "text" && shape.kind != "svg" && shape.kind != "scene3d" {
+        for (i, shape) in shapes.enumerated() where shape.kind != "text" && !DrawingShape.cardKinds.contains(shape.kind) {
             shape.logGeometry(ink:rendered[i],step:step,backingScale:window?.backingScaleFactor)
         }
         return drawn
@@ -2862,7 +2876,7 @@ final class ScreenDrawing {
         return best
     }
     static func valid(_ r: DrawingRequest) -> Bool {
-        guard r.target.valid, r.card.map(validRect) ?? true, (1...12).contains(r.steps.count) else { return false }
+        guard r.target.valid, r.card.map(validRect) ?? true, (1...(r.card == nil ? 12 : 24)).contains(r.steps.count) else { return false }   // a sketch is drawn, then explained part by part
         guard !r.teaching || r.steps.allSatisfy({ $0.target == nil && $0.say?.isEmpty == false }) else { return false }   // a teaching guide's marks are screen pixels, never AX frames
         return r.steps.allSatisfy { step in
             guard (1...40).contains(step.shapes.count), (5...120).contains(step.timeout ?? 60), (step.say?.count ?? 0) <= 1000,
@@ -2870,7 +2884,7 @@ final class ScreenDrawing {
             return step.shapes.allSatisfy { s in
                 guard ["red","blue","green","yellow","white"].contains(s.color ?? "red"),
                       s.rect == nil || ["rect","circle"].contains(s.kind), s.at == nil || ["pointer","label","text","word"].contains(s.kind),
-                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word","svg","scene3d"].contains(s.kind),
+                      s.points == nil || ["arrow","line","path","move","flow","clicks"].contains(s.kind), s.loop == nil || ["move","flow"].contains(s.kind), s.text == nil || ["label","text","word"].contains(s.kind) || DrawingShape.cardKinds.contains(s.kind),
                       s.size == nil || ["label","text","word"].contains(s.kind) && ["s","m","l"].contains(s.size!),
                       s.fill == nil || ["rect","circle","path"].contains(s.kind),
                       s.curve == nil || s.kind == "path", s.smooth == nil || s.kind == "path",
@@ -2881,6 +2895,8 @@ final class ScreenDrawing {
                 case "text": return (s.at.map { numbers($0,2) } ?? true) && (1...300).contains(s.text?.count ?? 0)
                 case "word": return s.at.map { numbers($0,2) } == true && (1...40).contains(s.text?.count ?? 0)
                 case "svg": return r.card != nil && (20...60000).contains(s.text?.count ?? 0)   // a card's illustration
+                case "svgcode": return r.card != nil && (2...600_000).contains(s.text?.count ?? 0)   // a sketch step as the model's own code, checked JSON (with any reference outlines)
+                case "svgfocus": return r.card != nil && (2...600).contains(s.text?.count ?? 0)   // the explanation's sentence: the sketch's parts it names, a JSON list
                 case "scene3d": return r.card != nil && (2...1_500_000).contains(s.text?.count ?? 0)   // a card's 3D scene, checked JSON (a photo makes it long)
                 case "move","flow","clicks": return s.points.map { (2...64).contains($0.count) && $0.allSatisfy { numbers($0,2) } } ?? false
                 case "arrow","line","path": return s.points.map { (2...(s.kind == "path" ? 256 : 2)).contains($0.count) && $0.allSatisfy { numbers($0,2) } && (s.curve != true || $0.count >= 4 && $0.count <= 64 && ($0.count-1) % 3 == 0) } ?? false
@@ -3208,10 +3224,12 @@ final class ScreenDrawing {
             marks = marks.union(view.render(shapes,animate:animate,previous:forward ? previousPointer : nil,append:true,avoid:hit.map { [$0] } ?? [],parts:parts,occupied:textObstacles,step:index))
             if card != nil, let grown = view.fitCard(earlier.reduce(marks) { $0.union($1) }.union(view.hitBounds.reduce(CGRect.null) { $0.union($1) })), view.display.intersects(grown) { card = grown }
             view.highlight(selected)
-            let sketches = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "svg" }.compactMap(\.text) }
+            let sketches: [Any] = r.steps[...index].flatMap { $0.shapes.compactMap(DrawingShape.sketchStep) }
             if let base = r.card, !sketches.isEmpty, view.display.intersects(Self.rect(base)) {
-                view.showSketch(sketches,animate:animate && shapes.contains { $0.kind == "svg" },frame:Self.rect(base))
-                if shapes.contains(where: { $0.kind == "svg" }) { marks = marks.union(Self.rect(base)) }
+                view.showSketch(sketches,animate:animate && shapes.contains { ["svg","svgcode"].contains($0.kind) },frame:Self.rect(base))
+                // the explanation's sentence lights the parts it names; a drawing step (or Back to one) shows the card as drawn
+                view.focusSketch(shapes.filter { $0.kind == "svgfocus" }.flatMap { ($0.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String]) ?? [] })
+                if shapes.contains(where: { ["svg","svgcode","svgfocus"].contains($0.kind) }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideSketch() }
             let scenes = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "scene3d" }.compactMap(\.text) }
             if let base = r.card, !scenes.isEmpty, view.display.intersects(Self.rect(base)) {

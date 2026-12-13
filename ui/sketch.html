@@ -8,6 +8,8 @@
 html,body { margin:0; background:transparent; overflow:hidden; width:100%; height:100%; }
 svg { position:absolute; inset:0; width:100%; height:100%; }
 text { font-family:'Caveat',cursive; font-weight:600; }
+#out .part { transition: opacity .35s ease; }
+#out.lit .part:not(.on) { opacity: .38; }
 </style>
 <svg id="out" xmlns="http://www.w3.org/2000/svg"></svg>
 <svg id="probe" xmlns="http://www.w3.org/2000/svg" style="visibility:hidden"></svg>
@@ -72,13 +74,13 @@ const clean = src => {
 };
 
 // One step's SVG -> a group of hand-drawn parts and their place on the timeline.
-function build(svgText, layer, animate, start) {
+function build(svgText, layer, animate, start, plain) {
   const src = parse(svgText);
   if (!src) { report('unreadable svg'); return start; }
   clean(src);
   probe.setAttribute('viewBox', view); probe.replaceChildren(...[...src.childNodes].map(n => document.importNode(n, true)));
   const rc = rough.svg(probe), root = probe.getScreenCTM().inverse();
-  try { growFigure(root); placeNames(root); clearNames(root); } catch (e) { report('names: ' + e.message); }
+  if (!plain) try { growFigure(root); placeNames(root); clearNames(root); } catch (e) { report('names: ' + e.message); }
   let t = start;
   const rel = el => root.multiply(el.getScreenCTM());
   for (const el of probe.querySelectorAll(SHAPES + ',text')) {
@@ -94,6 +96,7 @@ function build(svgText, layer, animate, start) {
       const color = paint(el, 'fill') || '#f4f4f5', size = parseFloat(getComputedStyle(el).fontSize) || 20;
       const word = node('text', { transform: `matrix(${m.a} ${m.b} ${m.c} ${m.d} ${m.e} ${m.f})`, fill: color, 'font-size': size,
         x: el.getAttribute('x') || 0, y: el.getAttribute('y') || 0, 'text-anchor': el.getAttribute('text-anchor') || getComputedStyle(el).textAnchor || 'start' }, layer);
+      word.classList.add('part'); word.dataset.name = el.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
       const chars = [...el.textContent.replace(/\s+/g, ' ').trim()];   // letter by letter, as a hand writes them
       const letters = chars.map(c => { const span = node('tspan', {}, word); span.textContent = c; if (animate) span.style.opacity = 0; return span; });
       const dur = Math.min(1.4, Math.max(0.35, chars.length * 0.055));
@@ -107,7 +110,8 @@ function build(svgText, layer, animate, start) {
     let lines = runs(el, m, 9); if (lines.some(l => l.length < 8)) lines = runs(el, m, 2);   // a point every few units: Rough.js wobbles between them, more would fray the line
     if (!lines.length) return t;
     const closed = /rect|circle|ellipse|polygon/.test(el.nodeName) || /z\s*$/i.test(el.getAttribute('d') || '');
-    const part = node('g', {}, layer);
+    const part = node('g', { class: 'part' }, layer);
+    if (el.dataset.name) part.dataset.name = el.dataset.name;
     if (closed) part.shape = lines;   // its outline in card units: what a highlight finds a named spot in
     else {   // a line's two ends, for tests and for the name it runs to
       const a = lines[0][0], b = lines[lines.length - 1][lines[lines.length - 1].length - 1];
@@ -244,6 +248,7 @@ function placeNames(root) {
       const k = (len - 3) / len, line = document.createElementNS(NS, 'path');
       line.setAttribute('d', `M${from.x.toFixed(1)},${from.y.toFixed(1)}L${(from.x + dx * k).toFixed(1)},${(from.y + dy * k).toFixed(1)}`);
       line.setAttribute('fill', 'none'); line.setAttribute('stroke', '#9ca3af'); line.setAttribute('stroke-width', '1.5'); line.dataset.leader = '1';
+      line.dataset.name = t.textContent.replace(/\s+/g, ' ').trim().toLowerCase();
       probe.insertBefore(line, t);
     }
     labels.push({ x, y: top, w, h, name: t.textContent.replace(/\s+/g, ' ').trim(), at: [at.x, at.y] });
@@ -346,15 +351,99 @@ function frame(time) {   // the drawing as it stands `time` seconds in; true onc
   return done;
 }
 
-function add(svg, animate, start, n) {   // one step's picture as a layer; its strokes start at `start` on the pen's clock
+let stepInfo = [];   // each step on the card: {layer, start, end, labels, figure}
+function add(svg, animate, start, n, before) {   // one step's picture as a layer; its strokes start at `start` on the pen's clock
   const layer = node('g', {}, out); drawn = 0;
+  if (before) out.insertBefore(layer, before);
+  const marks = labels.length, queued = timeline.length;
   let t = start;
   try { t = build(svg, layer, animate, start); } catch (e) { report('step ' + n + ': ' + e.message); probe.replaceChildren(); }
   if (!drawn) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
     layer.replaceChildren(); const src = parse(svg);
     if (src) { clean(src); layer.append(...[...src.childNodes].map(n => document.importNode(n, true))); }
   }
+  timeline.slice(queued).forEach(e => e.layer = layer);
   ends = Math.max(ends, t);
+  stepInfo[n - 1] = { layer, start, end: t, labels: labels.slice(marks), figure };
+  return layer;
+}
+
+// The model looked at its finished sketch and corrected some steps (same count, some changed). The steps before the first
+// change stay exactly as drawn; a corrected step already drawn fades into its new self, one not drawn yet is drawn new by
+// the pen where it would have been, so the card ends on the corrected picture with nothing snapping.
+function fix(svgs, keys) {
+  const first = keys.findIndex((k, i) => k !== shown[i]);
+  if (first < 0) return;
+  const now = playhead, old = stepInfo.slice(), calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  labels = old.slice(0, first).flatMap(s => s ? s.labels : []);
+  figure = first ? (old[first - 1] || {}).figure || null : null;
+  ends = first ? Math.max(0, ...old.slice(0, first).map(s => s ? s.end : 0)) : 0;
+  let t = ends;
+  for (let i = first; i < keys.length; i++) {
+    const o = old[i] || null, done = o && o.end <= now + 0.01;
+    if (o) timeline = timeline.filter(e => e.layer !== o.layer);
+    if (done) {
+      const layer = add(svgs[i], false, o.start, i + 1, o.layer);
+      stepInfo[i].end = o.end; t = Math.max(t, o.end); ends = Math.max(ends, o.end);
+      if (calm) o.layer.remove();
+      else {
+        layer.style.opacity = 0; layer.style.transition = o.layer.style.transition = 'opacity .45s ease';
+        requestAnimationFrame(() => { layer.style.opacity = 1; o.layer.style.opacity = 0; });
+        setTimeout(() => o.layer.remove(), 520);
+      }
+    } else {
+      o?.layer.remove();
+      add(svgs[i], true, Math.max(now, t), i + 1, pen);
+      t = stepInfo[i].end;
+    }
+  }
+  shown = keys.slice();
+  if (pen) out.appendChild(pen);
+  run();
+}
+
+// The explanation after the drawing: each sentence lights up the parts it names. A name with a spot (data-at) lights the
+// smallest closed shape under that spot, traced over in green, with its name and line; the rest of the card dims a little.
+// No names (or Back to a drawing step): everything as drawn.
+const ACCENT = '#4ade80';
+let lit = null;
+function inside(pt, poly) {
+  let yes = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > pt[1]) !== (yj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - yi) / (yj - yi) + xi) yes = !yes;
+  }
+  return yes;
+}
+const area = poly => Math.abs(poly.reduce((s, [x, y], i) => { const [u, v] = poly[(i + 1) % poly.length]; return s + x * v - u * y; }, 0)) / 2;
+const key = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+function focus(names) {
+  if (lit) { lit.layer.remove(); lit.words.forEach(w => { w.setAttribute('fill', w.dataset.was); delete w.dataset.was; }); out.classList.remove('lit'); out.querySelectorAll('.on').forEach(e => e.classList.remove('on')); lit = null; }
+  const want = (names || []).map(key).filter(Boolean);
+  if (!want.length) return [];
+  const layer = node('g', {}, out); if (pen) out.appendChild(pen);
+  lit = { layer, words: [] };
+  const found = [], shapes = [...out.querySelectorAll('g.part')].filter(g => g.shape);
+  let t = playhead;
+  for (const name of want) {
+    const label = labels.find(l => key(l.name) === name) || labels.find(l => l.name && (key(l.name).startsWith(name) || name.startsWith(key(l.name))));
+    if (!label) continue;
+    found.push(label.name);
+    const words = [...out.querySelectorAll('text.part')].filter(w => w.dataset.name === key(label.name));
+    words.forEach(w => { w.dataset.was = w.getAttribute('fill'); w.setAttribute('fill', ACCENT); w.classList.add('on'); lit.words.push(w); });
+    out.querySelectorAll('g.part').forEach(g => { if (g.dataset.name === key(label.name)) g.classList.add('on'); });
+    if (!label.at) continue;
+    const under = shapes.flatMap(g => g.shape.filter(poly => poly.length > 2 && inside(label.at, poly)).map(poly => ({ g, poly, a: area(poly) })))
+      .filter(c => c.a > 30).sort((a, b) => a.a - b.a)[0];
+    if (!under) continue;
+    under.g.classList.add('on');
+    const d = 'M' + under.poly.map(p => p.map(v => v.toFixed(1)).join(',')).join('L') + 'Z';
+    t = build(`<svg xmlns="${NS}" viewBox="${view}"><path d="${d}" fill="none" stroke="${ACCENT}" stroke-width="3.5"/></svg>`, layer, true, t, true);
+  }
+  layer.querySelectorAll('.part').forEach(g => g.classList.add('on'));
+  if (found.length) out.classList.add('lit');
+  ends = Math.max(ends, t); run();
+  return found;
 }
 
 window.sketch = {
@@ -363,20 +452,23 @@ window.sketch = {
   // starts over with the earlier steps shown at once and the last drawn on when animate is set.
   show(svgs, animate, box) {
     box = box || '0 0 600 380';
-    if (box === view && svgs.length === shown.length && svgs.every((s, i) => s === shown[i]) && out.childNodes.length) return ends;
-    const next = animate && box === view && shown.length && svgs.length === shown.length + 1 && shown.every((s, i) => s === svgs[i]);
-    if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length); shown = svgs.slice(); out.appendChild(pen); run(); return ends; }
-    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null;
+    const keys = svgs.map(s => typeof s === 'string' ? s : JSON.stringify(s));
+    if (box === view && keys.length === shown.length && keys.every((s, i) => s === shown[i]) && out.childNodes.length) return ends;
+    const next = animate && box === view && shown.length && keys.length === shown.length + 1 && shown.every((s, i) => s === keys[i]);
+    if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length, pen); shown = keys; run(); return ends; }
+    if (box === view && shown.length && keys.length === shown.length && out.childNodes.length) { focus([]); fix(svgs, keys); return ends; }
+    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null; stepInfo = []; lit = null;
     view = box; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgs.forEach((svg, i) => add(svg, animate && i === svgs.length - 1, ends, i + 1));
-    shown = svgs.slice();
+    shown = keys;
     pen = node('g', { opacity: 0 }, out);
     node('path', { d: 'M0,0 L4,-12 L0,-9.5 L-4,-12 Z', fill: '#4ade80', stroke: '#fff', 'stroke-width': 1, transform: 'rotate(-35)' }, pen);
     run();
     return ends;
   },
   seek(time) { cancelAnimationFrame(raf); raf = 0; playhead = time; return frame(time); },
-  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; },
+  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; stepInfo = []; lit = null; },
+  focus,   // focus(['Liver']): light up those parts for the sentence about them; focus([]) puts the card back
   names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
   // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.
   named: () => labels.filter(l => l.name).map(l => ({ name: l.name, box: [l.x, l.y, l.w, l.h].map(v => Math.round(v)), ...(l.at ? { at: l.at.map(v => Math.round(v)) } : {}) })),
