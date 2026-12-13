@@ -107,6 +107,7 @@ body.reduce .say { animation: none; }
       case 'failed': return { l: 'x', r: 'x' };
       case 'peek': return ui.intro ? { l: 'wide', r: 'wide' } : { l: g, r: g };
     }
+    if (ui.intro) return { l: 'wide', r: 'wide' };
     if (S.missed) return { l: 'brow', r: 'closed', q: true };
     if (S.meeting.on) return { l: 'down', r: 'down' };
     if (S.hover) return { l: g, r: g };
@@ -153,7 +154,7 @@ body.reduce .say { animation: none; }
     }
     if (S.typing && S.mode !== 'needsYou') return { w: 420, html: (ui.follow && ui.last ? '<div class="dim small">About: ' + e(clip(ui.last.q || ui.last.a, 50)) + '</div>' : '') + '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div>' };
     if (S.paused) return S.hover || S.mode === 'peek' ? { w: 270, html: '<div>Shh, I’m asleep. Wake me from the menu bar.</div>' } : null;
-    if (ui.intro && S.mode === 'peek') return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
+    if (ui.intro && (S.mode === 'peek' || S.mode === 'hidden')) return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
       '<div class="row end">' + key('Hi, ' + e(S.name), 'pref', ' data-k="notchIntroSeen" data-v="true"', true) + '</div>' };
     switch (S.mode) {
       case 'listening': return S.detail ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' } : null;
