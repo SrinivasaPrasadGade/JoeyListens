@@ -1,0 +1,354 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>HeyJoey · Your whole Mac, one sentence away</title>
+<meta name="description" content="HeyJoey lives in your Mac's notch. Hold a key, say what you need, let go. It moves your windows, finds your files, reads your screen and gets it done.">
+<meta name="theme-color" content="#000000">
+<meta property="og:title" content="HeyJoey · Your whole Mac, one sentence away">
+<meta property="og:description" content="An assistant that lives in your Mac's notch. Hold a key, say what you need, let go.">
+<meta property="og:type" content="website">
+<meta property="og:image" content="og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<link rel="preload" href="fonts/VT323.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="css/site.css">
+<script>document.documentElement.classList.add('js');</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to the page</a>
+
+<!-- Boot: the whole screen is the notch for a moment, then it shrinks back up into the menu bar. -->
+<div id="boot" aria-hidden="true">
+  <div class="boot-face"><span class="eye-slot" data-eye="closed" data-px="12"></span><span class="eye-slot" data-eye="closed" data-px="12"></span></div>
+  <p class="boot-line"><span id="boot-text"></span><span class="cursor"></span></p>
+  <div class="boot-bar"><i></i></div>
+</div>
+
+<!-- The menu bar of a One-Bit desktop. Joey rides in the notch for the whole page. -->
+<header class="menubar" id="top">
+  <nav class="menu" aria-label="Sections">
+    <a class="brand" href="#hero" aria-label="HeyJoey, back to the top">
+      <svg class="brandmark" viewBox="0 0 13 7" width="26" height="14" aria-hidden="true" shape-rendering="crispEdges"><rect width="13" height="7" fill="currentColor"/><rect x="2" y="2" width="3" height="3" fill="var(--paper)"/><rect x="8" y="2" width="3" height="3" fill="var(--paper)"/></svg>
+      <b>HeyJoey</b>
+    </a>
+    <a href="#notch" class="mi">Tour</a>
+    <a href="#train" class="mi">Just ask</a>
+    <a href="#everything" class="mi hide-s">Features</a>
+    <a href="#safe" class="mi hide-s">Privacy</a>
+  </nav>
+  <div class="notch" id="notch-face" role="img" aria-label="Joey's face in the notch">
+    <span class="eye-slot" data-eye="closed"></span>
+    <span class="notch-mid"><span class="notch-mark" id="notch-mark" aria-hidden="true"></span></span>
+    <span class="eye-slot" data-eye="closed"></span>
+  </div>
+  <div class="menu right">
+    <a class="key main sm" href="#waitlist">Join<span class="wide"> the waitlist</span></a>
+    <span class="clock hide-s" id="clock" aria-hidden="true">12:00</span>
+  </div>
+  <div class="progress" aria-hidden="true"><i id="progress"></i></div>
+</header>
+
+<!-- The station rail: where you are on the line. -->
+<nav class="rail" aria-label="Stations">
+  <ol>
+    <li><a href="#hero" data-station="0"><span>Depart</span></a></li>
+    <li><a href="#notch" data-station="1"><span>The notch</span></a></li>
+    <li><a href="#train" data-station="2"><span>Just ask</span></a></li>
+    <li><a href="#circle" data-station="3"><span>Circle it</span></a></li>
+    <li><a href="#draw" data-station="4"><span>Draws</span></a></li>
+    <li><a href="#learns" data-station="5"><span>Learns</span></a></li>
+    <li><a href="#everything" data-station="6"><span>Everything</span></a></li>
+    <li><a href="#safe" data-station="7"><span>Asks first</span></a></li>
+    <li><a href="#waitlist" data-station="8"><span>Get on board</span></a></li>
+  </ol>
+  <span class="engine" id="engine" aria-hidden="true"><svg viewBox="0 0 13 7" width="26" height="14" shape-rendering="crispEdges"><rect width="13" height="7" fill="currentColor"/><rect x="2" y="2" width="3" height="3" fill="var(--paper)"/><rect x="8" y="2" width="3" height="3" fill="var(--paper)"/></svg></span>
+</nav>
+
+<main id="main">
+
+<!-- 0. Depart -->
+<section class="sec paper hero" id="hero" data-mood="open" data-station="0" aria-labelledby="hero-h">
+  <div class="desk" aria-hidden="true">
+    <div class="win float f1"><div class="tb"><i class="box"></i><span>Spotify</span><i></i></div><div class="wb"><div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+    <div class="win float f2"><div class="tb"><i class="box"></i><span>Notes</span><i></i></div><div class="wb lines"><i></i><i></i><i></i><i></i></div></div>
+    <div class="win float f3"><div class="tb"><i class="box"></i><span>Terminal</span><i></i></div><div class="wb term">&gt; ./build.sh<br>ok<span class="cursor"></span></div></div>
+    <div class="win float f4"><div class="tb"><i class="box"></i><span>Calendar</span><i></i></div><div class="wb cal"><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div></div>
+  </div>
+  <div class="hero-in">
+    <p class="kicker"><span class="tag">macOS</span> An assistant that lives in your notch</p>
+    <h1 id="hero-h" class="type" data-type>Your whole Mac,<br>one sentence away.</h1>
+    <p class="keys" aria-label="Hold control, option and space, say what you need, let go.">
+      <span aria-hidden="true">Hold</span>
+      <kbd aria-hidden="true">control</kbd><kbd aria-hidden="true">option</kbd><kbd class="wide" aria-hidden="true">space</kbd>
+      <span aria-hidden="true">say what you need, let go.</span>
+    </p>
+    <p class="lede">HeyJoey moves your windows, finds your files, reads your screen and gets it done. It sleeps in the notch until you need it.</p>
+    <div class="cta">
+      <a class="key main lg" href="#waitlist">Join the waitlist</a>
+      <a class="key lg ghost" href="#notch">Take the tour <span class="arrow" aria-hidden="true"></span></a>
+    </div>
+  </div>
+  <div class="scrollhint" aria-hidden="true"><span>scroll</span><i></i></div>
+</section>
+
+<div class="dither down" aria-hidden="true"></div>
+
+<!-- 1. The notch: scroll scrubs Joey through every state. -->
+<section class="sec void pin" id="notch" data-station="1" data-scene="notch" style="--len:5" aria-labelledby="notch-h">
+  <div class="stick">
+    <div class="notch-stage">
+      <div class="copy">
+        <p class="eyebrow">Station 1 · The notch</p>
+        <h2 id="notch-h">Joey lives in your notch.</h2>
+        <ol class="beats" id="beats">
+          <li data-beat="0"><b>Rest.</b> Eyes shut. The notch just looks like a notch.</li>
+          <li data-beat="1"><b>Peek.</b> Point at it and Joey wakes up and looks at you.</li>
+          <li data-beat="2"><b>Listen.</b> Hold the shortcut and talk. Your voice stays on your Mac.</li>
+          <li data-beat="3"><b>Think.</b> Easy asks go to a quick model, hard ones to a stronger one.</li>
+          <li data-beat="4"><b>Work.</b> It glances over at your apps while it does the job.</li>
+          <li data-beat="5"><b>Done.</b> A short answer on paper, right under the notch.</li>
+        </ol>
+      </div>
+      <div class="laptop" aria-hidden="true">
+        <div class="screen">
+          <div class="mini-bar"><span class="mb-l"><b>&#9632;</b> Finder</span><span class="mb-r" id="mini-clock">9:41</span></div>
+          <div class="mini-notch" id="mini-notch">
+            <span class="eye-slot" data-eye="closed" data-px="4"></span>
+            <span class="mini-wing" id="mini-wing"></span>
+            <span class="eye-slot" data-eye="closed" data-px="4"></span>
+          </div>
+          <div class="bubble paper-card" id="bubble"><div id="bubble-body"></div></div>
+          <div class="mini-desk">
+            <div class="mwin w-a" id="mwin-a"><div class="tb"><i class="box"></i><span>Spotify</span><i></i></div><div class="wb bars"><i></i><i></i><i></i><i></i><i></i></div></div>
+            <div class="mwin w-b" id="mwin-b"><div class="tb"><i class="box"></i><span>Chrome</span><i></i></div><div class="wb lines"><i></i><i></i><i></i></div></div>
+          </div>
+        </div>
+        <div class="hinge"></div>
+      </div>
+    </div>
+    <div class="beat-meter" aria-hidden="true"><i id="beat-fill"></i></div>
+  </div>
+</section>
+
+<div class="dither up" aria-hidden="true"></div>
+
+<!-- 2. Just ask: a train of real asks, driven along by your scroll. -->
+<section class="sec paper pin" id="train" data-station="2" data-scene="train" data-mood="working" aria-labelledby="train-h">
+  <div class="stick">
+    <div class="train-head">
+      <p class="eyebrow">Station 2 · Just ask</p>
+      <h2 id="train-h">Say it like you'd say it to a friend.</h2>
+      <div class="departures">
+        <p class="lede">No commands to learn. Hold the shortcut, say what you want, and Joey works out the rest.</p>
+        <p class="counter" aria-hidden="true"><span>Now passing</span> <b id="car-n">01</b> <span>/ 10</span></p>
+      </div>
+    </div>
+    <div class="track-wrap">
+      <div class="track" id="track">
+        <div class="loco" aria-hidden="true">
+          <div class="smoke" id="smoke"><i></i><i></i><i></i></div>
+          <div class="stack"></div>
+          <div class="cab"><span class="eye-slot" data-eye="left" data-px="5"></span><span class="eye-slot" data-eye="left" data-px="5"></span></div>
+          <div class="boiler"><span>HJ-1</span></div>
+          <div class="wheels"><span class="wheel"></span><span class="wheel"></span><span class="wheel big"></span></div>
+          <div class="cow"></div>
+        </div>
+        <ul class="cars" role="list">
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Windows</span><i></i></div><div class="wb"><p class="say">"Spotify on the left, Chrome on the right."</p><p class="does">Moves and sizes both windows in one go.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Instant</span><i></i></div><div class="wb"><p class="say">"Open Spotify."</p><p class="does">Runs instantly, with no AI at all.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Maths</span><i></i></div><div class="wb"><p class="say">"What's 16 times 5?"</p><p class="does"><span class="big">80</span> Answered on the spot, no AI.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Music</span><i></i></div><div class="wb"><p class="say">"Play Blinding Lights by The Weeknd."</p><p class="does">Starts it in Spotify in about a second.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Files</span><i></i></div><div class="wb"><p class="say">"Find my notes about the Tokyo trip."</p><p class="does">Searches your files by what's inside them.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Screen</span><i></i></div><div class="wb"><p class="say">"What's wrong with this code?"</p><p class="does">Looks at your screen and answers in a line.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Calendar</span><i></i></div><div class="wb"><p class="say">"Move my dentist appointment to 4."</p><p class="does">Shows the change on a card and asks before it moves anything.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Shopping</span><i></i></div><div class="wb"><p class="say">"Find me a desk lamp under $30 on Amazon."</p><p class="does">Works in Chrome behind your apps while you carry on.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Settings</span><i></i></div><div class="wb"><p class="say">"Where do I turn on Night Shift?"</p><p class="does">Points at the exact spot on your screen.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Shortcuts</span><i></i></div><div class="wb"><p class="say">"When I say focus mode, close Slack and open my to-do list."</p><p class="does">Remembers it. Next time, two words do it all.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car caboose"><article class="win inv"><div class="tb"><i class="box"></i><span>Your turn</span><i></i></div><div class="wb"><p class="say">"Save me a seat."</p><p class="does"><a class="key main" href="#waitlist">Join the waitlist</a></p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+        </ul>
+      </div>
+      <div class="rails" aria-hidden="true"><div class="sleepers" id="sleepers"></div></div>
+    </div>
+  </div>
+</section>
+
+<!-- 3. Circle it. Ask about it. -->
+<section class="sec paper pin" id="circle" data-station="3" data-scene="circle" data-mood="down" style="--len:2.6" aria-labelledby="circle-h">
+  <div class="stick">
+    <div class="split">
+      <div class="copy">
+        <p class="eyebrow">Station 3 · Point at your screen</p>
+        <h2 id="circle-h">Circle it.<br>Ask about it.</h2>
+        <p>Hold the shortcut, circle anything with your mouse and ask. Joey looks at just what you marked. Photos, pages, code, anything you can see.</p>
+      </div>
+      <figure class="photo win" aria-label="A photo of a mountain. A circle is drawn around the peak and Joey answers what it is.">
+        <div class="tb"><i class="box"></i><span>trip.jpg</span><i></i></div>
+        <div class="photo-in">
+          <canvas id="photo" width="320" height="200" aria-hidden="true"></canvas>
+          <svg class="lasso" viewBox="0 0 320 200" aria-hidden="true"><path id="lasso" d="M 150 52 C 196 40, 238 62, 236 92 C 234 124, 180 132, 140 126 C 100 120, 84 96, 100 74 C 112 58, 132 50, 160 50" pathLength="1"/></svg>
+          <svg class="pointer" id="pointer" viewBox="0 0 11 17" width="22" height="34" aria-hidden="true" shape-rendering="crispEdges"><path d="M0 0h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-4v1h1v1h1v2h-1v1h-2v-1h-1v-2h-1v-1h-1v1h-1v1h-1z" fill="#000"/><path d="M1 2h1v1h1v1h1v1h1v1h1v1h1v1h1v1h1v1h-3v1h1v2h1v1h-1v-1h-1v-2h-1v-1h-1v1h-1v1h-1z" fill="#fff"/></svg>
+          <div class="ask paper-card" id="ask"><span class="you">"What is this?"</span></div>
+          <div class="answer-card paper-card" id="answer"><b>Mount Fuji.</b> Japan's highest peak, 3,776 m tall. The climbing season runs July to early September.<div class="row"><span class="key sm">Copy</span><span class="key sm main">Ask more</span></div></div>
+        </div>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<div class="dither down" aria-hidden="true"></div>
+
+<!-- 4. Teaches and draws -->
+<section class="sec void pin" id="draw" data-station="4" data-scene="draw" data-mood="down" style="--len:3" aria-labelledby="draw-h">
+  <div class="stick">
+    <div class="split rev">
+      <div class="copy">
+        <p class="eyebrow">Station 4 · Draw on screen</p>
+        <h2 id="draw-h">"Explain this and draw it."</h2>
+        <p>Joey sketches over your screen as it talks, one stroke at a time, and lights up each part as it names it. Ask it where to click and it points at the spot instead.</p>
+        <ol class="steps" id="steps">
+          <li data-step="0" data-n="1">A right triangle has two short sides, a and b.</li>
+          <li data-step="1" data-n="2">Build a square on a. Its area is a².</li>
+          <li data-step="2" data-n="3">Build one on b. Its area is b².</li>
+          <li data-step="3" data-n="4">The square on the long side, c, holds exactly both: a² + b² = c².</li>
+        </ol>
+      </div>
+      <figure class="board" aria-label="A drawing of the Pythagorean theorem: a right triangle with a square on each side, and a² + b² = c².">
+        <svg viewBox="0 0 400 400" id="sketch" aria-hidden="true">
+          <defs><pattern id="dith" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="2" height="2" fill="currentColor"/><rect x="2" y="2" width="2" height="2" fill="currentColor"/></pattern><pattern id="dith25" width="4" height="4" patternUnits="userSpaceOnUse"><rect width="1" height="1" fill="currentColor"/><rect x="2" y="2" width="1" height="1" fill="currentColor"/></pattern></defs>
+          <g class="part sq" data-from="0.30" data-to="0.50" data-step="1"><path d="M 150 230 L 270 230 L 270 350 L 150 350 Z" pathLength="1"/><text x="196" y="298">a²</text></g>
+          <g class="part sq" data-from="0.50" data-to="0.68" data-step="2"><path d="M 150 230 L 150 140 L 60 140 L 60 230 Z" pathLength="1"/><text x="90" y="192">b²</text></g>
+          <g class="part sq hyp" data-from="0.68" data-to="0.88" data-step="3"><path d="M 270 230 L 150 140 L 240 20 L 360 110 Z" pathLength="1"/><text x="240" y="132">c²</text></g>
+          <g class="part tri" data-from="0.04" data-to="0.28" data-step="0"><path d="M 150 230 L 270 230 L 150 140 Z" pathLength="1"/><text class="lab" x="202" y="222">a</text><text class="lab" x="156" y="198">b</text><text class="lab" x="216" y="182">c</text><path class="right" d="M 150 216 L 164 216 L 164 230" pathLength="1"/></g>
+          <g class="part eq" data-from="0.88" data-to="0.98" data-step="3"><text x="26" y="384">a² + b² = c²</text></g>
+        </svg>
+        <figcaption class="card-steps paper-card" aria-hidden="true"><span id="step-n">1/4</span><span class="key sm">Back</span><span class="key sm main">Next</span></figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+<div class="dither up" aria-hidden="true"></div>
+
+<!-- 5. Learns as you use it -->
+<section class="sec paper" id="learns" data-station="5" data-mood="happy" aria-labelledby="learns-h">
+  <div class="wrap">
+    <p class="eyebrow">Station 5 · Learns</p>
+    <h2 id="learns-h" class="type" data-type>Ask once. Then it's instant.</h2>
+    <p class="lede">The first time, Joey works out the steps. The next time it runs them in a blink, with no AI, so it costs nothing.</p>
+    <div class="runs" id="runs">
+      <div class="win run" data-run="first">
+        <div class="tb"><i class="box"></i><span>First time</span><i></i></div>
+        <div class="wb">
+          <p class="say">"When I say focus mode, close Slack and open my to-do list."</p>
+          <ol class="log">
+            <li>thinking</li>
+            <li>found Slack</li>
+            <li>quit Slack</li>
+            <li>opened Reminders</li>
+            <li>saved as "focus mode"</li>
+          </ol>
+          <div class="timer"><span class="t" data-to="4.2">0.0</span>s<span class="meter-bar"><i></i></span></div>
+        </div>
+      </div>
+      <div class="win run" data-run="again">
+        <div class="tb"><i class="box"></i><span>Every time after</span><i></i></div>
+        <div class="wb">
+          <p class="say">"Focus mode."</p>
+          <ol class="log">
+            <li>done, no AI</li>
+          </ol>
+          <div class="timer"><span class="t" data-to="0.1">0.0</span>s<span class="meter-bar"><i></i></span></div>
+        </div>
+      </div>
+    </div>
+    <button class="key" id="replay" type="button">Run it again</button>
+  </div>
+</section>
+
+<div class="dither down" aria-hidden="true"></div>
+
+<!-- 6. Everything else -->
+<section class="sec void" id="everything" data-station="6" data-mood="wide" aria-labelledby="every-h">
+  <div class="wrap">
+    <p class="eyebrow">Station 6 · Everything else</p>
+    <h2 id="every-h" class="type" data-type>And it keeps going.</h2>
+    <ul class="tiles" role="list">
+      <li class="tile"><div class="art art-dictate" aria-hidden="true"><span class="pill"><span class="mic"></span><span class="meter"><i></i><i></i><i></i><i></i><i></i></span></span></div><h3>Dictate anywhere</h3><p>Hold fn, talk, let go. Your words land in any text field, cleaned up. "Um" goes, "scratch that" works.</p></li>
+      <li class="tile"><div class="art art-agents" aria-hidden="true"><span class="helper busy"></span><span class="helper need"></span><span class="helper done"></span></div><h3>Background agents</h3><p>Big jobs run behind your apps while you keep working. Steer one just by talking to it.</p></li>
+      <li class="tile"><div class="art art-meet" aria-hidden="true"><span class="rec"></span><span class="mono">REC 12:46</span><kbd>cmd</kbd><kbd>return</kbd></div><h3>Meeting Copilot</h3><p>Press command return in a call for one line on what to say next. Notes stay on your Mac.</p></li>
+      <li class="tile"><div class="art art-watch" aria-hidden="true"><span class="eyes-mini"></span><span class="mono">checking every 5s</span></div><h3>Watch for me</h3><p>"Tell me when Codex is done." It waits on your Mac with no AI, so waiting is free.</p></li>
+      <li class="tile"><div class="art art-routine" aria-hidden="true"><span class="clockface"><i class="h"></i><i class="m"></i></span><span class="mono">weekdays 8:00</span></div><h3>Routines</h3><p>"Every weekday at 8, summarise my calendar." macOS wakes it on time.</p></li>
+      <li class="tile"><div class="art art-wake" aria-hidden="true"><span class="mono big">"Hey Joey"</span></div><h3>Hands-free</h3><p>Turn on a wake word, pick the word you like, and just talk. No keys needed.</p></li>
+      <li class="tile"><div class="art art-model" aria-hidden="true"><span class="seg"><b>Quick</b><b class="on">Balanced</b><b>Strong</b></span></div><h3>Picks the right model</h3><p>Easy asks go to a quick model and harder ones to a stronger one. Or choose yourself.</p></li>
+      <li class="tile"><div class="art art-teach" aria-hidden="true"><span class="target"></span><span class="mono">click here</span></div><h3>Teaches you</h3><p>"Teach me…" points at each spot, one step at a time, and moves on when you click it.</p></li>
+    </ul>
+  </div>
+</section>
+
+<div class="dither up" aria-hidden="true"></div>
+
+<!-- 7. Asks before it acts -->
+<section class="sec paper" id="safe" data-station="7" data-mood="brow" aria-labelledby="safe-h">
+  <div class="wrap split">
+    <div class="copy">
+      <p class="eyebrow">Station 7 · Safe by default</p>
+      <h2 id="safe-h" class="type" data-type>It asks before it acts.</h2>
+      <ul class="ticks" role="list">
+        <li>Deletes, sends and purchases always ask you first.</li>
+        <li>Speech turns into text on your Mac. Audio never leaves it.</li>
+        <li>Safe mode keeps commands in a sandbox. rm, sudo and disk tools are always blocked.</li>
+        <li>Runs on the AI plan you already have: Claude Code, Codex, Devin, Pi or a local model. No API key.</li>
+      </ul>
+    </div>
+    <div class="askdemo">
+      <div class="mini-notch big" aria-hidden="true"><span class="eye-slot" data-eye="brow" data-px="5" id="ask-eye-l"></span><span class="mini-wing"></span><span class="eye-slot" data-eye="open" data-px="5" id="ask-eye-r"></span></div>
+      <div class="paper-card askcard" id="askcard" aria-live="polite">
+        <p class="q">Send this to Maya?</p>
+        <p class="quote"><span class="bar"></span>"Running 10 minutes late, sorry!"</p>
+        <div class="row"><button class="key" type="button" id="dont">Don't send</button><button class="key main" type="button" id="send">Send</button></div>
+      </div>
+      <p class="note" id="asknote">Try it. Nothing is really sent from this page.</p>
+    </div>
+  </div>
+</section>
+
+<div class="dither down" aria-hidden="true"></div>
+
+<!-- 8. Waitlist -->
+<section class="sec void" id="waitlist" data-station="8" data-mood="open" aria-labelledby="wait-h">
+  <div class="wrap final">
+    <div class="arrive" aria-hidden="true">
+      <div class="loco small"><div class="stack"></div><div class="cab"><span class="eye-slot" data-eye="happy" data-px="4"></span><span class="eye-slot" data-eye="happy" data-px="4"></span></div><div class="boiler"><span>HJ-1</span></div><div class="wheels"><span class="wheel"></span><span class="wheel"></span><span class="wheel big"></span></div><div class="cow"></div></div>
+      <div class="platform"></div>
+    </div>
+    <p class="eyebrow">Last stop · The waitlist</p>
+    <h2 id="wait-h" class="type" data-type>Get on board.</h2>
+    <p class="lede">HeyJoey isn't out yet. Leave your email and you'll hear the moment it's ready for your Mac.</p>
+    <!-- To open the waitlist, put your form service's endpoint URL in data-endpoint (it receives a JSON POST: {"email": "..."}). -->
+    <form class="join" id="join" novalidate data-endpoint="">
+      <label for="email" class="vh">Email address</label>
+      <div class="field big"><span class="pr" aria-hidden="true">&gt;</span><input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required aria-describedby="join-status"></div>
+      <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+      <button class="key main lg" type="submit">Join the waitlist</button>
+    </form>
+    <p class="status" id="join-status" role="status" aria-live="polite"></p>
+    <p class="fine">Needs macOS 26 on a Mac with a notch. One email when it's ready, nothing else.</p>
+  </div>
+</section>
+
+</main>
+
+<footer class="foot">
+  <div class="foot-in">
+    <span class="brand"><svg class="brandmark" viewBox="0 0 13 7" width="26" height="14" aria-hidden="true" shape-rendering="crispEdges"><rect width="13" height="7" fill="currentColor"/><rect x="2" y="2" width="3" height="3" fill="var(--void)"/><rect x="8" y="2" width="3" height="3" fill="var(--void)"/></svg><b>HeyJoey</b></span>
+    <span>Built on Atticus (MIT). Set in VT323 by Peter Hull (OFL).</span>
+    <a href="#hero" class="link">Back to the first station</a>
+  </div>
+</footer>
+
+<script src="js/lenis.min.js" defer></script>
+<script src="js/main.js" defer></script>
+</body>
+</html>
