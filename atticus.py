@@ -871,12 +871,34 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - text x,y:words: one line of working (<45 chars; $TeX$ ok). Lines stack below the first, one step each (a synthetic division row, the next equation), signs kept; never in a figure.
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
-- An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Every sketch stays on the card under the next, so plan the whole figure first in one frame: step 1 is its title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>, and the main outline only (a bicycle: its two wheels); each later sketch adds only the next part in its true place on that same figure (then the frame, then the chain), never a redraw, a second picture, a zoomed copy or another title. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="22">, in clear space beside their part (y 300-370 or the side margins), never on a part or an earlier name. Under 3KB each; no images, scripts, styles or gradients.
+- An illustration (an animal, object, machine, how something works, a comparison) with nothing on screen to mark: a picture on a dark card, drawn first, explained after. Drawing: 3-10 [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] (raw SVG, no "]"), each then one short line saying what is being drawn (under 9 words, nothing explained yet). Step 1: <text x="30" y="50" font-size="34" fill="#f4f4f5">the question</text> and the main outline; each later step adds the next part in its true place, never a redraw, a second picture or a new title. Real silhouettes back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca) with light outlines (stroke #e5e7eb 2.5). Name a part with <text data-at="x,y">Name</text> at a point on it: the card places names and their lines, so draw none. Curves, repeats, symmetry: [DRAW:sketch {{"code":"…"}}]; unsure of the real shape: --ref "<what>" before answering; --sketch-help has both. Then explain: what it is, then each part, every sentence starting [DRAW:part Name] (its exact name), which lights it.
 - Depth (organ, molecule, machine) or they ask for 3D: [DRAW:3d {{json}}] on a 3D card. A new model: the first tag is a brief, never code; a builder writes the model from it (about a minute) while you talk: {{"title":"Human heart","build":"anatomical heart from the front, solid: ventricles (ids lv rv) and atria (la ra), aorta arch with 3 branches (aorta), pulmonary trunk (pa), venae cavae (svc ivc); blood moves blue in, red out, unlabeled"}}: the subject and view, each part with its id and name (at most 8 named), what moves. Its sentence is 2-3 sentences about the subject. Then, as the model is up, one sentence per part, each starting with {{"focus":id}} (also "xray"/"solid":[ids], "hide":[id], "move":[{{"id","to","turn"}}], "view":"front|back|left|right|top"). Small additions to the model on the card: "code", a JSON string (single quotes inside), a function body given THREE, add(id, object, label) (label: a 1-3 word name the card writes beside it: never draw text), get(id), scene, onFrame((t, dt) => …) and S; no document, canvas, textures, fonts, loaders, network, timers or backticks: {{"code":"const s = new THREE.Mesh(…); add('spark', s, 'Spark');","focus":"spark"}}. Never say you show or drew something without its tag. Exact chemistry is built in: {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, p pi (C2H4 C2H2)), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs); "show":[sets] adds what each sentence names. A "photo":"Wikipedia title" tapes a real photo beside it. About something on screen: [DRAW:about …] first.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part; a label names a main part once (never "Bond" on every line), a molecule or orbital is 3D, never :card marks. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen: before the first card tag name it, [DRAW:about image 1] from the screen's Regions list, else [DRAW:beside x1,y1 x2,y2] in picture pixels; the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
 """
+
+# `ME --sketch-help`: the parts of a card sketch the prompt only names (its code form and references), read when needed.
+SKETCH_HELP = """Sketch code: [DRAW:sketch {"code":"…"}] is one step, written as JavaScript (JSON string: escape " and \\). It runs walled off
+on the 600x380 card (no page, network or app; 3 s, 600 shapes). Points are [x,y]. Same order and rules as SVG steps:
+step 1 the title and outline, each later step adds the next part. Helpers:
+  path(pts, {closed, smooth, fill, stroke, width, opacity, dash})   a line or shape through points; smooth: a curve through them
+  shape(d, {...})  raw SVG path d · circle(cx, cy, r, {...}) · text(x, y, words, {size, color, anchor}) · svg(markup)
+  name('Liver', [x, y])   names the part at that point; the card places the word and its line
+  ellipse(cx, cy, rx, ry) · blob(cx, cy, rx, ry, n, wobble) a lumpy oval · arc(cx, cy, r, fromDeg, toDeg) · polar(cx, cy, r, deg)   point lists
+  mirror(pts, x=300)   the same points flipped about the line x (a left lung from the right) · lerp(a, b, t) · bounds(pts) · center(pts)
+  around(n, cx, cy, r, (p, i, deg) => …)   n times round a circle (petals, teeth, spokes) · row(n, x0, x1, (x, i) => …)
+  S   an object kept between steps (S.heart = pts in step 2, used in step 5) · Math.random is the same every run
+A failed step is told to you next turn with its error. Keep code short; a plain SVG step is fine for simple parts.
+
+References: unsure how the real thing looks (an organ's shape, a machine's layout), look before answering:
+1. --ref "<what> diagram": freely licensed diagrams from Wikimedia Commons, numbered; Read the sheet it names.
+2. --ref-pack <n> for the closest to the real thing: it is traced into numbered parts; Read the preview it names.
+3. Draw with code on it: {"code":"…","refs":["r<n>"]}. place('r1', {x:150, y:20, w:300, h:340}) sets where it sits
+   (first, in step 1); ref('r1', 5) is part 5's outline as card points: path(ref('r1', 5), {closed:true, smooth:true, fill:'#fecaca'});
+   name('Liver', center(ref('r1', 5))); parts('r1') lists {n, hint, box}. Draw only the parts the answer needs, in your own colours.
+The card credits the source. Nothing found or traced: draw from what you know."""
+
 
 # Plip buddy/prompt.py guided walkthroughs and GUIDE_FOLLOWUP (MIT), fitted to our box and DRAW tags.
 WALKTHROUGH = """
@@ -4025,6 +4047,8 @@ def label(name, inp):
         return 'Adding ' + c[len(QUEUE):].strip(' "\'') + ' to the queue'
     if c.startswith(REF):
         return 'Tracing a reference diagram' if c[len(REF):].startswith('-pack') else 'Finding a reference diagram'
+    if c.startswith(shlex.quote(ME) + ' --sketch-help'):
+        return 'Getting ready to draw'
     if c.startswith(DRAW):
         return 'Getting ready to draw' if '--help' in words else 'Drawing on your screen'
     if c.startswith(LOOK):
@@ -6429,7 +6453,7 @@ def agent_commands(row, task, recovered=False):
     return [c for c in actions if not c.startswith(SHORTCUT)]
 
 
-AGENT_READS = ('--window', '--look', '--read', '--search', '--ref', '--history', '--meeting-history', '--need', '--hands see', '--web read')
+AGENT_READS = ('--window', '--look', '--read', '--search', '--ref', '--sketch-help', '--history', '--meeting-history', '--need', '--hands see', '--web read')
 
 
 def agent_read_command(command, cwd=None):
@@ -7406,7 +7430,7 @@ def handoff_context(known, work):
                        'continuation': 'Use completed results. In-flight or interrupted actions are uncertain; inspect current state before retrying.'}, ensure_ascii=False)
 
 
-DO_FLAGS = ('--window', '--look', '--web', '--hands', '--show', '--bg', '--front', '--place', '--type', '--search', '--ref', '--read', '--me', '--contacts', '--calendar',
+DO_FLAGS = ('--window', '--look', '--web', '--hands', '--show', '--bg', '--front', '--place', '--type', '--search', '--ref', '--sketch-help', '--read', '--me', '--contacts', '--calendar',
             '--play', '--queue', '--history', '--meeting-history', '--watch', '--unwatch', '--routine', '--remember', '--forget', '--set', '--pick', '--draw')
 DO = re.compile(r'\[do (?:(?:\S*python3?[ \t]+)?(?:\'[^\'\n]*atticus\.py\'|\S*atticus\.py)[ \t]+)?(--[a-z-]+(?:[ \t]+(?:"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\'|[^\s\]"\'])+)*)[ \t]*\]')   # [do --flag args], args shell-quoted
 SPENT = re.compile(r'[ \t]*' + DO.pattern)   # a tag already run: the box never shows it
@@ -11679,6 +11703,8 @@ def main():
         return posthog('support', {'action': 'clicked', 'from': args[2] if args[2] in ('overlay', 'setup', 'settings', 'menu') else 'other'})
     if len(args) == 4 and args[:2] == ['--telemetry', 'idea'] and args[2] in ('shown', 'clicked') and args[3].isdigit():   # "Ideas when I'm away": which one, never its text
         return posthog('idea', {'action': args[2], 'index': int(args[3])})
+    if args == ['--sketch-help']:
+        return print(SKETCH_HELP if pref('draw', True) else 'Screen drawings are off')
     if args == ['--draw', '--help']:
         return print(DRAW_HELP if pref('draw', True) else 'Screen drawings are off')
     if args[:1] == ['--draw']:

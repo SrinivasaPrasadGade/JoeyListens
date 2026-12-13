@@ -1684,7 +1684,7 @@ final class SketchWeb: WKWebView, WKScriptMessageHandler {
         ready = true; if let js = pending { pending = nil; run(js) }
     }
     // A sketch step whose code failed in the page: atticus.py tells the next prompt and the look at the sketch, so it gets redrawn.
-    static let failures = (Prefs.path as NSString).deletingLastPathComponent + "/sketch-errors.json"
+    static let failures = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/sketch-errors.json"   // beside settings.json
     static func recordFailure(step: Int, error: String, code: String) {
         NSLog("Sketch step %d failed: %@", step, String(error.prefix(300)))
         var list = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: failures)))) as? [[String:Any]]) ?? []

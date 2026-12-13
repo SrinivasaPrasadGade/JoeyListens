@@ -412,5 +412,36 @@ class RefTests(unittest.TestCase):
             self.assertTrue(preview.read_bytes().startswith(b'\x89PNG'))
 
 
+class SketchPromptTests(unittest.TestCase):
+    def line(self):
+        return next(l for l in atticus.DRAWING.splitlines() if '[DRAW:sketch' in l)
+
+    def test_the_prompt_draws_first_and_explains_after(self):
+        line = self.line()
+        self.assertIn('drawn first, explained after', line)
+        self.assertIn('one short line saying what is being drawn', line)   # the voice while the pen works
+        self.assertIn('[DRAW:part Name]', line)   # each explaining sentence lights its part
+        self.assertLess(line.index('[DRAW:sketch <svg'), line.index('[DRAW:part'))
+
+    def test_the_prompt_lets_the_card_place_names_and_points_to_code_and_references(self):
+        line = self.line()
+        self.assertIn('<text data-at="x,y">Name</text>', line)
+        self.assertIn('so draw none', line)   # no leader lines of its own
+        self.assertIn('[DRAW:sketch {"code":"…"}]', line)
+        self.assertIn('--ref "<what>"', line)
+        self.assertIn('--sketch-help', line)
+        self.assertNotRegex(line, r'(?i)liver|heart|bicycle wheel')   # no subject in the rules beyond the title example
+
+    def test_sketch_help_matches_the_page_helpers(self):
+        page = (ROOT / 'ui/sketch.html').read_text()
+        api = page[page.index('const api = {'):page.index('};', page.index('const api = {'))]
+        for helper in ('path', 'shape', 'circle', 'text', 'svg', 'name', 'ellipse', 'blob', 'arc', 'polar', 'mirror', 'lerp', 'bounds', 'center', 'around', 'row', 'ref', 'place', 'parts', 'S'):
+            self.assertRegex(api, r'\b' + helper + r'\b', helper)
+            self.assertRegex(atticus.SKETCH_HELP, r'\b' + helper + r'\(|\bS\b', helper)
+        self.assertIn('--ref-pack <n>', atticus.SKETCH_HELP)
+        self.assertIn('--sketch-help', atticus.DO_FLAGS)
+        self.assertEqual(atticus.label('Bash', {'command': atticus.shlex.quote(atticus.ME) + ' --sketch-help'}), 'Getting ready to draw')
+
+
 if __name__ == '__main__':
     unittest.main()
