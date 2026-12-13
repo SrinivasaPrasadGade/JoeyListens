@@ -317,5 +317,100 @@ class RendererTests(unittest.TestCase):
             self.assertTrue(png.read_bytes().startswith(b'\x89PNG'))
 
 
+# A reference with three named groups and a script that would add a fourth shape if it ran.
+REF_SVG = ('<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 300" width="400" height="300">'
+           '<script>document.documentElement.appendChild(document.createElementNS("http://www.w3.org/2000/svg","rect")).setAttribute("width","400")</script>'
+           '<g id="g12"><g id="left_lobe"><ellipse cx="100" cy="150" rx="70" ry="110" fill="#c0504d"/></g>'
+           '<g><title>Right lobe</title><ellipse cx="300" cy="150" rx="70" ry="110" fill="#4f81bd"/></g>'
+           '<g inkscape:label="Bridge" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"><rect x="160" y="130" width="80" height="40" fill="#9bbb59"/></g></g>'
+           '<text x="10" y="20">Label</text></svg>')
+PACK = {'id': 'r2', 'size': [400, 300], 'source': {'title': 'Lobes.svg', 'artist': 'A. Person', 'license': 'CC BY-SA 4.0', 'page': 'https://commons.wikimedia.org/wiki/File:Lobes.svg'},
+        'parts': [{'n': n, 'hint': h, 'color': '#888888', 'area': 0.1, 'bbox': [0.1, 0.1, 0.4, 0.9], 'outline': [[0.1, 0.1], [0.4, 0.1], [0.4, 0.9], [0.1, 0.9]]}
+                  for n, h in ((1, 'whole figure'), (2, 'left lobe'), (3, 'Right lobe'), (4, 'Bridge'))]}
+
+
+class RefTests(unittest.TestCase):
+    def test_only_free_licenses_are_kept(self):
+        for name in ('Public domain', 'PD-user', 'CC0', 'CC BY 2.5', 'CC BY-SA 4.0', 'CC BY-SA 3.0 de', 'cc-by-sa-2.0'):
+            self.assertTrue(atticus.ref_license_ok(name), name)
+        for name in ('', 'CC BY-NC 3.0', 'CC BY-NC-SA 4.0', 'CC BY-ND 4.0', 'GFDL', 'Attribution', 'All rights reserved', 'Fair use'):
+            self.assertFalse(atticus.ref_license_ok(name), name)
+
+    def test_downloads_come_only_from_wikimedia(self):
+        for url in ('http://upload.wikimedia.org/x.svg', 'https://example.com/x.svg', 'https://upload.wikimedia.org.evil.com/x.svg', 'file:///etc/passwd'):
+            with self.assertRaises(ValueError): atticus._ref_get(url, 10, 1)
+        self.assertNotRegex(atticus.REF_AGENT, r'@|/Users/')   # nothing about the user
+
+    def test_ranking_prefers_svg_matching_plain_english(self):
+        c = lambda title, mime='image/svg+xml', size=1000: {'title': title, 'mime': mime, 'size': size}
+        cands = [c('Heart diagram.png', 'image/png'), c('Heart diagram-de.svg'), c('Heart labelled.svg'), c('Heart diagram blank.svg', size=5000), c('Lung.svg')]
+        got = [x['title'] for x in sorted(cands, key=lambda x: atticus.ref_rank('heart diagram', x))]
+        self.assertEqual(got, ['Heart diagram blank.svg', 'Heart diagram-de.svg', 'Heart labelled.svg', 'Lung.svg', 'Heart diagram.png'])
+
+    def test_a_code_step_gets_only_the_parts_it_uses(self):
+        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(atticus, 'DIR', home), patch.dict(os.environ, {'ATTICUS_ASK': ask}):
+            Path(ask, 'ref-2.json').write_text(json.dumps(PACK))
+            got = atticus.sketch_code(json.dumps({'code': "path(ref('r2', 3)); path(ref(\"r2\",4), {closed:true}); ref('r9', 1)", 'refs': ['r2', 'r9', 'bad', 7]}))
+            self.assertEqual(list(got['refs']), ['r2'])   # r9 was never traced, bad and 7 are not references
+            self.assertEqual([p['n'] for p in got['refs']['r2']['parts']], [3, 4])
+            self.assertEqual(got['refs']['r2']['source']['license'], 'CC BY-SA 4.0')
+            every = atticus.sketch_code(json.dumps({'code': "for (const p of parts('r2')) path(ref('r2', p.n));", 'refs': ['r2']}))
+            self.assertEqual(len(every['refs']['r2']['parts']), 4)
+            self.assertIsNone(atticus.sketch_code(json.dumps({'code': 'path([[1,1]]);'})).get('refs'))
+        # a follow-up ([DRAW:add]) in a new ask still finds the last card's reference, whole
+        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(atticus, 'DIR', home):
+            Path(ask, 'ref-2.json').write_text(json.dumps(PACK))
+            with patch.dict(os.environ, {'ATTICUS_ASK': ask}): atticus.ref_pack_for('r2', "ref('r2', 2)")
+            with tempfile.TemporaryDirectory() as later, patch.dict(os.environ, {'ATTICUS_ASK': later}):
+                self.assertEqual([p['n'] for p in atticus.ref_pack_for('r2', "ref('r2', 4)")['parts']], [4])
+
+    def test_ref_lists_candidates_and_writes_them_for_the_pack(self):
+        found = [{'title': f'Thing {i}.svg', 'page': '', 'url': f'https://upload.wikimedia.org/t{i}.svg', 'thumb': f'https://upload.wikimedia.org/t{i}.png',
+                  'mime': 'image/svg+xml', 'size': 12000, 'license': 'CC0', 'artist': 'Someone'} for i in (1, 2)]
+        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'ATTICUS_ASK': ask}), patch.object(atticus, 'ref_search', return_value=found), \
+                patch.object(atticus, '_ref_get', return_value=b'\x89PNG'), patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(atticus, 'log_draw_source'):
+            out = atticus.ref_cli('a  thing ')
+            self.assertIn('1. Thing 1.svg (CC0, Someone; SVG, 12 KB)', out)
+            self.assertIn('ref-sheet.png', out)
+            self.assertEqual(run.call_args[0][0][1], '--ref-sheet')
+            self.assertEqual(json.loads(Path(ask, 'refs.json').read_text())[1]['title'], 'Thing 2.svg')
+        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'ATTICUS_ASK': ask}), patch.object(atticus, 'ref_search', return_value=[]), patch.object(atticus, 'log_draw_source'):
+            self.assertIn('draw it from what you know', atticus.ref_cli('nothing'))
+            self.assertIn('first', atticus.ref_pack_cli('1'))
+            self.assertIn('usage', atticus.ref_pack_cli('9'))
+
+    def test_the_commands_are_wired(self):
+        self.assertIn('--ref', atticus.DO_FLAGS)
+        self.assertIn('--ref', atticus.AGENT_READS)
+        self.assertIn(atticus.REF, atticus.QUIET)
+        self.assertEqual(atticus.label('Bash', {'command': atticus.REF + ' "heart"'}), 'Finding a reference diagram')
+        self.assertEqual(atticus.label('Bash', {'command': atticus.REF + '-pack 2'}), 'Tracing a reference diagram')
+        src = (ROOT / 'Atticus.swift').read_text()
+        self.assertIn('allowsContentJavaScript = false', src)   # a reference's own scripts never run
+        self.assertIn("default-src 'none'", src[src.index('enum RefTrace'):])   # and it loads nothing
+
+    @unittest.skipUnless(os.environ.get('ATTICUS_BIN'), 'set ATTICUS_BIN to a built Atticus to trace for real')
+    def test_trace_splits_a_reference_into_named_parts_with_its_script_off(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            src, out, preview = Path(tmp, 'r.svg'), Path(tmp, 'r.json'), Path(tmp, 'r.png')
+            src.write_text(REF_SVG)
+            r = subprocess.run([os.environ['ATTICUS_BIN'], '--trace', str(src), str(out), str(preview)], capture_output=True, text=True, timeout=60)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            pack = json.loads(out.read_text())
+            self.assertEqual(pack['size'], [400, 300])
+            hints = [p['hint'] for p in pack['parts']]
+            self.assertEqual(hints[0], 'whole figure')
+            self.assertEqual(sorted(hints[1:]), ['Bridge', 'Right lobe', 'left lobe'])   # its title, its Inkscape label, its id; g12 is no name
+            whole = pack['parts'][0]['bbox']
+            self.assertLess(whole[2] - whole[0], 0.95)   # the script's full-width rect never ran
+            left = next(p for p in pack['parts'] if p['hint'] == 'left lobe')
+            self.assertAlmostEqual((left['bbox'][0] + left['bbox'][2]) / 2, 0.25, delta=0.03)   # 0-1 of the source's own box
+            self.assertAlmostEqual((left['bbox'][1] + left['bbox'][3]) / 2, 0.5, delta=0.03)
+            self.assertEqual(left['color'][:3], '#c0')
+            self.assertTrue(all(len(p['outline']) <= 200 for p in pack['parts']))
+            self.assertTrue(preview.read_bytes().startswith(b'\x89PNG'))
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -47,6 +47,7 @@ except (KeyError, OSError, ValueError, AttributeError): pass
 ME = os.path.abspath(__file__)   # inside Atticus.app once built, so the AI's helper commands point here
 PLACE, LOOK, SEARCH, READ, SHOW, REMEMBER, FORGET, TYPE, PLAY, QUEUE, ABOUT, SHORTCUT, FRONT, WATCH, PICK, SET, WEB, HISTORY, HANDS, WINDOW, ROUTINE, CLI_HELP = (shlex.quote(ME) + f' --{c}' for c in ('place', 'look', 'search', 'read', 'show', 'remember', 'forget', 'type', 'play', 'queue', 'me add', 'shortcut', 'front', 'watch', 'pick', 'set', 'web', 'history', 'hands', 'window', 'routine', 'cli-help'))
 DRAW = shlex.quote(ME) + " --draw"
+REF = shlex.quote(ME) + " --ref"   # also --ref-pack
 MEMORY, RECENT = os.path.join(DIR, 'memory.md'), os.path.join(DIR, 'recent.jsonl')
 PREFS = os.path.join(DIR, 'settings.json')   # written by the Settings window
 # $5 once, sold on Gumroad. shortcut: the source is public, so a coder can delete this check; fine for a $5 app.
@@ -915,7 +916,7 @@ RISKY = [('Delete something?', r'\b(rm|rmdir|srm|unlink|shred|trash|mv)\s|\bdele
 RISKY_LABEL = r"(?i)\b(buy|purchase|pay|payment|checkout|order|send|delete|remove|trash|submit|publish|post|sign.?out|log.?out|unsubscribe|subscribe|transfer|bid|erase|withdraw|donate|authorize|grant access|allow access|logout|book|reserve|merge|deploy|discard|wipe|format|apply(?! filters| changes| settings| coupon| code| promo| discount| theme| style| formatting)|confirm)\b"
 RUNS = ('.command', '.tool', '.terminal', '.sh', '.zsh', '.bash', '.app', '.workflow', '.action', '.jar', '.fileloc')   # macOS runs these when opened (.fileloc opens the file it names)
 APP_DIRS = ('/Applications/', '/System/Applications/', os.path.join(HOME, 'Applications') + '/')
-QUIET = (DRAW, SEARCH, READ, LOOK, FRONT, SHOW, PLACE, PLAY, QUEUE, TYPE, REMEMBER, FORGET, ABOUT, PICK, SET, WEB, HISTORY, HANDS, WINDOW, CLI_HELP, f'{shlex.quote(ME)} --calendar ', 'open ', 'mdfind ', 'pbpaste')   # helpers confirm their own risky actions
+QUIET = (DRAW, REF, SEARCH, READ, LOOK, FRONT, SHOW, PLACE, PLAY, QUEUE, TYPE, REMEMBER, FORGET, ABOUT, PICK, SET, WEB, HISTORY, HANDS, WINDOW, CLI_HELP, f'{shlex.quote(ME)} --calendar ', 'open ', 'mdfind ', 'pbpaste')   # helpers confirm their own risky actions
 
 
 def launches_program(part):
@@ -4022,6 +4023,8 @@ def label(name, inp):
         return 'Playing ' + on_spotify(c[len(PLAY):].strip(' "\''))
     if c.startswith(QUEUE):
         return 'Adding ' + c[len(QUEUE):].strip(' "\'') + ' to the queue'
+    if c.startswith(REF):
+        return 'Tracing a reference diagram' if c[len(REF):].startswith('-pack') else 'Finding a reference diagram'
     if c.startswith(DRAW):
         return 'Getting ready to draw' if '--help' in words else 'Drawing on your screen'
     if c.startswith(LOOK):
@@ -6426,7 +6429,7 @@ def agent_commands(row, task, recovered=False):
     return [c for c in actions if not c.startswith(SHORTCUT)]
 
 
-AGENT_READS = ('--window', '--look', '--read', '--search', '--history', '--meeting-history', '--need', '--hands see', '--web read')
+AGENT_READS = ('--window', '--look', '--read', '--search', '--ref', '--history', '--meeting-history', '--need', '--hands see', '--web read')
 
 
 def agent_read_command(command, cwd=None):
@@ -7403,7 +7406,7 @@ def handoff_context(known, work):
                        'continuation': 'Use completed results. In-flight or interrupted actions are uncertain; inspect current state before retrying.'}, ensure_ascii=False)
 
 
-DO_FLAGS = ('--window', '--look', '--web', '--hands', '--show', '--bg', '--front', '--place', '--type', '--search', '--read', '--me', '--contacts', '--calendar',
+DO_FLAGS = ('--window', '--look', '--web', '--hands', '--show', '--bg', '--front', '--place', '--type', '--search', '--ref', '--read', '--me', '--contacts', '--calendar',
             '--play', '--queue', '--history', '--meeting-history', '--watch', '--unwatch', '--routine', '--remember', '--forget', '--set', '--pick', '--draw')
 DO = re.compile(r'\[do (?:(?:\S*python3?[ \t]+)?(?:\'[^\'\n]*atticus\.py\'|\S*atticus\.py)[ \t]+)?(--[a-z-]+(?:[ \t]+(?:"(?:[^"\\\n]|\\.)*"|\'[^\'\n]*\'|[^\s\]"\'])+)*)[ \t]*\]')   # [do --flag args], args shell-quoted
 SPENT = re.compile(r'[ \t]*' + DO.pattern)   # a tag already run: the box never shows it
@@ -8978,9 +8981,178 @@ def sketch_code(text):
     return {'code': step['code'], **({'refs': refs} if refs else {})}
 
 
+# ---- references: real diagrams from Wikimedia Commons, traced into outlines a sketch's code can draw on ----
+# `ME --ref "<what>"` finds freely licensed diagrams and makes a numbered sheet; `ME --ref-pack <n>` downloads one, has the
+# app trace it into numbered part outlines (Atticus --trace: its scripts off, no network) and shows a numbered preview.
+# A code step that lists "refs": ["r<n>"] then gets the parts it uses, and the card credits the source.
+REF_API = 'https://commons.wikimedia.org/w/api.php'
+REF_HOSTS = ('commons.wikimedia.org', 'upload.wikimedia.org', 'thumb.wikimedia.org')
+REF_AGENT = f'Atticus/{APP_VERSION} (educational drawing helper)'   # never anything about the user
+REF_FILE_MAX = 8_000_000
+REF_CACHE_MAX = 100_000_000
+REF_CACHE_DAYS = 30
+REF_LAST = 'sketch-refs.json'   # the last card's traced references, for a follow-up's [DRAW:add] code
+# Free to draw from, with credit: public domain, CC0, CC BY and CC BY-SA (any version). Never NC, ND or GFDL-only.
+_REF_LICENSE = re.compile(r'^(?:public\s*domain|pd(?:[-\s].*)?|cc0(?:\s.*)?|cc[\s-]*zero|cc[\s-]*by(?:[\s-]*sa)?(?:[\s-]*\d(?:\.\d)?)?(?:\s+[a-z]{2,3})?)$', re.I)
+
+
+def ref_license_ok(name):
+    name = ' '.join(str(name or '').split())
+    return bool(name) and not re.search(r'\b(?:nc|nd|non-?commercial|no-?deriv)', name, re.I) and bool(_REF_LICENSE.match(name))
+
+
+def _ref_get(url, limit, timeout):
+    """Bytes from a Wikimedia host only, at most `limit` of them."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != 'https' or (parts.hostname or '') not in REF_HOSTS: raise ValueError('not a Wikimedia address')
+    with urllib.request.urlopen(urllib.request.Request(url, headers={'User-Agent': REF_AGENT}), timeout=timeout) as r:
+        data = r.read(limit + 1)
+    if len(data) > limit: raise ValueError('too big')
+    return data
+
+
+def _ref_text(markup):
+    return ' '.join(html.unescape(re.sub(r'<[^>]+>', ' ', str(markup or ''))).split())
+
+
+def ref_rank(query, c):
+    """Sort key: SVG first, then most of the query's words in the title, then plain over labelled, English over other
+    languages, then smaller."""
+    title, words = c['title'].lower(), set(re.findall(r'[a-z]{3,}', query.lower()))
+    plain = bool(re.search(r'\b(?:blank|numbered|no[ _-]?labels?|unlabel+ed|template|outline)\b', title))
+    foreign = bool(re.search(r'[_ (-](?:de|fr|es|it|pt|ru|pl|nl|ja|zh|ar|he|fa|uk|cs|sv|ca|tr|ko|hu|fi|ro|sr|bg|el)\)?\.(?:svg|png|jpe?g)$', title))
+    return (c['mime'] != 'image/svg+xml', -len(words & set(re.findall(r'[a-z]{3,}', title))), not plain, foreign, c['size'])
+
+
+def ref_search(query):
+    """Freely licensed diagrams on Commons for the query, best first: [{title, page, url, thumb, mime, size, license, artist}]."""
+    found, seen = [], set()
+    for kind in ('drawing', 'bitmap'):
+        if len(found) >= 4: break
+        q = urllib.parse.urlencode({'action': 'query', 'list': 'search', 'srnamespace': 6, 'srlimit': 20, 'format': 'json', 'srsearch': f'{query} filetype:{kind}'})
+        hits = json.loads(_ref_get(f'{REF_API}?{q}', 2_000_000, 4)).get('query', {}).get('search', [])
+        titles = [h['title'] for h in hits if isinstance(h, dict) and isinstance(h.get('title'), str) and h['title'] not in seen][:20]
+        if not titles: continue
+        seen.update(titles)
+        q = urllib.parse.urlencode({'action': 'query', 'prop': 'imageinfo', 'iiprop': 'url|size|mime|extmetadata', 'iiurlwidth': 600, 'format': 'json', 'titles': '|'.join(titles)})
+        pages = json.loads(_ref_get(f'{REF_API}?{q}', 4_000_000, 4)).get('query', {}).get('pages', {})
+        for page in pages.values():
+            info = (page.get('imageinfo') or [{}])[0] if isinstance(page, dict) else {}
+            meta = info.get('extmetadata') or {}
+            lic = _ref_text((meta.get('LicenseShortName') or {}).get('value', ''))
+            if not info.get('url') or not ref_license_ok(lic) or info.get('size', 0) > REF_FILE_MAX: continue
+            if info.get('mime') not in ('image/svg+xml', 'image/png', 'image/jpeg'): continue
+            found.append({'title': page['title'].removeprefix('File:'), 'page': info.get('descriptionurl', ''), 'url': info['url'], 'thumb': info.get('thumburl') or info['url'],
+                          'mime': info['mime'], 'size': info.get('size', 0), 'license': lic[:40], 'artist': _ref_text((meta.get('Artist') or {}).get('value', ''))[:60]})
+    return sorted(found, key=lambda c: ref_rank(query, c))
+
+
+def _ref_folder():
+    folder = os.environ.get('ATTICUS_ASK')
+    if not folder: folder = os.path.join(tempfile.gettempdir(), 'atticus-refs'); os.makedirs(folder, exist_ok=True)
+    return folder
+
+
+def ref_cli(query):
+    """--ref "<what>": the best freely licensed diagrams, a numbered sheet of them to Read, and how to pick one."""
+    from concurrent.futures import ThreadPoolExecutor
+    query = ' '.join(query.split())[:120]
+    if not query: return 'usage: --ref "<what to find a diagram of>"'
+    try: found = ref_search(query)[:4]
+    except (OSError, ValueError) as e:
+        log_draw_source('ref', f'search failed: {_short(str(e), 120)}'); found = []
+    if not found:
+        log_draw_source('ref', f'nothing for {query!r}')
+        return 'No free reference found: draw it from what you know.'
+    folder = _ref_folder()
+    def thumb(i_c):
+        i, c = i_c
+        path = os.path.join(folder, f'ref-thumb-{i}' + ('.jpg' if c['thumb'].lower().endswith(('.jpg', '.jpeg')) else '.png'))
+        try:
+            data = _ref_get(c['thumb'], 3_000_000, 4)
+            with open(path, 'wb') as f: f.write(data)
+            return path
+        except (OSError, ValueError): return None
+    with ThreadPoolExecutor(4) as pool: thumbs = list(pool.map(thumb, enumerate(found, 1)))
+    with open(os.path.join(folder, 'refs.json'), 'w') as f: json.dump(found, f)
+    sheet = os.path.join(folder, 'ref-sheet.png')
+    pairs = [x for c, t in zip(found, thumbs) if t for x in (c['title'], t)]
+    try: made = bool(pairs) and subprocess.run([APP, '--ref-sheet', sheet, *pairs], capture_output=True, timeout=20).returncode == 0
+    except (OSError, subprocess.TimeoutExpired): made = False
+    log_draw_source('ref', f'{len(found)} for {query!r}')
+    kind = lambda c: 'SVG' if c['mime'] == 'image/svg+xml' else c['mime'].split('/')[1].upper()
+    lines = [f'{i}. {c["title"]} ({c["license"]}{", " + c["artist"] if c["artist"] else ""}; {kind(c)}, {c["size"] // 1000} KB)' for i, c in enumerate(found, 1)]
+    return '\n'.join(lines) + (f'\nRead the sheet {sheet}, then run --ref-pack <number> for the one closest to the real thing.' if made else '\nRun --ref-pack <number> for the one closest to the real thing.')
+
+
+def _ref_cached(url):
+    """A downloaded reference, kept 30 days in ~/.config/atticus/refs (100 MB at most, oldest out first)."""
+    folder = os.path.join(DIR, 'refs'); os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, hashlib.sha1(url.encode()).hexdigest()[:20] + os.path.splitext(urllib.parse.urlsplit(url).path)[1][:5].lower())
+    if os.path.exists(path) and time.time() - os.path.getmtime(path) < REF_CACHE_DAYS * 86400:
+        os.utime(path); return path
+    data = _ref_get(url, REF_FILE_MAX, 8)
+    with open(path + '.tmp', 'wb') as f: f.write(data)
+    os.replace(path + '.tmp', path)
+    files = sorted((os.path.join(folder, n) for n in os.listdir(folder)), key=os.path.getmtime)
+    total = sum(map(os.path.getsize, files))
+    for old in files:   # oldest first
+        if total <= REF_CACHE_MAX and time.time() - os.path.getmtime(old) < REF_CACHE_DAYS * 86400: break
+        if old != path: total -= os.path.getsize(old); os.remove(old)
+    return path
+
+
+def ref_pack_cli(arg):
+    """--ref-pack <n>: the nth candidate traced into numbered parts (r<n>), a numbered preview to Read, and how to draw on it."""
+    if not re.fullmatch(r'[1-4]', arg.strip()): return 'usage: --ref-pack <1-4> (a number from --ref)'
+    n, folder = int(arg), _ref_folder()
+    try:
+        with open(os.path.join(folder, 'refs.json')) as f: c = json.load(f)[n - 1]
+    except (OSError, ValueError, IndexError, TypeError): return 'Run --ref "<what>" first.'
+    try: path = _ref_cached(c['url'])
+    except (OSError, ValueError) as e: return f'Could not download it ({_short(str(e), 80)}). Read the sheet and draw it by eye with code.'
+    out, preview = os.path.join(folder, f'ref-{n}.json'), os.path.join(folder, f'ref-{n}.png')
+    try: traced = subprocess.run([APP, '--trace', path, out, preview], capture_output=True, text=True, timeout=40)
+    except (OSError, subprocess.TimeoutExpired): traced = None
+    try:
+        with open(out) as f: pack = json.load(f)
+    except (OSError, ValueError): pack = None
+    if not traced or traced.returncode or not isinstance(pack, dict) or not pack.get('parts'):
+        log_draw_source('ref', f'trace failed: {c["title"]}')
+        return 'It could not be traced. Read the sheet and draw it by eye with code.'
+    pack.update(id=f'r{n}', source={k: c.get(k, '') for k in ('title', 'artist', 'license', 'page')})
+    with open(out, 'w') as f: json.dump(pack, f)
+    log_draw_source('ref', f'r{n}: {c["title"]}, {len(pack["parts"])} parts')
+    hints = ', '.join(f'{p["n"]} {p["hint"]}' for p in pack['parts'] if p.get('hint'))
+    return (f'r{n}: "{c["title"]}" ({c["license"]}) traced into {len(pack["parts"])} numbered parts' + (f' (named in the file: {_short(hints, 300)})' if hints else '') + '.\n'
+            f'Read {preview}: each part is ringed and numbered; part 1 is the whole figure\'s outline. Then draw with code, '
+            f'{{"code":"…","refs":["r{n}"]}}: place(\'r{n}\', {{x,y,w,h}}) sets where it sits on the card (default: its middle), '
+            f'ref(\'r{n}\', N) is part N\'s outline in card units, e.g. path(ref(\'r{n}\', 5), {{closed:true, smooth:true, fill:\'#f2b8a0\'}}), '
+            f'and name(\'Liver\', center(ref(\'r{n}\', 5))) names it. Draw only the parts the answer needs. The card credits the source.')
+
+
 def ref_pack_for(ref, code):
-    """A traced reference (--ref-pack) from this ask's folder, with only the parts the code uses; None when there is none."""
-    return None
+    """A traced reference for a code step: from this ask (--ref-pack), else the last card's (a follow-up's add);
+    with only the parts the code asks for, or all of them when it calls parts(). None when there is none."""
+    pack = None
+    try:
+        with open(os.path.join(os.environ['ATTICUS_ASK'], f'ref-{ref[1:]}.json')) as f: pack = json.load(f)
+    except (KeyError, OSError, ValueError): pass
+    try:
+        with open(os.path.join(DIR, REF_LAST)) as f: last = json.load(f)
+        packs = last['packs'] if isinstance(last.get('packs'), dict) and time.time() - float(last.get('time', 0)) < 3600 else {}
+    except (OSError, ValueError, TypeError, KeyError, AttributeError): packs = {}
+    if pack is None: pack = packs.get(ref)
+    if not isinstance(pack, dict) or not isinstance(pack.get('parts'), list): return None
+    try:   # kept whole, for a follow-up's [DRAW:add]
+        packs = {**{k: v for k, v in packs.items() if k != ref}, ref: pack}
+        with open(os.path.join(DIR, REF_LAST), 'w') as f: json.dump({'time': time.time(), 'packs': dict(list(packs.items())[-3:])}, f)
+    except (OSError, TypeError): pass
+    q = "['\"]"
+    every = re.search(r'\bparts\(\s*' + q + re.escape(ref) + q, code)
+    used = {int(n) for n in re.findall(r'\bref\(\s*' + q + re.escape(ref) + q + r'\s*,\s*(\d{1,2})\s*\)', code)}
+    return {'id': ref, 'size': pack.get('size'), 'source': pack.get('source') or {},
+            'parts': [p for p in pack['parts'] if isinstance(p, dict) and (every or p.get('n') in used)]}
 
 
 def sketch_svg(body):
@@ -11821,6 +11993,10 @@ def main():
         except (KeyError, OSError): pass
         try: return print(search(' '.join(args[1:])))
         except (OSError, ValueError) as e: return print(f'search failed ({e}); use WebSearch')
+    if args[:1] == ['--ref']:   # freely licensed diagrams to draw a sketch on
+        return print(ref_cli(' '.join(args[1:])))
+    if args[:1] == ['--ref-pack']:
+        return print(ref_pack_cli(' '.join(args[1:])))
     if args[:1] == ['--calendar']:
         return print(calendar_tool(args[1:]))
     if args[:1] == ['--contacts']:

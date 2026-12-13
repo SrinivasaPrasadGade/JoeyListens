@@ -1750,6 +1750,338 @@ final class SketchRender: NSObject, WKScriptMessageHandler {
         return me.errors.isEmpty ? 0 : 2
     }
 }
+// `Atticus --trace <file> <out.json> <preview.png>` (atticus.py --ref-pack): a reference diagram from Wikimedia Commons
+// as numbered part outlines a sketch's code can place on the card (ref()). An SVG is drawn here with its own scripts off
+// and no network, each embedded picture and named group alone; a PNG or JPG is split by colour. Each part's outline is
+// traced from its mask, simplified to at most 200 points, 0-1 in the source's own box. The preview is the source with
+// every part ringed in its own colour and numbered, for the model to name them by eye.
+// `Atticus --ref-sheet <out.png> <title> <picture> …`: up to four candidates side by side, numbered, for the model to pick.
+enum RefTrace {
+    struct Mask { var w: Int, h: Int, px: [UInt8] }
+    struct Part { var hint: String, outline: [CGPoint], box: CGRect, area: Double, color: String }
+
+    static func rgba(_ img: CGImage, maxSide: Int) -> (w: Int, h: Int, data: [UInt8]) {
+        let k = min(1, Double(maxSide) / Double(max(img.width, img.height)))
+        let w = max(1, Int(Double(img.width) * k)), h = max(1, Int(Double(img.height) * k))
+        var data = [UInt8](repeating: 0, count: w * h * 4)
+        data.withUnsafeMutableBytes { buf in
+            if let c = CGContext(data: buf.baseAddress, width: w, height: h, bitsPerComponent: 8, bytesPerRow: w * 4, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) {
+                c.interpolationQuality = .high; c.draw(img, in: CGRect(x: 0, y: 0, width: w, height: h))
+            }
+        }
+        return (w, h, data)
+    }
+    static func morph(_ m: Mask, _ r: Int, grow: Bool) -> Mask {   // a square max (grow) or min filter of radius r, from a prefix sum: as fast at any r
+        guard r > 0 else { return m }
+        let w = m.w, h = m.h, W = w + 1
+        var sum = [Int32](repeating: 0, count: W * (h + 1)), out = [UInt8](repeating: 0, count: w * h)
+        m.px.withUnsafeBufferPointer { px in sum.withUnsafeMutableBufferPointer { S in
+            for y in 0..<h { var row: Int32 = 0; for x in 0..<w { row += Int32(px[y * w + x]); S[(y + 1) * W + x + 1] = S[y * W + x + 1] + row } }
+        } }
+        sum.withUnsafeBufferPointer { S in out.withUnsafeMutableBufferPointer { o in
+            for y in 0..<h {
+                let y0 = max(0, y - r), y1 = min(h, y + r + 1)
+                for x in 0..<w {
+                    let x0 = max(0, x - r), x1 = min(w, x + r + 1)
+                    let n = S[y1 * W + x1] - S[y0 * W + x1] - S[y1 * W + x0] + S[y0 * W + x0]
+                    // off the picture counts as empty: a shape touching the edge shrinks there, as it should
+                    o[y * w + x] = grow ? (n > 0 ? 1 : 0) : (n == Int32((2 * r + 1) * (2 * r + 1)) ? 1 : 0)
+                }
+            }
+        } }
+        return Mask(w: w, h: h, px: out)
+    }
+    static func tidy(_ m: Mask) -> Mask {   // small gaps closed, then thin joins (a duct between two organs) cut
+        let r = max(1, max(m.w, m.h) / 300), cut = max(2, max(m.w, m.h) / 150)
+        return morph(morph(morph(morph(m, r, grow: true), r, grow: false), cut, grow: false), cut, grow: true)
+    }
+    static let dirs = [(-1, 0), (-1, -1), (0, -1), (1, -1), (1, 0), (1, 1), (0, 1), (-1, 1)]   // W NW N NE E SE S SW: clockwise, y down
+    // Every 8-connected piece of the mask: its pixels' labels and areas.
+    static func pieces(_ m: Mask) -> (labels: [Int32], areas: [Int]) {
+        var labels = [Int32](repeating: 0, count: m.w * m.h), areas = [0], stack: [Int] = []
+        for start in 0..<(m.w * m.h) where m.px[start] != 0 && labels[start] == 0 {
+            let id = Int32(areas.count); var area = 0
+            labels[start] = id; stack.append(start)
+            while let i = stack.popLast() {
+                area += 1
+                let x = i % m.w, y = i / m.w
+                for (dx, dy) in dirs {
+                    let xx = x + dx, yy = y + dy
+                    guard xx >= 0, yy >= 0, xx < m.w, yy < m.h else { continue }
+                    let j = yy * m.w + xx
+                    if m.px[j] != 0 && labels[j] == 0 { labels[j] = id; stack.append(j) }
+                }
+            }
+            areas.append(area)
+        }
+        return (labels, areas)
+    }
+    // A piece's outer edge, pixel by pixel (Moore neighbour tracing), from its first pixel in reading order.
+    static func edge(_ labels: [Int32], _ id: Int32, w: Int, h: Int) -> [CGPoint] {
+        guard let first = labels.firstIndex(of: id) else { return [] }
+        let inside = { (x: Int, y: Int) in x >= 0 && y >= 0 && x < w && y < h && labels[y * w + x] == id }
+        let start = (first % w, first / w)
+        var p = start, back = 0, out = [CGPoint(x: start.0, y: start.1)]
+        for _ in 0..<(4 * w * h + 8) {
+            var next: (Int, Int)? = nil
+            for k in 1...8 {
+                let d = (back + k) % 8, q = (p.0 + dirs[d].0, p.1 + dirs[d].1)
+                if inside(q.0, q.1) {
+                    let b = (back + k + 7) % 8, from = (p.0 + dirs[b].0, p.1 + dirs[b].1)
+                    back = dirs.firstIndex { $0 == (from.0 - q.0, from.1 - q.1) } ?? 0
+                    next = q; break
+                }
+            }
+            guard let n = next else { break }
+            if n == start && out.count > 2 { break }
+            p = n; out.append(CGPoint(x: n.0, y: n.1))
+        }
+        return out
+    }
+    static func simplify(_ pts: [CGPoint], _ eps: Double) -> [CGPoint] {   // Douglas-Peucker
+        guard pts.count > 2 else { return pts }
+        var keep = [Bool](repeating: false, count: pts.count); keep[0] = true; keep[pts.count - 1] = true
+        var stack = [(0, pts.count - 1)]
+        while let (a, b) = stack.popLast() {
+            let p = pts[a], q = pts[b], dx = q.x - p.x, dy = q.y - p.y, len = max(1e-9, hypot(dx, dy))
+            var far = -1.0, at = -1
+            for i in (a + 1)..<b where b > a + 1 { let d = abs(dy * pts[i].x - dx * pts[i].y + q.x * p.y - q.y * p.x) / len; if d > far { far = d; at = i } }
+            if at >= 0 && far > eps { keep[at] = true; stack.append((a, at)); stack.append((at, b)) }
+        }
+        return pts.indices.filter { keep[$0] }.map { pts[$0] }
+    }
+    // A mask's pieces as outlines in 0-1 of the source, biggest first: pieces under `minShare` of the picture are dropped,
+    // and so is any under a fifth of its biggest sibling (specks left by text or lines).
+    static func outlines(_ m: Mask, minShare: Double = 0.002, sibling: Double = 0.2) -> [(pts: [CGPoint], area: Double)] {
+        let (labels, areas) = pieces(m), total = Double(m.w * m.h)
+        let ids = areas.indices.dropFirst().filter { Double(areas[$0]) >= total * minShare }.sorted { areas[$0] > areas[$1] }
+        guard let top = ids.first else { return [] }
+        return ids.filter { Double(areas[$0]) >= Double(areas[top]) * sibling }.prefix(6).compactMap { id in
+            var pts = edge(labels, Int32(id), w: m.w, h: m.h)
+            guard pts.count >= 8 else { return nil }
+            var eps = 0.8
+            repeat { pts = simplify(pts, eps); eps *= 1.6 } while pts.count > 200
+            return (pts.map { CGPoint(x: ($0.x + 0.5) / Double(m.w), y: ($0.y + 0.5) / Double(m.h)) }, Double(areas[id]) / total)
+        }
+    }
+    static func hex(_ r: Double, _ g: Double, _ b: Double) -> String { String(format: "#%02x%02x%02x", Int(r), Int(g), Int(b)) }
+
+    // ---- an SVG, drawn with its own scripts off and no network ----
+    final class Page: NSObject, WKNavigationDelegate {
+        var loaded = false
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) { loaded = true }
+        func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: Error) { loaded = true }
+    }
+    static func wait(_ secs: Double, until: () -> Bool) -> Bool {
+        let end = Date().addingTimeInterval(secs)
+        while !until() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+        return until()
+    }
+    static func snapshot(_ web: WKWebView, width: Double) -> CGImage? {
+        var out: CGImage?, done = false
+        let cfg = WKSnapshotConfiguration(); cfg.snapshotWidth = NSNumber(value: width)
+        web.takeSnapshot(with: cfg) { image, _ in out = image?.cgImage(forProposedRect: nil, context: nil, hints: nil); done = true }
+        _ = wait(10) { done }
+        return out
+    }
+    static func js(_ web: WKWebView, _ body: String, _ args: [String: Any] = [:]) -> Any? {
+        var out: Any?, done = false
+        web.callAsyncJavaScript(body, arguments: args, in: nil, in: .defaultClient) { r in if case .success(let v) = r { out = v }; done = true }
+        _ = wait(10) { done }
+        return out
+    }
+    static func svgParts(_ text: String) -> (parts: [Part], full: CGImage?, size: CGSize)? {
+        _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)
+        let body = text.replacingOccurrences(of: #"<\?xml[^>]*\?>"#, with: "", options: .regularExpression)
+            .replacingOccurrences(of: #"<!DOCTYPE[^>\[]*(\[[^\]]*\])?\s*>"#, with: "", options: .regularExpression)
+        let html = "<!doctype html><meta http-equiv=\"Content-Security-Policy\" content=\"default-src 'none'; img-src data:; style-src 'unsafe-inline'\">"
+            + "<style>html,body{margin:0;background:transparent;overflow:hidden} body>svg{display:block;width:100vw;height:100vh}</style><style id=trace></style>" + body
+        let config = WKWebViewConfiguration(); config.defaultWebpagePreferences.allowsContentJavaScript = false   // the file's own scripts never run
+        let width = 900.0
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: width), configuration: config); web.setValue(false, forKey: "drawsBackground")
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: width, height: width), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = web; window.orderFrontRegardless()
+        let page = Page(); web.navigationDelegate = page
+        web.loadHTMLString(html, baseURL: nil)
+        guard wait(15, until: { page.loaded }) else { return nil }
+        // Its own shape: the viewBox, else width and height. The view takes that shape, so 0-1 below is the source's box.
+        guard let shape = js(web, """
+            const s = document.querySelector('body > svg'); if (!s) return null;
+            const v = s.viewBox && s.viewBox.baseVal; let w = v && v.width, h = v && v.height;
+            if (!w || !h) { const b = s.getBBox(); w = parseFloat(s.getAttribute('width')) || b.width; h = parseFloat(s.getAttribute('height')) || b.height;
+              s.setAttribute('viewBox', '0 0 ' + w + ' ' + h); }   // without one it would not scale to the view
+            s.setAttribute('preserveAspectRatio', 'none');   // the view already has its shape: 0-1 of the view is 0-1 of the source
+            return [w, h];
+            """) as? [Double], shape.count == 2, shape[0] > 0, shape[1] > 0 else { return nil }
+        let height = min(1400, width * shape[1] / shape[0])
+        web.frame.size.height = height; window.setContentSize(CGSize(width: width, height: height))
+        // The candidates: every embedded picture, each top-level group and the named groups inside it, and big shapes on their own.
+        let found = (js(web, """
+            const s = document.querySelector('body > svg'), out = [], seen = new Set();
+            const auto = /^(path|g|image|layer|svg|rect|use|text|tspan|ellipse|circle|polygon|polyline|line|defs|metadata|namedview|stop|lineargradient|radialgradient|clippath|mask|pattern|filter)[-_]?[0-9a-z_-]*\\d[0-9a-z_-]*$/i;
+            const hint = e => { const t = e.querySelector(':scope > title'), l = e.getAttribute('inkscape:label'), id = e.getAttribute('id') || '';
+              return ((t && t.textContent) || l || (auto.test(id) ? '' : id.replace(/[_-]+/g, ' '))).trim().slice(0, 40); };
+            const box = e => { try { const b = e.getBBox(); return b.width * b.height; } catch (x) { return 0; } };
+            const vb = s.viewBox.baseVal, whole = (vb && vb.width * vb.height) || 1;
+            const add = e => { if (seen.has(e) || out.length >= 60) return; seen.add(e); e.setAttribute('data-trace', out.length); out.push(hint(e)); };
+            const skip = 'defs,metadata,title,desc,style,script,clipPath,mask,pattern,marker,symbol,linearGradient,radialGradient,filter,text';
+            s.querySelectorAll('image').forEach(e => { if (!e.closest(skip)) add(e); });
+            const top = [...s.children].filter(e => !e.matches(skip));
+            for (const g of top) {
+              if (g.tagName.toLowerCase() === 'g') {
+                const named = [...g.children].filter(c => c.tagName.toLowerCase() === 'g' && hint(c));
+                if (named.length >= 2) named.forEach(add); else add(g);
+              } else if (box(g) > whole * 0.01) add(g);
+            }
+            s.querySelectorAll('path,ellipse,circle,polygon,rect').forEach(e => { if (!e.closest(skip) && !e.closest('[data-trace]') && box(e) > whole * 0.02) add(e); });
+            return out;
+            """) as? [String]) ?? []
+        let hide = "svg :is(text, tspan, textPath) { display: none !important; }"
+        func solo(_ i: Int?) -> CGImage? {
+            let css = hide + (i.map { "body > svg :not(defs, defs *, clipPath, clipPath *, mask, mask *, pattern, pattern *, marker, marker *, symbol, symbol *) { visibility: hidden !important; } [data-trace=\"\($0)\"], [data-trace=\"\($0)\"] * { visibility: visible !important; }" } ?? "")
+            _ = js(web, "document.getElementById('trace').textContent = css; return 1", ["css": css])
+            _ = wait(0.05, until: { false })
+            return snapshot(web, width: width)
+        }
+        var parts: [Part] = [], seen = Set<Int>()
+        func take(_ img: CGImage?, hint: String) {
+            guard let img else { return }
+            let (w, h, data) = rgba(img, maxSide: 600)
+            var m = Mask(w: w, h: h, px: [UInt8](repeating: 0, count: w * h)), r = 0.0, g = 0.0, b = 0.0, n = 0.0
+            for i in 0..<(w * h) where data[i * 4 + 3] > 40 {
+                m.px[i] = 1; let a = Double(data[i * 4 + 3]) / 255
+                r += Double(data[i * 4]) / a; g += Double(data[i * 4 + 1]) / a; b += Double(data[i * 4 + 2]) / a; n += 1
+            }
+            guard n > 0, seen.insert(m.px.hashValue).inserted else { return }   // two candidates that draw the same thing: once
+            let color = hex(min(255, r / n), min(255, g / n), min(255, b / n))
+            for (k, o) in outlines(tidy(m)).enumerated() {
+                let xs = o.pts.map(\.x), ys = o.pts.map(\.y)
+                parts.append(Part(hint: k == 0 ? hint : (hint.isEmpty ? "" : hint + " \(k + 1)"), outline: o.pts,
+                                  box: CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!), area: o.area, color: color))
+            }
+        }
+        take(solo(nil), hint: "whole figure")
+        for (i, hint) in found.enumerated() { take(solo(i), hint: hint) }
+        _ = js(web, "document.getElementById('trace').textContent = ''; return 1")   // the preview shows its own words: they help name the parts
+        return (parts, snapshot(web, width: width), CGSize(width: shape[0], height: shape[1]))
+    }
+
+    // ---- a PNG or JPG, split by colour ----
+    static func rasterParts(_ img: CGImage) -> [Part] {
+        let (w, h, data) = rgba(img, maxSide: 420)
+        func px(_ i: Int) -> (Double, Double, Double) { let a = max(1, Double(data[i * 4 + 3])) / 255; return (Double(data[i * 4]) / a, Double(data[i * 4 + 1]) / a, Double(data[i * 4 + 2]) / a) }
+        func d2(_ a: (Double, Double, Double), _ b: (Double, Double, Double)) -> Double { let x = a.0 - b.0, y = a.1 - b.1, z = a.2 - b.2; return x * x + y * y + z * z }
+        // The background: the commonest colour round the edge (or see-through).
+        var edgeCounts: [Int: Int] = [:]
+        for x in 0..<w { for y in [0, h - 1] { let p = px(y * w + x); edgeCounts[Int(p.0) / 24 * 10000 + Int(p.1) / 24 * 100 + Int(p.2) / 24, default: 0] += 1 } }
+        for y in 0..<h { for x in [0, w - 1] { let p = px(y * w + x); edgeCounts[Int(p.0) / 24 * 10000 + Int(p.1) / 24 * 100 + Int(p.2) / 24, default: 0] += 1 } }
+        let bgKey = edgeCounts.max { $0.value < $1.value }?.key ?? 0
+        let bg = (Double(bgKey / 10000 * 24 + 12), Double(bgKey / 100 % 100 * 24 + 12), Double(bgKey % 100 * 24 + 12))
+        let isBG = { (i: Int) in data[i * 4 + 3] < 40 || d2(px(i), bg) < 40 * 40 }
+        // k-means on the drawing's own colours, started from colours spread through them (no randomness)
+        let fg = (0..<(w * h)).filter { !isBG($0) }
+        guard fg.count > 50 else { return [] }
+        let sample = stride(from: 0, to: fg.count, by: max(1, fg.count / 6000)).map { px(fg[$0]) }
+        let byLight = sample.sorted { $0.0 + $0.1 + $0.2 < $1.0 + $1.1 + $1.2 }
+        var centers = (0..<10).map { byLight[min(byLight.count - 1, $0 * byLight.count / 10)] }
+        for _ in 0..<8 {
+            var sums = [(Double, Double, Double, Double)](repeating: (0, 0, 0, 0), count: centers.count)
+            for p in sample { let k = centers.indices.min { d2(p, centers[$0]) < d2(p, centers[$1]) }!; sums[k] = (sums[k].0 + p.0, sums[k].1 + p.1, sums[k].2 + p.2, sums[k].3 + 1) }
+            centers = centers.indices.map { sums[$0].3 > 0 ? (sums[$0].0 / sums[$0].3, sums[$0].1 / sums[$0].3, sums[$0].2 / sums[$0].3) : centers[$0] }
+        }
+        var label = [Int](repeating: -1, count: w * h)
+        for i in fg { let p = px(i); label[i] = centers.indices.min { d2(p, centers[$0]) < d2(p, centers[$1]) }! }
+        var parts: [Part] = []
+        func add(_ m: Mask, hint: String, color: String, minShare: Double) {
+            for o in outlines(tidy(m), minShare: minShare, sibling: 0.05) {
+                let xs = o.pts.map(\.x), ys = o.pts.map(\.y)
+                parts.append(Part(hint: hint, outline: o.pts, box: CGRect(x: xs.min()!, y: ys.min()!, width: xs.max()! - xs.min()!, height: ys.max()! - ys.min()!), area: o.area, color: color))
+            }
+        }
+        var whole = Mask(w: w, h: h, px: [UInt8](repeating: 0, count: w * h)); for i in fg { whole.px[i] = 1 }
+        add(Mask(w: w, h: h, px: morph(morph(whole, 3, grow: true), 3, grow: false).px), hint: "whole figure", color: "#ffffff", minShare: 0.01)
+        parts = Array(parts.prefix(1))
+        for (k, c) in centers.enumerated() {
+            var m = Mask(w: w, h: h, px: [UInt8](repeating: 0, count: w * h)); for i in fg where label[i] == k { m.px[i] = 1 }
+            add(m, hint: "", color: hex(c.0, c.1, c.2), minShare: 0.003)
+        }
+        return parts
+    }
+
+    // ---- the pack and its preview ----
+    static func run(file: String, out: String, preview: String) -> Int32 {
+        func fail(_ why: String) -> Int32 { FileHandle.standardError.write(Data(("trace: " + why + "\n").utf8)); return 1 }
+        guard let data = FileManager.default.contents(atPath: file), data.count <= 12_000_000 else { return fail("unreadable file") }
+        var parts: [Part] = [], picture: CGImage?, size = CGSize.zero
+        let head = String(decoding: data.prefix(2000), as: UTF8.self)
+        if head.range(of: "<svg", options: .caseInsensitive) != nil {
+            guard let got = svgParts(String(decoding: data, as: UTF8.self)) else { return fail("the SVG did not draw") }
+            (parts, picture, size) = got
+        } else {
+            guard let src = CGImageSourceCreateWithData(data as CFData, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) else { return fail("not a picture") }
+            parts = rasterParts(img); picture = img; size = CGSize(width: img.width, height: img.height)
+        }
+        // reading order, top to bottom; the whole figure first; at most 60
+        let whole = parts.filter { $0.hint == "whole figure" }.prefix(1)
+        parts = Array((whole + parts.filter { $0.hint != "whole figure" }.sorted { ($0.box.midY, $0.box.midX) < ($1.box.midY, $1.box.midX) }).prefix(60))
+        guard !parts.isEmpty else { return fail("no parts found") }
+        let round = { (v: Double) in (v * 10000).rounded() / 10000 }
+        let json: [String: Any] = ["size": [Double(size.width), Double(size.height)], "parts": parts.enumerated().map { i, p in
+            ["n": i + 1, "hint": p.hint, "color": p.color, "area": round(p.area),
+             "bbox": [p.box.minX, p.box.minY, p.box.maxX, p.box.maxY].map(round), "outline": p.outline.map { [round($0.x), round($0.y)] }] as [String: Any] }]
+        guard let bytes = try? JSONSerialization.data(withJSONObject: json), (try? bytes.write(to: URL(fileURLWithPath: out), options: .atomic)) != nil else { return fail("could not write the pack") }
+        // the preview: the source, each part ringed in its own colour with its number at its middle
+        let aspect = size.height / max(1, size.width), pw = Int(min(1200, 1600 / max(aspect, 0.01))), H = (Double(pw) * aspect).rounded()   // its own shape, at most 1200 wide and 1600 tall
+        guard let c = CGContext(data: nil, width: pw, height: Int(H), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 0 }
+        c.setFillColor(NSColor(calibratedWhite: 0.97, alpha: 1).cgColor); c.fill(CGRect(x: 0, y: 0, width: pw, height: Int(H)))
+        if let picture { c.draw(picture, in: CGRect(x: 0, y: 0, width: Double(pw), height: H)) }
+        let ns = NSGraphicsContext(cgContext: c, flipped: false); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ns
+        var tags: [CGRect] = []
+        for (i, p) in parts.enumerated() {
+            let hue = (Double(i) * 0.618034).truncatingRemainder(dividingBy: 1), color = NSColor(calibratedHue: hue, saturation: 0.9, brightness: 0.85, alpha: 1)
+            let path = CGMutablePath(); path.addLines(between: p.outline.map { CGPoint(x: $0.x * Double(pw), y: H - $0.y * H) }); path.closeSubpath()
+            c.addPath(path); c.setStrokeColor(color.cgColor); c.setLineWidth(i == 0 && p.hint == "whole figure" ? 1.5 : 3); c.strokePath()
+            // its number on a solid tag in its own colour, at the middle of its box (the whole figure's at its top)
+            let mid = i == 0 && p.hint == "whole figure" ? CGPoint(x: p.box.midX * Double(pw), y: H - p.box.minY * H - 18) : CGPoint(x: p.box.midX * Double(pw), y: H - p.box.midY * H)
+            let label = NSAttributedString(string: "\(i + 1)", attributes: [.font: NSFont.boldSystemFont(ofSize: 20), .foregroundColor: NSColor.white])
+            let s = label.size()
+            let first = CGRect(x: mid.x - s.width / 2 - 6, y: mid.y - s.height / 2 - 2, width: s.width + 12, height: s.height + 4)
+            // off the tags already there: the nearest free spot straight up or down
+            let tag = [0, 1, -1, 2, -2, 3, -3, 4, -4, 5, -5].map { first.offsetBy(dx: 0, dy: Double($0) * (first.height + 2)) }.first { t in !tags.contains { $0.intersects(t) } } ?? first
+            tags.append(tag)
+            c.setFillColor(color.cgColor); c.addPath(CGPath(roundedRect: tag, cornerWidth: 6, cornerHeight: 6, transform: nil)); c.fillPath()
+            label.draw(at: CGPoint(x: tag.minX + 6, y: tag.minY + 2))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        if let img = c.makeImage(), let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: preview) as CFURL, "public.png" as CFString, 1, nil) {
+            CGImageDestinationAddImage(dest, img, nil); CGImageDestinationFinalize(dest)
+        }
+        print("\(parts.count) parts")
+        return 0
+    }
+
+    static func sheet(out: String, items: [(String, String)]) -> Int32 {
+        let cell = 600.0, cols = min(2, items.count), rows = (items.count + 1) / 2
+        guard !items.isEmpty, let c = CGContext(data: nil, width: Int(cell) * cols, height: Int(cell) * rows, bitsPerComponent: 8, bytesPerRow: 0,
+                                                 space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return 1 }
+        c.setFillColor(NSColor.white.cgColor); c.fill(CGRect(x: 0, y: 0, width: cell * Double(cols), height: cell * Double(rows)))
+        let ns = NSGraphicsContext(cgContext: c, flipped: false); NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = ns
+        for (i, (title, file)) in items.enumerated() {
+            let x = Double(i % 2) * cell, y = cell * Double(rows - 1 - i / 2)
+            if let src = CGImageSourceCreateWithURL(URL(fileURLWithPath: file) as CFURL, nil), let img = CGImageSourceCreateImageAtIndex(src, 0, nil) {
+                let k = min((cell - 20) / Double(img.width), (cell - 70) / Double(img.height)), w = Double(img.width) * k, h = Double(img.height) * k
+                c.draw(img, in: CGRect(x: x + (cell - w) / 2, y: y + 10 + (cell - 70 - h) / 2, width: w, height: h))
+            }
+            NSAttributedString(string: "\(i + 1)", attributes: [.font: NSFont.boldSystemFont(ofSize: 40), .foregroundColor: NSColor.systemRed]).draw(at: CGPoint(x: x + 12, y: y + cell - 52))
+            NSAttributedString(string: String(title.prefix(70)), attributes: [.font: NSFont.systemFont(ofSize: 15), .foregroundColor: NSColor.darkGray]).draw(at: CGPoint(x: x + 58, y: y + cell - 40))
+            c.setStrokeColor(NSColor.lightGray.cgColor); c.stroke(CGRect(x: x, y: y, width: cell, height: cell))
+        }
+        NSGraphicsContext.restoreGraphicsState()
+        guard let img = c.makeImage(), let dest = CGImageDestinationCreateWithURL(URL(fileURLWithPath: out) as CFURL, "public.png" as CFString, 1, nil) else { return 1 }
+        CGImageDestinationAddImage(dest, img, nil)
+        return CGImageDestinationFinalize(dest) ? 0 : 1
+    }
+}
 // A card's 3D scene (ui/scene3d.html): clicks pass through until the pointer is on the card, then drag turns it, scroll
 // zooms and a click on a part asks about it. Calls wait until its font and Three.js are in.
 final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
@@ -8489,6 +8821,13 @@ enum ScreenMap {
 }
 if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--render-sketch" {
     exit(SketchRender.run(out: CommandLine.arguments[2], steps: CommandLine.arguments[3], grid: CommandLine.arguments.dropFirst(4).contains("--grid")))
+}
+if CommandLine.arguments.count == 5, CommandLine.arguments[1] == "--trace" {
+    exit(RefTrace.run(file: CommandLine.arguments[2], out: CommandLine.arguments[3], preview: CommandLine.arguments[4]))
+}
+if CommandLine.arguments.count >= 5, CommandLine.arguments[1] == "--ref-sheet", CommandLine.arguments.count % 2 == 1 {
+    let a = Array(CommandLine.arguments.dropFirst(3))
+    exit(RefTrace.sheet(out: CommandLine.arguments[2], items: stride(from: 0, to: min(a.count, 8), by: 2).map { (a[$0], a[$0 + 1]) }))
 }
 if CommandLine.arguments.dropFirst() == ["--map"] {
     let data = try! JSONSerialization.data(withJSONObject: ["regions": ScreenMap.regions()])
