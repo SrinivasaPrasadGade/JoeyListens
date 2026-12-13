@@ -3849,162 +3849,110 @@ func notchStep(_ step: String) -> String {   // whole: a long one wraps under it
     return s.isEmpty ? "Working" : s + "…"
 }
 
+// This build's notch direction. HeyJoey-test keeps one direction per branch; ui/notch.html draws it.
+let notchDirection = "plain"
+let notchTakesFiles = false   // files dropped on the notch go to the page
+let notchTypes = true   // a quick tap of the shortcut opens a field in the notch
+let notchKeys: [(code: Int, mods: Int, name: String)] = []   // hot keys held while the notch is on (ids 20…)
+let notchLeaveDelay = 0.3   // seconds after the pointer leaves before a hover folds
+var notchFoldsOnMoveOn: Bool { false }   // an answer stays until they click or type elsewhere, not on a timer
+var notchName: String { let n = Prefs.str("wakeWordName").trimmingCharacters(in: .whitespaces); return n.isEmpty ? "Atticus" : n }
+
 final class NotchPanel: NSPanel {   // reaches past the top edge: the island's top is never a pixel short of the notch
-    override var canBecomeKey: Bool { false }
+    var keyable = false   // only while a field in the notch takes typing; otherwise the frontmost app keeps the keyboard
+    override var canBecomeKey: Bool { keyable }
     override func constrainFrameRect(_ frameRect: NSRect, to screen: NSScreen?) -> NSRect { frameRect }
 }
 
-final class NotchButton: NSButton {   // a click lands on the first try: Atticus never comes to the front
+// The island's face: one page (ui/notch.html) drawn over the black, in One-Bit (VT323, black and white, no colour).
+// A click lands on the first try (Atticus never comes to the front); files dropped on it go to the page, when the direction takes them.
+final class NotchFace: WKWebView {
+    var onFiles: (([String]) -> Void)?, onDrag: ((Bool) -> Void)?
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        guard onFiles != nil else { return [] }   // never WebKit's own drop: it would open the file in the notch
+        onDrag?(true); return .copy
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { onFiles == nil ? [] : .copy }
+    override func draggingExited(_ sender: NSDraggingInfo?) { onDrag?(false) }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { onFiles != nil }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        onDrag?(false)
+        let urls = sender.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+        guard let onFiles, !urls.isEmpty else { return false }
+        onFiles(urls.map(\.path)); return true
+    }
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) {}
 }
 
-final class NotchPage: NSView { override var isFlipped: Bool { true } }   // the answer reads top down as it scrolls
-final class NotchOrb: WKWebView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }   // a click on the orb is a click on the notch
-
-// The notch's window never resizes: it is as large as the notch can grow, clear everywhere but the black island,
-// whose shape springs between sizes in Core Animation. Clicks outside the island pass through (see NotchIsland.pointerMoved).
+// The notch's window never resizes: it is as large as the notch can grow, clear everywhere but the black island (and any
+// paper the direction hangs below it), whose shape springs between sizes in Core Animation. The page is masked by the same
+// shape, so its words flow into the notch with it. Clicks outside the island and paper pass through (see NotchIsland.pointerMoved).
 final class NotchView: NSView {
-    let shape = CAShapeLayer(), glow = CAGradientLayer(), clip = CAShapeLayer()
-    let content = NSView()   // words, orb, buttons: masked by the island, so they flow into the notch with it
-    let label = NSTextField(labelWithString: ""), detail = NSTextField(wrappingLabelWithString: "")
-    let scroll = NSScrollView(), page = NotchPage(), row = NSStackView()
-    let orb = NotchOrb(frame: NSRect(x: 0, y: 0, width: 22, height: 22), configuration: WKWebViewConfiguration())
-    static let rowHeight: CGFloat = 30, orbSize: CGFloat = 22, inset: CGFloat = 18
-    var band: CGFloat = 32, expanded = false
-    var clicked: (() -> Void)?
-    private(set) var island = NSRect.zero
-    override init(frame: NSRect) {
+    let shape = CAShapeLayer(), mask = CALayer(), clip = CAShapeLayer(), paperClip = CAShapeLayer()
+    let content = NSView()
+    let face: NotchFace
+    var pill = false   // a display with no notch: a floating pill under the menu bar, not a pretend notch
+    private(set) var island = NSRect.zero, paper: [NSRect] = []
+    init(frame: NSRect, configuration: WKWebViewConfiguration) {
+        face = NotchFace(frame: NSRect(origin: .zero, size: frame.size), configuration: configuration)
         super.init(frame: frame)
         wantsLayer = true; layer?.masksToBounds = false
         shape.fillColor = NSColor.black.cgColor; layer?.addSublayer(shape)
-        content.wantsLayer = true; addSubview(content); clip.fillColor = NSColor.black.cgColor
-        glow.type = .radial; glow.startPoint = CGPoint(x: 0.78, y: 0.5); glow.endPoint = CGPoint(x: 1.25, y: 1.1); glow.opacity = 0; content.layer?.addSublayer(glow)
-        label.font = .systemFont(ofSize: 13, weight: .semibold); label.textColor = .white
-        label.maximumNumberOfLines = 0; label.lineBreakMode = .byWordWrapping; label.cell?.wraps = true; label.cell?.isScrollable = false
-        detail.font = .systemFont(ofSize: 13, weight: .regular); detail.textColor = NSColor(white: 0.88, alpha: 1)
-        detail.maximumNumberOfLines = 0; detail.lineBreakMode = .byWordWrapping; detail.isSelectable = false
-        page.addSubview(detail)
-        scroll.documentView = page; scroll.drawsBackground = false; scroll.hasVerticalScroller = true; scroll.autohidesScrollers = true
-        scroll.scrollerStyle = .overlay; scroll.borderType = .noBorder; scroll.alphaValue = 0
-        row.orientation = .horizontal; row.spacing = 8; row.alignment = .centerY; row.distribution = .gravityAreas; row.alphaValue = 0
-        orb.setValue(false, forKey: "drawsBackground"); loadPage(orb, "notch-orb.html")
-        [label, scroll, row, orb].forEach(content.addSubview)
+        content.frame = bounds; content.autoresizingMask = [.width, .height]; content.wantsLayer = true; addSubview(content)
+        clip.fillColor = NSColor.black.cgColor; paperClip.fillColor = NSColor.black.cgColor
+        mask.addSublayer(clip); mask.addSublayer(paperClip)
+        face.setValue(false, forKey: "drawsBackground")
+        face.frame = content.bounds; face.autoresizingMask = [.width, .height]
+        content.addSubview(face)
     }
     required init?(coder: NSCoder) { nil }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func hitTest(_ point: NSPoint) -> NSView? { island.contains(convert(point, from: superview)) ? super.hitTest(point) : nil }
-    // The buttons a card had: the last one is the main action, drawn bright.
-    func buttons(_ titles: [String], pressed: @escaping (Int) -> Void) {
-        row.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for (i, title) in titles.enumerated() {
-            let b = NotchButton(title: title, target: nil, action: nil)
-            b.isBordered = false; b.wantsLayer = true; b.layer?.cornerRadius = (NotchView.rowHeight - 4) / 2
-            let main = i == titles.count - 1 && titles.count > 1
-            b.layer?.backgroundColor = (main ? NSColor(red: 0.72, green: 0.82, blue: 1, alpha: 1) : NSColor(white: 0.95, alpha: 1)).cgColor
-            let ink = main ? NSColor(red: 0.05, green: 0.2, blue: 0.55, alpha: 1) : NSColor(white: 0.1, alpha: 1)
-            b.attributedTitle = NSAttributedString(string: title, attributes: [.foregroundColor: ink, .font: NSFont.systemFont(ofSize: 12.5, weight: .semibold)])
-            b.lineBreakMode = .byTruncatingTail
-            b.heightAnchor.constraint(equalToConstant: NotchView.rowHeight - 4).isActive = true
-            let fit = b.widthAnchor.constraint(greaterThanOrEqualToConstant: ceil(b.attributedTitle.size().width) + 30); fit.priority = .defaultHigh; fit.isActive = true   // a pill, not bare text
-            b.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
-            b.target = self; b.action = #selector(press(_:)); b.tag = i
-            row.addArrangedSubview(b)
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        let p = convert(point, from: superview)
+        return island.contains(p) || paper.contains(where: { $0.contains(p) }) ? super.hitTest(point) : nil
+    }
+    func outline(_ r: NSRect) -> CGPath {
+        if pill {   // the same elements at every size, so the spring can morph one into another
+            let body = NSRect(x: r.minX, y: r.minY, width: r.width, height: max(2, r.height - NotchIsland.pillGap - NotchIsland.lift))
+            let radius = max(1, min(body.height / 2, 16))
+            return CGPath(roundedRect: body, cornerWidth: radius, cornerHeight: radius, transform: nil)
         }
-        pressedButton = pressed
+        let moved = CGMutablePath()
+        moved.addPath(notchPath(r.size, radius: NotchGeometry.radius), transform: CGAffineTransform(translationX: r.minX, y: r.minY))
+        return moved
     }
-    private var pressedButton: ((Int) -> Void)?
-    @objc private func press(_ sender: NSButton) { pressedButton?(sender.tag) }
-    var hasButtons: Bool { !row.arrangedSubviews.isEmpty }
-    // The answer's height at this width, wrapped: every word shows, none cut to "…".
-    func textHeight(width: CGFloat) -> CGFloat {
-        guard !detail.stringValue.isEmpty else { return 0 }
-        return ceil(detail.cell?.cellSize(forBounds: NSRect(x: 0, y: 0, width: width, height: .greatestFiniteMagnitude)).height ?? 18)
-    }
-    static let labelMax: CGFloat = 190   // past this a label wraps onto more lines rather than pushing the notch wider
-    var labelSize: CGSize {   // as the field draws it, padding included: measuring the bare text cut the last letter
-        guard let cell = label.cell else { return CGSize(width: 60, height: 17) }
-        let one = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude))
-        guard ceil(one.width) + 4 > NotchView.labelMax else { return CGSize(width: ceil(one.width) + 4, height: ceil(one.height)) }
-        let h = cell.cellSize(forBounds: NSRect(x: 0, y: 0, width: NotchView.labelMax, height: .greatestFiniteMagnitude)).height
-        return CGSize(width: NotchView.labelMax, height: ceil(h))
-    }
-    // Moves the island to `r`: the black shape springs there; the words, orb and buttons travel with it.
-    func place(_ r: NSRect, animate: Bool, showText: Bool, showButtons: Bool) {
-        let from = shape.presentation()?.path ?? shape.path
-        let to = notchPath(r.size, radius: NotchGeometry.radius), moved = CGMutablePath()
-        moved.addPath(to, transform: CGAffineTransform(translationX: r.minX, y: r.minY))
-        island = r
+    // Moves the island to `r` (and the paper to `sheets`): the black springs there, the page's mask exactly with it.
+    func place(_ r: NSRect, paper sheets: [NSRect], animate: Bool, from start: NSRect? = nil) {
+        let to = outline(r)
+        let from: CGPath? = start.map(outline) ?? shape.presentation()?.path ?? shape.path
+        island = r; paper = sheets
+        let flat = CGMutablePath(); sheets.forEach { flat.addRect($0) }
         CATransaction.begin(); CATransaction.setDisableActions(true)
-        content.frame = bounds
-        if content.layer?.mask !== clip { content.layer?.mask = clip }
-        shape.frame = bounds; shape.path = moved; clip.frame = bounds; clip.path = moved
+        if content.layer?.mask !== mask { content.layer?.mask = mask }
+        mask.frame = content.bounds; clip.frame = mask.bounds; paperClip.frame = mask.bounds; shape.frame = bounds
+        shape.path = to; clip.path = to; paperClip.path = flat
         CATransaction.commit()
-        var settle = 0.0
-        if animate, let from {
-            let spring = CASpringAnimation(keyPath: "path")
-            spring.fromValue = from; spring.toValue = moved
-            spring.mass = 1; spring.stiffness = 520; spring.damping = 45.6; spring.initialVelocity = 0   // critically damped: quick, no bounce past the notch
-            spring.duration = spring.settlingDuration; settle = spring.settlingDuration
-            shape.add(spring, forKey: "spring"); clip.add(spring, forKey: "spring")   // the contents' mask moves exactly with the black
-        }
-        let mid = r.maxY - 4 - (band - 4) / 2, rowSpace: CGFloat = showButtons ? NotchView.rowHeight + 10 : 0
-        let textBox = NSRect(x: r.minX + NotchView.inset, y: r.minY + 10 + rowSpace, width: max(0, r.width - 2 * NotchView.inset), height: max(0, r.height - band - 14 - rowSpace))
-        let h = textHeight(width: textBox.width)
-        NSAnimationContext.runAnimationGroup { c in
-            c.duration = animate ? min(0.3, max(0.16, settle * 0.45)) : 0
-            c.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.85, 0.25, 1)
-            c.allowsImplicitAnimation = true
-            let ls = labelSize
-            label.animator().frame = NSRect(x: r.minX + NotchView.inset, y: (mid - ls.height / 2).rounded(), width: ls.width, height: ls.height)
-            orb.animator().frame = NSRect(x: r.maxX - NotchView.inset - NotchView.orbSize + 4, y: mid - NotchView.orbSize / 2, width: NotchView.orbSize, height: NotchView.orbSize)
-            scroll.animator().frame = textBox
-            row.animator().frame = NSRect(x: r.minX + 16, y: r.minY + 10, width: max(0, r.width - 32), height: NotchView.rowHeight)
-            label.animator().alphaValue = r.width > 120 ? 1 : 0
-            orb.animator().alphaValue = r.width > 120 ? 1 : 0
-            scroll.animator().alphaValue = showText ? 1 : 0
-            row.animator().alphaValue = showButtons ? 1 : 0
-        }
-        page.frame = NSRect(x: 0, y: 0, width: textBox.width, height: max(h, textBox.height))
-        detail.frame = NSRect(x: 0, y: 0, width: textBox.width, height: h)
-        CATransaction.begin(); CATransaction.setDisableActions(true)
-        let bandBottom = r.maxY - band
-        glow.frame = CGRect(x: r.maxX - 90, y: bandBottom, width: 90, height: band - 4)   // inside the pill: it never spills on the menu bar
-        CATransaction.commit()
-    }
-    func fade(_ v: NSView) {   // new words cross-fade in rather than snap
-        v.wantsLayer = true
-        let t = CATransition(); t.type = .fade; t.duration = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion ? 0 : 0.22
-        v.layer?.add(t, forKey: "fade")
-    }
-    func scrollToEnd() { page.scroll(NSPoint(x: 0, y: max(0, page.frame.height - scroll.contentSize.height))) }
-    override func mouseDown(with event: NSEvent) { if !hasButtons { clicked?() } }   // a card waiting for its answer: only its buttons act
-    // The orb follows what Atticus is doing; Speaking keeps its warm glow.
-    func mark(_ mode: NotchMode) {
-        let (state, boost): (String, Double) = switch mode {
-        case .listening, .dictating: ("listening", 1)
-        case .speaking: ("listening", 1.6)
-        case .thinking, .working, .needsYou: ("solving", 1)
-        default: ("breathing", 1)
-        }
-        orb.evaluateJavaScript("window.orb && window.orb('\(state)', \(boost))") { _, _ in }
-        let color: NSColor? = switch mode {
-        case .listening, .dictating: NSColor(red: 0.2, green: 0.78, blue: 0.9, alpha: 1)
-        case .thinking, .working: NSColor(red: 0.72, green: 0.3, blue: 0.95, alpha: 1)
-        case .speaking: NSColor(red: 1, green: 0.5, blue: 0.2, alpha: 1)
-        case .needsYou: NSColor(red: 1, green: 0.78, blue: 0.25, alpha: 1)
-        case .done: NSColor(red: 0.3, green: 0.85, blue: 0.5, alpha: 1)
-        case .failed: NSColor(red: 1, green: 0.35, blue: 0.35, alpha: 1)
-        default: nil
-        }
-        if let color { glow.colors = [color.withAlphaComponent(0.6).cgColor, color.withAlphaComponent(0).cgColor] }
-        let fade = CABasicAnimation(keyPath: "opacity"); fade.fromValue = glow.presentation()?.opacity ?? glow.opacity; fade.duration = 0.3
-        glow.opacity = color == nil ? 0 : 1; glow.add(fade, forKey: "fade")
+        shape.removeAnimation(forKey: "spring"); clip.removeAnimation(forKey: "spring")
+        guard animate, let from else { return }
+        let spring = CASpringAnimation(keyPath: "path")
+        spring.fromValue = from; spring.toValue = to
+        spring.mass = 1; spring.stiffness = 520; spring.damping = 45.6; spring.initialVelocity = 0   // critically damped: quick, no bounce past the notch
+        spring.duration = spring.settlingDuration
+        shape.add(spring, forKey: "spring"); clip.add(spring, forKey: "spring")
     }
 }
 
-final class NotchIsland: NSObject {
+// The notch island, One-Bit: Swift keeps what Atticus is doing (the mode, its words, a card's buttons, agents, a meeting)
+// and the page draws it. The page measures what it drew and posts its size; Swift springs the black to that size.
+// Page → Swift (handler "notch"): ready · size {w,h,paper,rest} · press {i} · click · talk · send {text} · typing {on}
+// · copy {text} · open {what,id} · fold · stop · history · seen. Swift → page: notch.state(s) · pointer(x,y) · history(list)
+// · files(paths) · dragging(on) · key(name) · flash(kind).
+final class NotchIsland: NSObject, WKScriptMessageHandler {
+    static let lift: CGFloat = 4   // the window starts above the screen's top: the black runs into the notch with no seam
+    static let pillGap: CGFloat = 6   // a display with no notch: the pill floats this far under the top edge
     let panel = NotchPanel(contentRect: NSRect(x: 0, y: 0, width: 300, height: 32), styleMask: [.nonactivatingPanel, .borderless], backing: .buffered, defer: false)
-    let view = NotchView(frame: NSRect(x: 0, y: 0, width: 300, height: 32))
+    private(set) var view: NotchView!
     private(set) var mode: NotchMode = .hidden
     private(set) var text = "", detail = ""
     private var shownAnswer: String?   // this turn's answer, once shown: the box repeating it later never reopens the notch
@@ -4013,75 +3961,244 @@ final class NotchIsland: NSObject {
     var enabled: Bool { Prefs.bool("notch") }
     // A card that waits on the user (Allow, Retry, Pick one): its question and buttons, in the notch. A press answers it once.
     private var card = false   // the buttons answer an Allow / Retry / Pick card (askFile), not a permission
-    func offer(_ question: String, _ titles: [String], card: Bool = true, answer: @escaping (Int) -> Void) {
-        set(.needsYou, nil, detail: question); self.card = card
-        view.buttons(titles) { [weak self] i in
-            guard let self, view.hasButtons else { return }
-            tap(.levelChange); clearButtons(); answer(i)
-            if mode == .needsYou { set(.working, "Working…") }
-        }
-        layout(animate: true)
-        let g = gen
-        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in   // the card's own 60 s: unanswered, it lapses as the box's did
-            guard let self, g == gen, view.hasButtons else { return }
-            clearButtons(); finish(.failed, "No answer, skipped", after: 3)
-        }
-    }
-    func clearButtons() { if view.hasButtons { view.buttons([]) { _ in }; layout(animate: true) } }
+    private var buttons: [String] = [], cardKind = "", pressed: ((Int) -> Void)?, offerID = 0
+    var hasButtons: Bool { !buttons.isEmpty }
+    private(set) var typing = false
+    private var missed = ""   // a card that lapsed unanswered: it waits as a small mark until it is seen
+    private var ready = false, animateNext = false, window = NSRect.zero, maxW: CGFloat = 640, maxH: CGFloat = 400
+    private var lastSize: [Double] = [], pointerAt = CGPoint(x: -1, y: -1), pointerQueued = false, flashes: [String] = []
+    private var hotkeys: [EventHotKeyRef] = []
     override init() {
         super.init()
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "notch")
+        config.preferences.inactiveSchedulingPolicy = .none   // the page keeps time while the notch is folded away (a meeting's clock, a blink)
+        view = NotchView(frame: NSRect(x: 0, y: 0, width: 300, height: 32), configuration: config)
         panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.hidesOnDeactivate = false; panel.isReleasedWhenClosed = false; panel.isMovable = false
         panel.level = NSWindow.Level(rawValue: NSWindow.Level.statusBar.rawValue + 1)   // over the menu bar and Atticus's box
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .stationary, .ignoresCycle]
         panel.contentView = view; panel.ignoresMouseEvents = true; applySharing(panel)
+        if notchTakesFiles {
+            view.face.registerForDraggedTypes([.fileURL])
+            view.face.onFiles = { [weak self] paths in self?.dropped(paths) }
+            view.face.onDrag = { [weak self] on in guard let self else { return }; callJS(view.face, "notch.dragging", [on]) }
+        }
+        loadFace()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, mode != .hidden else { return }
+            guard let self, panel.isVisible else { return }
             panel.orderFrontRegardless(); layout(animate: false)   // a swipe into a full-screen app: the notch's words go with them
+        }
+        NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
+            guard let self, typing else { return }
+            typing = false; panel.keyable = false; push(animate: true)   // they clicked into another app: the field folds away, its words kept on the page
+        }
+        NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
+            self?.layout(animate: false)   // a display plugged in or out: the notch's size and place come from the new one
         }
         let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
-        view.clicked = { [weak self] in self?.tap(.levelChange); if let open = self?.onClick { open() } else { app.interruptToListen() } }   // a click talks, as the shortcut does
-        DispatchQueue.main.async { app.panel.held = { Prefs.str("corner") == "notch" } }   // no chat box: the notch is the box, cards included
+        // An answer folds once they move on (a click or a key in another app), not on a timer, where the direction asks for that.
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] _ in self?.movedOn() }
+        DispatchQueue.main.async { [weak self] in
+            app.panel.held = { Prefs.str("corner") == "notch" }   // no chat box: the notch is the box, cards and typing included
+            self?.registerKeys(); self?.layout(animate: false)
+        }
     }
+    func loadFace() {
+        func file(_ name: String) -> String { (try? String(contentsOfFile: dir + "/ui/" + name, encoding: .utf8)) ?? "" }
+        let font = (try? Data(contentsOf: URL(fileURLWithPath: dir + "/ui/vendor/VT323.ttf")))?.base64EncodedString() ?? ""
+        let face = "@font-face { font-family:'VT323'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400; }"
+        let html = file("notch.html").replacingOccurrences(of: "/*FONTS*/", with: face).replacingOccurrences(of: "/*NOTCHCORE*/", with: file("notch-core.js"))
+            .replacingOccurrences(of: "/*NOTCHCSS*/", with: file("notch-core.css"))
+            .replacingOccurrences(of: "/*TOKENS*/", with: file("tokens.css"))
+        PageErrors.watch(view.face, "notch")
+        view.face.loadHTMLString(html.isEmpty ? "missing notch.html" : html, baseURL: nil)
+    }
+    // MARK: Page → Swift
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let b = message.body as? [String: Any], let a = b["a"] as? String else { return }
+        let n = { (k: String) -> Double in (b[k] as? NSNumber)?.doubleValue ?? 0 }
+        switch a {
+        case "ready": ready = true; layout(animate: false)
+        case "size":
+            let paper = (b["paper"] as? [[NSNumber]] ?? []).filter { $0.count == 4 }.map { $0.map { CGFloat($0.doubleValue) } }
+            sized(w: CGFloat(n("w")), h: CGFloat(n("h")), paper: paper, rest: b["rest"] as? Bool ?? false)
+        case "press": pressed?(Int(n("i")))
+        case "click": tap(.levelChange); if let open = onClick { open() } else { app.interruptToListen() }   // a click talks, as the shortcut does
+        case "talk": tap(.levelChange); app.interruptToListen()
+        case "send":
+            let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            endTyping()
+            guard !t.isEmpty else { return }
+            if app.busy || app.engine.isRunning { callJS(view.face, "notch.flash", ["busy"]); return }   // typed() would drop it: say so rather than lose it
+            app.typed(t)
+        case "typing": if b["on"] as? Bool == true { startTyping() } else { endTyping() }
+        case "copy":
+            let t = b["text"] as? String ?? ""
+            guard !t.isEmpty else { return }
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(t, forType: .string); tap(.alignment)
+        case "open": open(b["what"] as? String ?? "", id: b["id"] as? String ?? "")
+        case "fold": if mode == .done || mode == .peek || mode == .failed { collapse() } else { hovering = false; push(animate: true) }
+        case "stop": if app.busy || app.engine.isRunning { app.cancel() }
+        case "history": callJS(view.face, "notch.history", [NotchIsland.history()])
+        case "seen": missed = ""; push(animate: true)
+        case "pref":   // a direction's own setting changed from the notch itself (a quiet switch, a sleeping toggle)
+            if let k = b["k"] as? String, k.hasPrefix("notch"), let v = b["v"] { Prefs.set(k, v); push(animate: true); settings.push() }
+        default: break
+        }
+    }
+    func open(_ what: String, id: String) {
+        switch what {
+        case "chats":
+            Prefs.set("agentTab", "chats"); agentsUI.openView()
+            agentsUI.js("view", "prefs", ["dismissed": Array(agentsUI.dismissed), "stack": Prefs.str("agentStack"), "tab": "chats"])
+        case "agents": agentsUI.openView()
+        case "agent": agentsUI.openView(id)
+        case "settings": settings.open(tab: "box")
+        case "meeting": if meeting.running { meeting.focus() } else { meeting.open() }
+        default: return
+        }
+        if mode == .done || mode == .peek { collapse() }
+    }
+    // Saved chats, newest first, for the notch's history: a title and the last turn of each (chats.json, as atticus.py writes it).
+    static func history() -> [[String: Any]] {
+        let path = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/chats.json"
+        guard let data = FileManager.default.contents(atPath: path), let chats = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]] else { return [] }
+        return chats.sorted { ($0["created"] as? Double ?? 0) > ($1["created"] as? Double ?? 0) }.prefix(30).map { c in
+            let turns = c["turns"] as? [[String: Any]] ?? [], last = turns.last ?? [:]
+            let when = (last["t"] as? NSNumber)?.doubleValue ?? (c["created"] as? NSNumber)?.doubleValue ?? 0
+            return ["id": "\(c["id"] ?? "")", "title": String((c["title"] as? String ?? "").prefix(120)),
+                    "q": String((last["q"] as? String ?? "").prefix(200)), "a": String((last["a"] as? String ?? "").prefix(600)), "when": when, "turns": turns.count]
+        }
+    }
+    func dropped(_ paths: [String]) {
+        let files = paths.prefix(12).map { ["path": $0, "name": ($0 as NSString).lastPathComponent] }
+        if mode == .hidden { hovering = true; set(.peek, nil, detail: "") }
+        callJS(view.face, "notch.files", [files])
+    }
+    // MARK: Typing in the notch
+    // A quick tap of the shortcut (nobody spoke): the notch opens a field to type in, where the direction has one.
+    func typeOnTap() -> Bool {
+        guard enabled, notchTypes, Prefs.str("corner") == "notch", !app.busy else { return false }
+        if mode == .hidden { set(.peek, nil, detail: "") }
+        startTyping(); return true
+    }
+    func startTyping() {
+        guard enabled, !typing else { return }
+        typing = true; hovering = true
+        panel.keyable = true
+        if panel.isVisible { panel.makeKey(); panel.makeFirstResponder(view.face) }   // else once it has grown out of the notch (sized)
+        push(animate: true)
+    }
+    func endTyping() {
+        guard typing else { return }
+        typing = false
+        panel.keyable = false; panel.resignKey()
+        hovering = isPointerInside
+        if mode == .peek && !hovering { set(.hidden) } else { push(animate: true) }
+    }
+    // MARK: Hot keys the direction asks for (history, a slip): held only while the notch is on
+    func registerKeys() {
+        hotkeys.forEach { UnregisterEventHotKey($0) }; hotkeys = []
+        guard enabled else { return }
+        for (i, k) in notchKeys.enumerated() {
+            var ref: EventHotKeyRef?
+            if RegisterEventHotKey(UInt32(k.code), UInt32(k.mods), EventHotKeyID(signature: 0x41545443, id: UInt32(20 + i)), GetApplicationEventTarget(), 0, &ref) == noErr, let ref { hotkeys.append(ref) }
+        }
+    }
+    func hotkey(_ id: Int) {
+        let i = id - 20
+        guard enabled, notchKeys.indices.contains(i) else { return }
+        if mode == .hidden { hovering = true; set(.peek, nil, detail: "") }
+        callJS(view.face, "notch.key", [notchKeys[i].name])
+    }
+    func prefsChanged() { registerKeys(); if !enabled { collapse() }; layout(animate: true) }
+    func meetingChanged() { layout(animate: true) }
+    func offer(_ question: String, _ titles: [String], kind: String = "allow", card: Bool = true, answer: @escaping (Int) -> Void) {
+        self.card = card; cardKind = kind; missed = ""; buttons = titles; offerID += 1
+        pressed = { [weak self] i in
+            guard let self, hasButtons else { return }
+            tap(.levelChange); clearButtons(); answer(i)
+            if mode == .needsYou { set(.working, "Working…") }
+        }
+        set(.needsYou, nil, detail: question)
+        let id = offerID
+        guard card else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in   // the card's own 60 s: unanswered, it lapses as the box's did
+            guard let self, id == offerID, hasButtons else { return }
+            clearButtons(); missed = question
+            if app.busy { set(.working, "Working…") } else { set(.hidden) }   // it waits as a mark: hover reads what was skipped
+        }
+    }
+    func clearButtons() { if hasButtons { buttons = []; cardKind = ""; pressed = nil; push(animate: true) } }
     // A light tap on the Force Touch trackpad as the notch peeks; at most one per 0.3 s, so passing over it never buzzes.
     func tap(_ pattern: NSHapticFeedbackManager.FeedbackPattern = .alignment) {
         guard Prefs.bool("notchHaptics"), Date().timeIntervalSince(lastTap) > 0.3 else { return }
         lastTap = Date(); NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
-        NSLog("Notch: haptic tap (%@)", NSApp.isActive ? "active" : "in background")   // app.err shows whether the tap was asked for
     }
-    // The pointer reaching the notch: an idle notch peeks with a hint; a live one shows its words. Leaving folds a peek away.
+    // MARK: The pointer
     private var leaving: DispatchWorkItem?
+    private var island = NSRect.zero, paper: [NSRect] = []   // in screen coordinates: the pointer's targets
+    var isPointerInside: Bool { hot.contains { NSMouseInRect(NSEvent.mouseLocation, $0, false) } }
+    private var hot: [NSRect] {
+        if !panel.isVisible || mode == .hidden && lastSize.count == 3 && lastSize[2] == 1 {
+            let p = NSEvent.mouseLocation
+            guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return [] }
+            let g = NotchGeometry.of(screen), w = max(g.notchWidth, 160)
+            return [NSRect(x: g.centerX - w / 2, y: g.top - (g.hasNotch ? g.band : 4), width: w, height: g.hasNotch ? g.band : 4)]
+        }
+        return [island.insetBy(dx: -2, dy: -2)] + paper
+    }
     func pointerMoved() {
         guard enabled else { return }
         let p = NSEvent.mouseLocation
-        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return }
-        let g = NotchGeometry.of(screen)
-        let hot = mode == .hidden
-            ? NSRect(x: g.centerX - max(g.notchWidth, 160) / 2, y: g.top - (g.hasNotch ? g.band : 4), width: max(g.notchWidth, 160), height: g.hasNotch ? g.band : 4)
-            : island.insetBy(dx: -2, dy: -2)
-        let inside = NSMouseInRect(p, hot, false)
+        let inside = hot.contains { NSMouseInRect(p, $0, false) }
         let through = !(inside && panel.isVisible)
         if panel.ignoresMouseEvents != through { panel.ignoresMouseEvents = through }   // the clear part of the window never takes a click
         if inside {
             leaving?.cancel(); leaving = nil
-            if mode == .hidden { hovering = true; tap(); set(.peek, nil, detail: "Hold \(Prefs.str("hotkeyLabel")) to talk, or click to type") }
-            else if !hovering { hover(true) }
-        } else if hovering, leaving == nil {
+            if !hovering {
+                hovering = true; tap()
+                if mode == .hidden { set(.peek, nil, detail: "") } else { push(animate: true) }
+            }
+            sendPointer(CGPoint(x: p.x - window.minX, y: window.maxY - p.y))
+        } else if hovering, leaving == nil, !typing {
+            sendPointer(CGPoint(x: -1, y: -1))
             let w = DispatchWorkItem { [weak self] in
                 guard let self else { return }
-                leaving = nil; hover(false); if mode == .peek { set(.hidden) }
+                leaving = nil
+                guard !typing else { return }
+                hovering = false
+                if mode == .peek { set(.hidden) } else { push(animate: true) }
             }
-            leaving = w; DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: w)
+            leaving = w; DispatchQueue.main.asyncAfter(deadline: .now() + notchLeaveDelay, execute: w)
+        }
+    }
+    // WebKit draws no :hover while Atticus is in the background: the page gets the pointer from here, at most once a frame.
+    private func sendPointer(_ p: CGPoint) {
+        guard p != pointerAt else { return }
+        pointerAt = p
+        guard !pointerQueued else { return }
+        pointerQueued = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0 / 60) { [weak self] in
+            guard let self else { return }
+            pointerQueued = false
+            callJS(view.face, "notch.pointer", [Double(pointerAt.x), Double(pointerAt.y)])
         }
     }
     func hover(_ on: Bool) {
         guard hovering != on else { return }
         hovering = on
         if on { tap() }
-        layout(animate: true)
+        push(animate: true)
     }
+    func movedOn() {
+        guard notchFoldsOnMoveOn, mode == .done, !hovering, !typing, Date().timeIntervalSince(since) > 1.2 else { return }
+        collapse()
+    }
+    // MARK: Status
     func set(_ mode: NotchMode, _ text: String? = nil, detail: String? = nil) {
         guard enabled || mode == .hidden else { return }
         gen += 1
@@ -4089,30 +4206,28 @@ final class NotchIsland: NSObject {
         if mode == .hidden { watch?.invalidate(); watch = nil } else if watch == nil {
             watch = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
         }
-        if [.hidden, .listening, .dictating].contains(mode), view.hasButtons { view.buttons([]) { _ in } }   // a new turn: an old card's buttons go
-        if [.listening, .dictating].contains(mode) { shownAnswer = nil }
+        if [.hidden, .listening, .dictating].contains(mode), hasButtons { buttons = []; cardKind = ""; pressed = nil }   // a new turn: an old card's buttons go
+        if [.listening, .dictating].contains(mode) { shownAnswer = nil; missed = "" }
         let changed = mode != self.mode
         self.mode = mode; self.text = text ?? notchLabel(mode)
         if let detail { self.detail = detail } else if changed && [.listening, .dictating].contains(mode) { self.detail = "" }
-        if view.label.stringValue != self.text { view.fade(view.label) }
-        view.label.stringValue = self.text; view.detail.stringValue = self.detail
-        if changed { view.mark(mode) }
         if changed && mode == .needsYou { tap(.generic) }
         layout(animate: true)
     }
     func setDetail(_ s: String) {
         guard mode != .hidden, s != detail else { return }
-        detail = s; view.detail.stringValue = s; layout(animate: true)
+        detail = s; push(animate: true)
     }
     func finish(_ mode: NotchMode = .done, _ text: String? = nil, after seconds: Double = 2.5) {
         set(mode, text)
         let g = gen
         DispatchQueue.main.asyncAfter(deadline: .now() + seconds) { [weak self] in
-            guard let self, g == gen, !hovering else { return }
+            guard let self, g == gen, !hovering, !typing else { return }
             set(.hidden)
         }
     }
-    func collapse() { if mode != .hidden { set(.hidden) } }
+    func collapse() { if mode != .hidden { set(.hidden) } else { push(animate: true) } }
+    func flash(_ kind: String) { callJS(view.face, "notch.flash", [kind]) }
     private var since = Date(), watch: Timer?
     // Every half second while shown: a state Atticus has left moves on. A tap of the shortcut that never really listened,
     // a voice that ended, an answer given by voice instead of a button: none leaves the notch stuck.
@@ -4128,56 +4243,78 @@ final class NotchIsland: NSObject {
         case .speaking:
             if age > 1, !talking { speaking(false) }
         case .needsYou:
-            guard age > 1.5, view.hasButtons, card, app.askFile.isEmpty else { return }   // answered another way (by voice): its buttons go
-            clearButtons(); set(app.busy ? .working : .hidden, app.busy ? "Working…" : nil)
+            guard age > 1.5, hasButtons, card, app.askFile.isEmpty else { return }   // answered another way (by voice): its buttons go
+            buttons = []; cardKind = ""; pressed = nil; set(app.busy ? .working : .hidden, app.busy ? "Working…" : nil)
         default: break
         }
     }
-    var drawingCard = false { didSet { if drawingCard != oldValue { layout(animate: true) } } }   // a sketch sheet is up below: the answer stays folded, only the status shows
-    private var expanded: Bool { mode != .hidden && (view.hasButtons || !drawingCard && !detail.isEmpty && (hovering || [.peek, .listening, .needsYou, .speaking, .done].contains(mode))) }
-    private var island = NSRect.zero   // the black shape, in screen coordinates: the pointer's target
+    var drawingCard = false { didSet { if drawingCard != oldValue { push(animate: true) } } }   // a sketch sheet is up below: the answer stays folded, only the status shows
+    // MARK: Layout: Swift places the window; the page sizes the island
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
         let g = NotchGeometry.of(screen); geometry = g
-        let lift: CGFloat = 4   // the window starts above the screen's top: the black runs into the notch with no seam
-        let maxW: CGFloat = 640, maxH = (min(screen.visibleFrame.height * 0.55, 600) + g.band + lift).rounded()
-        let window = NSRect(x: (g.centerX - maxW / 2).rounded(), y: (g.top + lift - maxH).rounded(), width: maxW, height: maxH)
-        if panel.frame != window { panel.setFrame(window, display: false); view.frame = NSRect(origin: .zero, size: window.size) }
-        view.expanded = expanded
-        let ls = view.labelSize
-        let wing = max(NotchGeometry.wing, ls.width + NotchView.inset + 14)   // the whole label fits beside the notch
-        let top = max(g.band, ls.height + 14)   // a wrapped label: the band grows under the notch to hold its lines
-        view.band = top + lift
-        let compact = min(maxW, g.notchWidth + 2 * wing)
-        let buttons = expanded && view.hasButtons, rowSpace: CGFloat = buttons ? NotchView.rowHeight + 10 : 0
-        var size: CGSize
-        if mode == .hidden { size = CGSize(width: g.restWidth, height: g.band) }
-        else if expanded {
-            let width = min(maxW, max(compact, NotchGeometry.expandedWidth))
-            let text = min(view.textHeight(width: width - 2 * NotchView.inset), maxH - top - 24 - rowSpace)   // taller than that: it scrolls
-            size = CGSize(width: width, height: top + text + 24 + rowSpace)
-        } else { size = CGSize(width: compact, height: top) }
-        size.height += lift
-        let r = NSRect(x: ((maxW - size.width) / 2).rounded(), y: maxH - size.height.rounded(), width: size.width.rounded(), height: size.height.rounded())
-        island = r.offsetBy(dx: window.minX, dy: window.minY)
-        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if mode != .hidden && !panel.isVisible {   // grows out of the notch
-            view.place(NSRect(x: ((maxW - g.restWidth) / 2).rounded(), y: maxH - g.band - lift, width: g.restWidth, height: g.band + lift), animate: false, showText: false, showButtons: false)
-            view.alphaValue = 1; panel.ignoresMouseEvents = true; panel.orderFrontRegardless()
-        } else if mode != .hidden && !panel.isOnActiveSpace { panel.orderFrontRegardless() }   // still up on the desktop while they ask from a full-screen app: it comes to their Space
-        view.place(r, animate: animate && !reduce, showText: expanded, showButtons: buttons)
-        if expanded && (mode == .speaking || mode == .done) { view.scrollToEnd() }
-        if !g.hasNotch { NSAnimationContext.runAnimationGroup { c in c.duration = reduce ? 0 : 0.25; view.animator().alphaValue = mode == .hidden ? 0 : 1 } }
-        if mode == .hidden {
-            let g = gen
-            DispatchQueue.main.asyncAfter(deadline: .now() + (reduce ? 0 : 0.5)) { [weak self] in   // once it has sprung back into the notch
-                guard let self, g == gen, mode == .hidden else { return }
-                panel.orderOut(nil); hovering = false
-            }
+        let lift = NotchIsland.lift
+        maxW = min(720, (screen.frame.width - 40).rounded()); maxH = (min(screen.visibleFrame.height * 0.62, 640) + g.band + lift).rounded()
+        let frame = NSRect(x: (g.centerX - maxW / 2).rounded(), y: (g.top + lift - maxH).rounded(), width: maxW, height: maxH)
+        if panel.frame != frame || window != frame {
+            panel.setFrame(frame, display: false); view.frame = NSRect(origin: .zero, size: frame.size); window = frame; lastSize = []
         }
+        view.pill = !g.hasNotch
+        if mode != .hidden && panel.isVisible && !panel.isOnActiveSpace { panel.orderFrontRegardless() }   // still up on the desktop while they ask from a full-screen app: it comes to their Space
+        push(animate: animate)
     }
-    // The box's messages, read for the notch: one place follows every status the box shows.
+    func push(animate: Bool) {
+        animateNext = animateNext || animate
+        guard ready, let g = geometry else { return }
+        var s: [String: Any] = [
+            "mode": "\(mode)", "label": text, "detail": detail, "buttons": buttons, "card": cardKind, "missed": missed,
+            "hover": hovering, "typing": typing, "drawing": drawingCard, "busy": app.busy, "enabled": enabled,
+            "gap": Double(g.hasNotch ? g.notchWidth : 0), "band": Double(g.band), "lift": Double(NotchIsland.lift), "hasNotch": g.hasNotch,
+            "pillGap": Double(NotchIsland.pillGap), "rest": Double(g.restWidth), "maxW": Double(maxW), "maxH": Double(maxH - NotchIsland.lift),
+            "hotkey": Prefs.str("hotkeyLabel"), "name": notchName, "paused": Prefs.bool("paused"), "reduce": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            "since": since.timeIntervalSince1970, "now": Date().timeIntervalSince1970]
+        s["agents"] = agentsUI.sorted.prefix(12).map { r -> [String: Any] in
+            ["id": "\(r["id"] ?? "")", "title": "\(r["title"] ?? r["name"] ?? "Agent")", "status": "\(r["status"] ?? "")",
+             "step": "\(r["step"] ?? "")", "question": "\(r["question"] ?? "")", "seen": r["seenAt"] != nil]
+        }
+        s["meeting"] = ["on": meeting.running, "since": meeting.began.timeIntervalSince1970]
+        s["prefs"] = Prefs.d.filter { $0.key.hasPrefix("notch") && JSONSerialization.isValidJSONObject([$0.value]) }
+        callJS(view.face, "notch.state", [s])
+    }
+    // The page's measure: the island's visible width and height (from the screen's top), and any paper below it, in page pixels.
+    func sized(w: CGFloat, h: CGFloat, paper sheets: [[CGFloat]], rest: Bool) {
+        guard geometry != nil else { return }
+        let lift = NotchIsland.lift, animate = animateNext; animateNext = false
+        let width = min(maxW, max(2, w.rounded())), height = min(maxH - lift, max(2, h.rounded())) + lift
+        let r = NSRect(x: ((maxW - width) / 2).rounded(), y: maxH - height, width: width, height: height)
+        let flat = sheets.map { NSRect(x: $0[0], y: maxH - $0[1] - $0[3], width: $0[2], height: $0[3]) }
+        let key = [Double(width), Double(height), rest ? 1 : 0] + flat.flatMap { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }
+        let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        island = r.offsetBy(dx: window.minX, dy: window.minY); paper = flat.map { $0.offsetBy(dx: window.minX, dy: window.minY) }
+        if rest && mode == .hidden && !typing {   // nothing to show: back into the notch, then the window goes
+            lastSize = Array(key.prefix(3))
+            if panel.isVisible { view.place(r, paper: [], animate: animate && !reduce) }
+            let g = gen
+            DispatchQueue.main.asyncAfter(deadline: .now() + (reduce ? 0 : 0.5)) { [weak self] in
+                guard let self, g == gen, mode == .hidden, lastSize.count == 3, lastSize[2] == 1, !typing else { return }
+                panel.orderOut(nil); hovering = false; panel.ignoresMouseEvents = true
+            }
+            if view.pill { NSAnimationContext.runAnimationGroup { c in c.duration = reduce ? 0 : 0.25; view.animator().alphaValue = 0 } }
+            return
+        }
+        if !panel.isVisible {   // grows out of the notch
+            let start = NSRect(x: ((maxW - (geometry?.restWidth ?? 80)) / 2).rounded(), y: maxH - (geometry?.band ?? 32) - lift, width: geometry?.restWidth ?? 80, height: (geometry?.band ?? 32) + lift)
+            view.alphaValue = 1; panel.ignoresMouseEvents = true; panel.orderFrontRegardless()
+            view.place(r, paper: flat, animate: !reduce, from: start)
+            if typing { panel.makeKey(); panel.makeFirstResponder(view.face) }
+        } else if key != lastSize {
+            view.alphaValue = 1
+            view.place(r, paper: flat, animate: animate && !reduce)
+        }
+        lastSize = key
+    }
+    // MARK: The box's messages, read for the notch: one place follows every status the box shows.
     func observe(_ call: String, _ arg: Any?) {
         let s = arg as? String
         switch call {
@@ -4187,42 +4324,47 @@ final class NotchIsland: NSObject {
         case "line":
             guard let s else { return }
             if s.hasPrefix("… ") && mode == .hidden { return }   // a late stream after the notch folded away
-            if s.hasPrefix("… ") { let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n"); if !a.isEmpty { detail = a; view.detail.stringValue = detail; if mode == .speaking || hovering { layout(animate: false) } }; return }   // the answer as it streams
+            if s.hasPrefix("… ") {   // the answer as it streams
+                let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n")
+                if !a.isEmpty, a != detail { detail = a; push(animate: false) }
+                return
+            }
             if s.hasPrefix("▸ ") { if mode != .speaking { set(.working, notchStep(String(s.dropFirst(2)))) } }
             else if s.hasPrefix("✓") {   // the answer itself, in the notch: it stays long enough to read
                 let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
                 guard a != shownAnswer else { return }   // the same answer again (the box redrawing it): it was already read
-                shownAnswer = a
-                detail = a; view.detail.stringValue = detail
-                if mode != .speaking { finish(.done, nil, after: readingTime) } else { layout(animate: true) }
+                shownAnswer = a; detail = a
+                if mode != .speaking { finish(.done, nil, after: notchFoldsOnMoveOn ? 180 : readingTime) } else { push(animate: true) }
             }
         case "ask":
             guard let a = arg as? [Any], let q = a.first as? String else { return }
             let cmd = a.count > 1 ? a[1] as? String ?? "" : "", retry = a.count > 2 && (a[2] as? String ?? "") == "retry"
             let text = cmd.isEmpty ? q : q + "\n" + String(cmd.prefix(180))
-            if retry { offer(text, ["Not now", "Retry"]) { i in app.answerCard(i == 1 ? "r" : "n") } }
-            else { offer(text, ["Don’t Allow", "Allow"]) { i in if !app.askFile.isEmpty { app.allow(i == 1) } } }
+            if retry { offer(text, ["Not now", "Retry"], kind: "retry") { i in app.answerCard(i == 1 ? "r" : "n") } }
+            else { offer(text, ["Don’t Allow", "Allow"], kind: "allow") { i in if !app.askFile.isEmpty { app.allow(i == 1) } } }
         case "pick":
             guard let j = arg as? [String: Any] else { return }
-            let labels = (j["options"] as? [[String: Any]] ?? []).prefix(4).map { $0["label"] as? String ?? "" }
-            offer(j["q"] as? String ?? "Which one?", ["None of these"] + labels) { i in app.answerCard(i == 0 ? "" : String(i - 1)) }
+            let labels = (j["options"] as? [[String: Any]] ?? []).map { $0["label"] as? String ?? "" }   // every option: none is hidden behind a fourth
+            offer(j["q"] as? String ?? "Which one?", ["None of these"] + labels, kind: "pick") { i in app.answerCard(i == 0 ? "" : String(i - 1)) }
         case "permission":
-            if let s, !s.isEmpty { offer(s, ["Open Settings"], card: false) { _ in let action = app.voicePermissionAction; app.voicePermissionAction = nil; action?() } }
+            if let s, !s.isEmpty { offer(s, ["Open Settings"], kind: "permission", card: false) { _ in let action = app.voicePermissionAction; app.voicePermissionAction = nil; action?() } }
             else if mode == .needsYou { clearButtons(); collapse() }
         case "drawing": if arg as? Bool == true, mode != .speaking { set(.working, "Drawing…") }
         case "dictate": if arg as? Bool == true { set(.dictating) } else if mode == .dictating { collapse() }
         case "dictated": finish(.done, "Typed", after: 1.2)
-        case "error": finish(.failed, nil, after: 3)
+        case "error": finish(.failed, nil, after: notchFoldsOnMoveOn ? 8 : 3)
         case "stopped": collapse()
         case "finished": if mode == .thinking || mode == .working { finish(.done, nil, after: 3) }
         case "visible": if arg as? Bool == false, mode != .speaking { collapse() }
+        case "agentCount": layout(animate: true)   // an agent started, asked or finished: its dot changes
+        case "paused": flash("paused"); layout(animate: true)
         default: break
         }
     }
     var readingTime: Double { max(4, min(20, Double(detail.count) / 14)) }
     func speaking(_ on: Bool) {
         if on { if mode != .speaking { set(.speaking, nil, detail: mode == .hidden ? "" : detail) } }   // a voice after the notch folded: no old answer comes back
-        else if mode == .speaking { finish(.done, nil, after: max(3, readingTime / 2)) }
+        else if mode == .speaking { finish(.done, nil, after: notchFoldsOnMoveOn ? 180 : max(3, readingTime / 2)) }
     }
 }
 
@@ -6435,6 +6577,7 @@ final class App: NSObject, WKScriptMessageHandler {
             if text.isEmpty && offerText == nil && Date().timeIntervalSince(began) < 0.3 {
                 let typing = keysHeld; keysHeld = false   // hush hands held keys back; Type right away keeps them for the typing box
                 hush(); js("msg", "")
+                if notch.typeOnTap() { return }   // the notch is the box: a tap opens its field
                 if typing { keysHeld = true; js("compose", true); return }
                 if handsFree { fadeIdleHandsFree() }   // a conversation's box stays up, then fades if nobody talks
                 return hide(after: 3)
@@ -9282,7 +9425,7 @@ final class MenuBar: NSObject, NSMenuDelegate {
     }
     @objc func toggleMeeting() { meeting.running ? meeting.stop() : meeting.open() }
     @objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }   // the same box as the shortcut: its voice stops first, then it listens until a pause
-    @objc func pause() { Prefs.set("paused", !Prefs.bool("paused")); if Prefs.bool("paused") { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; app.keepReady(after: 0); paint(); settings.push() }
+    @objc func pause() { Prefs.set("paused", !Prefs.bool("paused")); if Prefs.bool("paused") { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; app.keepReady(after: 0); paint(); settings.push(); app.notch.prefsChanged() }
     @objc func openSettings() { settings.open() }
     @objc func dictationHistory() { settings.open(tab: "dictation") }
     @objc func pasteDictation() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { app.pasteLastDictation() } }   // after the menu closes and focus returns
@@ -9826,6 +9969,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "speak" { app.unwarm(); if v as? Bool == false { app.shush() } }
         if k == "hideWhenSharing" { NSApp.windows.forEach(applySharing) }
         if k == "notch" { Prefs.d["corner"] = v as? Bool == false ? "top-left" : "notch"; if v as? Bool == false { app.notch.collapse() } }
+        if k.hasPrefix("notch") || k == "paused" || k == "wakeWordName" || k == "hotkeyLabel" { app.notch.prefsChanged() }
         if k == "menuIcon" { bar.item.isVisible = v as? Bool == true }
         if k == "paused" { if v as? Bool == true { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; bar.paint() }
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
@@ -10466,7 +10610,7 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
             ask(false); return
         }
         app.dismissUpgrade()
-        cancelWork(); brief = String(context.prefix(meetingBriefLimit)); briefEdited = false; running = true; began = Date().addingTimeInterval(-elapsed); nudge = nil; app.close(clear: false); app.shortcutDown = false
+        cancelWork(); brief = String(context.prefix(meetingBriefLimit)); briefEdited = false; running = true; began = Date().addingTimeInterval(-elapsed); nudge = nil; app.close(clear: false); app.shortcutDown = false; app.notch.meetingChanged()
         if callApp == "Call" { callApp = demo ? "Demo" : callAppsOnMic().sorted().first ?? "Call" }
         beginArchive()
         if archiveEnded { saveEvent(["kind": "resumed", "duration": elapsed]); archiveEnded = false }
@@ -10851,7 +10995,7 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
         guard running else { return }
         voice = false; voiceText = ""; voicePartial = ""
         pending += " " + partial; partial = ""; micPending += " " + micPartial; micPartial = ""
-        flush(answer: false); flush(answer: false, mic: true); elapsed = Date().timeIntervalSince(began); running = false; minimized = false; generation += 1; starting?.cancel(); starting = nil; settle?.cancel(); micSettle?.cancel(); timer?.invalidate(); timer = nil
+        flush(answer: false); flush(answer: false, mic: true); elapsed = Date().timeIntervalSince(began); running = false; minimized = false; generation += 1; starting?.cancel(); starting = nil; settle?.cancel(); micSettle?.cancel(); timer?.invalidate(); timer = nil; app.notch.meetingChanged()
         watchEnter(false)
         cancelWork(); reading?.cancel(); reading = nil; micReading?.cancel(); micReading = nil
         analyzing?.cancel(); analyzing = nil; micAnalyzing?.cancel(); micAnalyzing = nil
@@ -12764,7 +12908,7 @@ InstallEventHandler(GetApplicationEventTarget(), { _, ev, _ in
     var hk = EventHotKeyID()
     GetEventParameter(ev, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &hk)
     let speechPressedAt = ProcessInfo.processInfo.systemUptime
-    DispatchQueue.main.async { app.speechPressedAt = pressed ? speechPressedAt : nil; defer { app.speechPressedAt = nil }; if hk.id == 2 { if pressed { app.escape() } } else if hk.id == 3 || hk.id == 4 { if pressed { app.defaultAction() } } else if hk.id == 5 { if pressed { app.moveToAgent() } } else if hk.id == 6 { app.dictateShortcut(pressed) } else if hk.id == 7 { if pressed { app.pasteLastDictation() } } else { app.shortcut(pressed) } }
+    DispatchQueue.main.async { app.speechPressedAt = pressed ? speechPressedAt : nil; defer { app.speechPressedAt = nil }; if hk.id == 2 { if pressed { app.escape() } } else if hk.id == 3 || hk.id == 4 { if pressed { app.defaultAction() } } else if hk.id == 5 { if pressed { app.moveToAgent() } } else if hk.id == 6 { app.dictateShortcut(pressed) } else if hk.id == 7 { if pressed { app.pasteLastDictation() } } else if hk.id >= 20 && hk.id < 40 { if pressed { app.notch.hotkey(Int(hk.id)) } } else { app.shortcut(pressed) } }
     return noErr
 }, 2, &specs, nil, nil)
 var ref: EventHotKeyRef?

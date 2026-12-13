@@ -1,0 +1,48 @@
+<!doctype html>
+<html><head><meta charset="utf-8">
+<style>/*TOKENS*/</style>
+<style>/*FONTS*/</style>
+<style>/*NOTCHCSS*/</style>
+<style>
+/* Plain: the One-Bit notch core with no direction on top. Wings in the menu bar, a card below when there is something to read. */
+.isl { color: var(--ink); }
+.band { height: calc(var(--band)); display: flex; align-items: center; justify-content: space-between; padding: 0 14px; gap: var(--gap); }
+.pill .band { height: 30px; margin-top: 6px; justify-content: center; gap: 12px; }
+.wing { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.body { padding: 6px 16px 12px; display: flex; flex-direction: column; gap: 8px; }
+.body .scroll { max-height: calc(var(--maxh) - var(--band) - 90px); }
+.row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
+.spin::before { content: '|'; display: inline-block; width: 10px; animation: spin .48s steps(4,end) infinite; }
+@keyframes spin { 0% { content: '|'; } 25% { content: '/'; } 50% { content: '-'; } 75% { content: '\\'; } }
+</style></head>
+<body><div id="root"></div>
+<script>/*NOTCHCORE*/</script>
+<script>
+window.NotchDirection = {
+  render(S, api) {
+    const e = api.esc, live = S.agents.filter(api.live);
+    const ambient = S.missed || live.length || S.meeting.on;
+    if (!S.enabled || (S.mode === 'hidden' && !ambient && !S.typing)) return '<div data-island data-rest="1"></div>';
+    const open = S.typing || S.buttons.length || (!S.drawing && S.detail && (S.hover || ['peek', 'listening', 'needsYou', 'speaking', 'done'].includes(S.mode)));
+    const label = S.mode === 'hidden' ? (S.missed ? 'Missed a question' : S.meeting.on ? 'REC ' + api.clock(S.meeting.since) : live.length + ' agent' + (live.length > 1 ? 's' : '')) :
+      S.mode === 'peek' ? S.name : S.label;
+    const mark = ['thinking', 'working'].includes(S.mode) ? '<span class="spin"></span>' : S.mode === 'listening' || S.mode === 'dictating' ? '<span class="blink">●</span>' :
+      S.mode === 'needsYou' ? '!' : S.mode === 'done' ? '✓' : S.mode === 'failed' ? '×' : '';
+    const wing = Math.max(118, api.measureText(label) + 34);
+    const w = open ? Math.max(480, S.gap + 2 * wing) : (S.hasNotch ? S.gap + 2 * wing : wing + 60);
+    let body = '';
+    if (open) {
+      const hint = S.mode === 'peek' && !S.detail ? 'Hold ' + e(S.hotkey) + ' to talk, or click to talk' : '';
+      body = '<div class="body">' +
+        (S.detail || hint ? '<div class="scroll answer" data-keep="a" data-follow="' + (S.mode === 'speaking' ? 1 : 0) + '">' + (S.detail ? api.rich(S.detail) : '<span class="dim">' + hint + '</span>') + '</div>' : '') +
+        (S.buttons.length ? '<div class="row">' + S.buttons.map((b, i) => '<button class="key' + (i === S.buttons.length - 1 && S.buttons.length > 1 ? ' main' : '') + '" data-act="press" data-i="' + i + '">' + e(b) + '</button>').join('') + '</div>' : '') +
+        (S.typing ? '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div>' : '') +
+        '</div>';
+    }
+    api.field('ask', 'Ask ' + S.name).dataset.focus = '1';
+    return '<div data-island class="isl" style="width:' + Math.round(w) + 'px" data-act="' + (S.buttons.length || S.typing ? 'none' : 'click') + '">' +
+      '<div class="band"><div class="wing nb">' + e(label) + '</div><div class="wing">' + mark + '</div></div>' + body + '</div>';
+  },
+};
+</script>
+</body></html>
