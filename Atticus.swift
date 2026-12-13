@@ -196,7 +196,7 @@ enum Prefs {
             ["name": "Technical", "text": "Precise terms, numbers and how it works. Name the tradeoff."],
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
-        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchPins": [Any](), "menuIcon": true, "circlePreview": true, "autoUpdate": true,
+        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196]   // say's words a minute; its own 175 dragged through spoken steps
@@ -3851,12 +3851,12 @@ func notchStep(_ step: String) -> String {   // whole: a long one wraps under it
 }
 
 // This build's notch direction. HeyJoey-test keeps one direction per branch; ui/notch.html draws it.
-let notchDirection = "plain"
+let notchDirection = "joeys-home"
 let notchTakesFiles = false   // files dropped on the notch go to the page
 let notchTypes = true   // a quick tap of the shortcut opens a field in the notch
 let notchKeys: [(code: Int, mods: Int, name: String)] = []   // hot keys held while the notch is on (ids 20…)
-let notchLeaveDelay = 0.3   // seconds after the pointer leaves before a hover folds
-var notchFoldsOnMoveOn: Bool { false }   // an answer stays until they click or type elsewhere, not on a timer
+let notchLeaveDelay = 0.45   // seconds after the pointer leaves before a hover folds
+var notchFoldsOnMoveOn: Bool { true }   // an answer stays until they click or type elsewhere, not on a timer
 var notchName: String { let n = Prefs.str("wakeWordName").trimmingCharacters(in: .whitespaces); return n.isEmpty ? "Atticus" : n }
 
 final class NotchPanel: NSPanel {   // reaches past the top edge: the island's top is never a pixel short of the notch
@@ -10286,6 +10286,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "meetingPrepOpen": if Prefs.bool("meeting") { meeting.open() }
         case "meetingDemo": if Prefs.bool("meeting") { meeting.open(demo: true) }
         case "notchPreview": app.notch.demo()
+        case "notchIntro": Prefs.set("notchIntroSeen", false); app.notch.prefsChanged()
         case "foldPreview": app.foldPreview(b["on"] as? Bool == true)
         case "set":
             guard let k = b["k"] as? String, let v = b["v"] else { return }
