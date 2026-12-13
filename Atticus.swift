@@ -4044,6 +4044,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         case "stop": if app.busy || app.engine.isRunning { app.cancel() }
         case "history": callJS(view.face, "notch.history", [NotchIsland.history()])
         case "seen": missed = ""; push(animate: true)
+        case "tap": tap(.generic)
+        case "agentSeen": if let id = b["id"] as? String, agentsUI.rows[id]?["status"] as? String == "done" { agentsUI.send(["action": "seen", "id": id]); agentsUI.rows[id]?["seenAt"] = Date().timeIntervalSince1970; push(animate: true) }
         case "pref":   // a direction's own setting changed from the notch itself (a quiet switch, a sleeping toggle)
             if let k = b["k"] as? String, k.hasPrefix("notch"), let v = b["v"] { Prefs.set(k, v); push(animate: true); settings.push() }
         default: break
@@ -4194,9 +4196,31 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         if on { tap() }
         push(animate: true)
     }
+    private var folded = false   // an answer they moved on from: the wings say Done, then fold
     func movedOn() {
-        guard notchFoldsOnMoveOn, mode == .done, !hovering, !typing, Date().timeIntervalSince(since) > 1.2 else { return }
-        collapse()
+        guard notchFoldsOnMoveOn, mode == .done, !folded, !hovering, !typing, Date().timeIntervalSince(since) > 1.2 else { return }
+        folded = true; finish(.done, nil, after: 2.5)
+    }
+    // Settings' preview: the notch plays its states in place, a few seconds each, so a setting's effect is seen, not read about.
+    private var demoing = 0, demoUntil = Date.distantPast
+    func demo() {
+        guard enabled, !app.busy, !app.engine.isRunning else { return }
+        demoing += 1; let d = demoing; demoUntil = Date().addingTimeInterval(16)
+        let steps: [(Double, (NotchIsland) -> Void)] = [
+            (0, { $0.set(.peek, nil, detail: "") }),
+            (1.8, { $0.set(.listening, nil, detail: "what time is it in Tokyo") }),
+            (3.6, { $0.set(.thinking) }),
+            (4.8, { $0.set(.working, "Searching the web…") }),
+            (6.8, { $0.set(.done, nil, detail: "It’s 9:41 PM in Tokyo, on Saturday.") }),
+            (10, { $0.offer("Send this to Maya?\n“Running 10 minutes late, sorry!”", ["Don’t Send", "Send"], kind: "allow", card: false) { _ in } }),
+            (14, { $0.clearButtons(); $0.set(.hidden) }),
+        ]
+        for (t, step) in steps {
+            DispatchQueue.main.asyncAfter(deadline: .now() + t) { [weak self] in
+                guard let self, d == demoing, !app.busy, !app.engine.isRunning else { return }
+                step(self)
+            }
+        }
     }
     // MARK: Status
     func set(_ mode: NotchMode, _ text: String? = nil, detail: String? = nil) {
@@ -4209,6 +4233,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         if [.hidden, .listening, .dictating].contains(mode), hasButtons { buttons = []; cardKind = ""; pressed = nil }   // a new turn: an old card's buttons go
         if [.listening, .dictating].contains(mode) { shownAnswer = nil; missed = "" }
         let changed = mode != self.mode
+        if mode != .done { folded = false }
         self.mode = mode; self.text = text ?? notchLabel(mode)
         if let detail { self.detail = detail } else if changed && [.listening, .dictating].contains(mode) { self.detail = "" }
         if changed && mode == .needsYou { tap(.generic) }
@@ -4232,6 +4257,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     // Every half second while shown: a state Atticus has left moves on. A tap of the shortcut that never really listened,
     // a voice that ended, an answer given by voice instead of a button: none leaves the notch stuck.
     func check() {
+        guard Date() > demoUntil else { return }   // the settings preview plays states nothing in Atticus is in
         let age = Date().timeIntervalSince(since), talking = app.voice != nil || !app.speechQueue.isEmpty
         switch mode {
         case .listening, .dictating:
@@ -4269,7 +4295,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         guard ready, let g = geometry else { return }
         var s: [String: Any] = [
             "mode": "\(mode)", "label": text, "detail": detail, "buttons": buttons, "card": cardKind, "missed": missed,
-            "hover": hovering, "typing": typing, "drawing": drawingCard, "busy": app.busy, "enabled": enabled,
+            "hover": hovering, "typing": typing, "folded": folded, "drawing": drawingCard, "busy": app.busy, "enabled": enabled,
             "gap": Double(g.hasNotch ? g.notchWidth : 0), "band": Double(g.band), "lift": Double(NotchIsland.lift), "hasNotch": g.hasNotch,
             "pillGap": Double(NotchIsland.pillGap), "rest": Double(g.restWidth), "maxW": Double(maxW), "maxH": Double(maxH - NotchIsland.lift),
             "hotkey": Prefs.str("hotkeyLabel"), "name": notchName, "paused": Prefs.bool("paused"), "reduce": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
@@ -10013,6 +10039,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "meetingPrepPrompt": NSPasteboard.general.clearContents(); NSPasteboard.general.setString(meetingPrepPrompt, forType: .string); send("meetings", ["notice": "Prep prompt copied."])
         case "meetingPrepOpen": if Prefs.bool("meeting") { meeting.open() }
         case "meetingDemo": if Prefs.bool("meeting") { meeting.open(demo: true) }
+        case "notchPreview": app.notch.demo()
         case "foldPreview": app.foldPreview(b["on"] as? Bool == true)
         case "set":
             guard let k = b["k"] as? String, let v = b["v"] else { return }
