@@ -56,6 +56,7 @@ a.link, .link { color: var(--ink); text-decoration: underline; text-underline-of
 .paper .dim { color: var(--paper-dim); }
 .paper .field { border-color: var(--paper-ink); }
 .paper .field input { color: var(--paper-ink); caret-color: var(--paper-ink); }
+.paper .field .pr, .paper .field input::placeholder { color: var(--paper-dim); }   /* on paper the white-ink prompt and hint vanished */
 
 /* Pixel marks: blink, march, bar meter. Two or three hard steps, never a smooth fade. */
 @keyframes blink { 50% { opacity: 0; } }
