@@ -54,6 +54,13 @@ body.reduce .say { animation: none; }
 .bub .cmd { border-left: 2px solid var(--paper-ink); padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
 .bub .field { min-height: 26px; }
 .bub .who { font-size: 16px; }
+/* A file dragged over Joey: a dashed place in the bubble to let go; once dropped, its name rides above the field until sent. */
+.bub .drop { border: 1px dashed var(--paper-ink); padding: 10px; text-align: center; }
+.bub .files { display: flex; gap: 6px; flex-wrap: wrap; }
+.bub .file { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 0 0 0 7px; border: 1px solid var(--paper-ink); }
+.bub .file .nm { min-width: 0; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bub .file .x { padding: 0 6px; border-left: 1px solid var(--paper-ink); }
+.bub .file .x.hover { background: var(--paper-ink); color: var(--paper); }
 </style></head>
 <body><div id="root"></div>
 <script>/*NOTCHCORE*/</script>
@@ -94,6 +101,7 @@ body.reduce .say { animation: none; }
   function face(S, ui) {
     const p = prefs(S), g = p.follow && ui.gaze ? ui.gaze : 'open';
     if (S.paused) return { l: 'closed', r: 'closed', z: true };
+    if (ui.dragging) return { l: 'wide', r: 'wide' };   // something's coming his way
     if (S.drawing && S.mode !== 'needsYou') return { l: 'down', r: 'down' };
     if (S.typing) return { l: 'down', r: 'down' };
     switch (S.mode) {
@@ -138,6 +146,7 @@ body.reduce .say { animation: none; }
   function bubble(S, api, ui) {
     const e = api.esc;
     const need = prefs(S).helpers && S.agents.find(a => a.status === 'needs-you');
+    if (ui.dragging) return { w: 300, html: '<div class="drop">Ooh, a file? Let go, and ask me about it.</div>' };
     if (ui.helper) {   // pointing at a helper: what that agent is doing, from its own small bubble
       const a = S.agents.find(x => x.id === ui.helper);
       if (a) return { w: 300, who: 'helper', html: '<div class="who dim">' + e(a.title) + '</div><div>' +
@@ -152,6 +161,8 @@ body.reduce .say { animation: none; }
         '<div class="scroll" data-keep="h">' + ui.hist.slice(0, 20).map((c, i) => '<div class="line" data-act="ui:chat" data-i="' + i + '"><span class="t">' + e(c.q || c.title || 'Chat') + '</span><span class="dim">' + e(api.ago(c.when)) + '</span></div>').join('') + '</div>') +
         '<div class="row end">' + key('All chats <span class="n">⌘O</span>', 'open', ' data-what="chats"') + '</div>' };
     }
+    if (S.typing && S.mode !== 'needsYou' && ui.attach) return { w: 420, html: '<div class="dim small">' + (ui.attach.length > 1 ? 'Got them. What should I do with them?' : 'Got it. What should I do with it?') + '</div>' + files(ui, e) +
+      '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div><div class="dim small">Return asks · esc lets go of ' + (ui.attach.length > 1 ? 'them' : 'it') + '</div>' };
     if (S.typing && S.mode !== 'needsYou') return { w: 420, html: (ui.follow && ui.last ? '<div class="dim small">About: ' + e(clip(ui.last.q || ui.last.a, 50)) + '</div>' : '') + '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div>' };
     if (S.paused) return S.hover || S.mode === 'peek' ? { w: 270, html: '<div>Shh, I’m asleep. Wake me from the menu bar.</div>' } : null;
     if (ui.intro && (S.mode === 'peek' || S.mode === 'hidden')) return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
@@ -183,6 +194,11 @@ body.reduce .say { animation: none; }
       '<div class="row end">' + key('Later', 'ui:later', ' data-id="' + e(need.id + need.question) + '"') + key('Answer', 'open', ' data-what="agent" data-id="' + e(need.id) + '"', true) + '</div>' };
     return null;
   }
+  // Dropped files, each with an × to let go of it, until the question about them is sent.
+  function files(ui, e) {
+    return '<div class="files">' + ui.attach.map((f, i) => '<span class="file" title="' + e(f.path) + '"><span class="nm">' + e(f.name) + '</span><span class="x" data-act="ui:unattach" data-i="' + i + '">×</span></span>').join('') + '</div>';
+  }
+  const askAbout = ui => !ui.attach || !ui.attach.length ? null : ui.attach.length === 1 ? 'Ask about ' + ui.attach[0].name : 'Ask about these ' + ui.attach.length + ' files';
   const act = (S, b) => S.mode === 'needsYou' || S.typing || S.mode === 'failed' || (b && !['speaking', 'listening', 'thinking', 'working'].includes(S.mode)) ? 'none' : 'click';
   let who = '';
 
@@ -193,7 +209,8 @@ body.reduce .say { animation: none; }
       document.body.classList.toggle('lively', prefs(S).lively);
       who = '';
       if (!S.enabled) { ui.hist = null; ui.chat = null; return '<div data-island data-rest="1"></div>'; }
-      ui.intro = S.prefs.notchIntroSeen !== true && !S.paused && !S.typing;
+      ui.intro = S.prefs.notchIntroSeen !== true && !S.paused && !S.typing && !ui.dragging && !ui.attach;
+      if (ui.attach && !S.typing && !S.hover && now() - ui.attachAt > 3) ui.attach = null;   // they clicked away from the field: the drop is let go
       if (S.mode === 'listening' && S.detail) ui.q = S.detail;
       if (S.mode === 'done' && S.detail && S.label !== 'Typed' && (!ui.last || ui.last.a !== S.detail)) ui.last = { q: ui.q, a: S.detail };
       if (!S.typing) ui.follow = false;
@@ -202,7 +219,7 @@ body.reduce .say { animation: none; }
       const f = face(S, ui), w = wings(S, api, ui), b = bubble(S, api, ui);
       if (S.mode === 'hidden' && !S.hover && !S.typing && !b && !w.l && !w.r && !S.missed && !ui.flash) return '<div data-island data-rest="1"></div>';   // eyes shut: the notch looks like a notch
       who = b && b.who || '';
-      const fd = api.field('ask', ui.follow ? 'Ask more about that' : 'Talk to ' + S.name); fd.dataset.focus = '1';
+      const fd = api.field('ask', askAbout(ui) || (ui.follow ? 'Ask more about that' : 'Talk to ' + S.name)); fd.dataset.focus = '1';
       const L = (f.q ? '<span class="qm">?</span>' : '') + eye(f.l), R = eye(f.r) + (f.z ? '<span class="z">z</span>' : '');
       let island;
       if (S.hasNotch) {
@@ -246,6 +263,13 @@ body.reduce .say { animation: none; }
       else if (name === 'follow') { ui.follow = true; api.post({ a: 'typing', on: true }); }
       else if (name === 'later') ui.helperSeen[el.dataset.id] = true;
       else if (name === 'resend') { if (ui.q) api.post({ a: 'send', text: ui.q }); }
+      else if (name === 'unattach') { ui.attach.splice(+el.dataset.i, 1); if (!ui.attach.length) ui.attach = null; }
+    },
+    files(list, api) {   // dropped on Joey: the bubble opens with the files above the field, ready to ask about
+      const ui = api.ui, have = ui.attach || [];
+      ui.dragging = false; ui.hist = null; ui.chat = null; ui.helper = null;
+      ui.attachAt = now(); ui.attach = have.concat(list.filter(f => !have.some(h => h.path === f.path)).map(f => ({ path: f.path, name: f.name }))).slice(0, 12);
+      if (!api.S.typing) api.post({ a: 'typing', on: true });
     },
     wheel(e, api) {   // scroll down on the notch: Joey lists what you talked about
       const S = api.S, ui = api.ui;
@@ -253,14 +277,20 @@ body.reduce .say { animation: none; }
       ui.hist = 'loading'; ui.chat = null; ui.histAt = now(); api.post({ a: 'history' }); return true;
     },
     history(list, api) { if (api.ui.hist) { api.ui.hist = list; api.ui.histAt = now(); } },
-    send(text, f, api) { api.ui.q = text.trim(); api.ui.follow = false; api.ui.hist = null; return text; },
+    send(text, f, api) {   // a question about dropped files carries their paths, as the box's own drop does
+      const ui = api.ui; ui.q = text.trim(); ui.follow = false; ui.hist = null;
+      if (!ui.attach || !ui.attach.length) return text;
+      if (!ui.q) return null;
+      const out = ui.q + '\n\nThe files: ' + ui.attach.map(a => a.path).join(', ');
+      ui.attach = null; return out;
+    },
     keydown(e, f, api) {
       if (e.metaKey && (e.key === 'o' || e.key === 'O')) { api.post({ a: 'open', what: 'chats' }); return true; }
       const S = api.S;   // a pick: its number answers, while the field is open and empty
       if (S && S.mode === 'needsYou' && S.card === 'pick' && /^[1-9]$/.test(e.key) && +e.key < S.buttons.length && !(f && f.value)) { api.post({ a: 'press', i: +e.key }); return true; }
       return false;
     },
-    escape(api) { const ui = api.ui; if (ui.hist) { ui.hist = null; ui.chat = null; return true; } return false; },
+    escape(api) { const ui = api.ui; if (ui.attach) { ui.attach = null; return true; } if (ui.hist) { ui.hist = null; ui.chat = null; return true; } return false; },
     tick(S, api) { return S.mode === 'listening' || S.mode === 'working' || S.meeting.on || S.mode === 'needsYou' || !!api.ui.hist; },
   };
 })();

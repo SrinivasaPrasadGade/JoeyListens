@@ -3852,7 +3852,7 @@ func notchStep(_ step: String) -> String {   // whole: a long one wraps under it
 
 // This build's notch direction. HeyJoey-test keeps one direction per branch; ui/notch.html draws it.
 let notchDirection = "joeys-home"
-let notchTakesFiles = false   // files dropped on the notch go to the page
+let notchTakesFiles = true   // files dropped on the notch go to the page: Joey's Home asks about them
 let notchTypes = true   // a quick tap of the shortcut opens a field in the notch
 let notchKeys: [(code: Int, mods: Int, name: String)] = []   // hot keys held while the notch is on (ids 20…)
 let notchLeaveDelay = 0.45   // seconds after the pointer leaves before a hover folds

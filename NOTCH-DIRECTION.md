@@ -39,3 +39,10 @@ no colour. Every other window is unchanged.
 | 18 | Errors | Built. Crossed eyes, "Oops." and the reason, what you asked, and Ask again (resends it). |
 | 19 | Settings | Built. A "Notch: Joey’s Home" group: Lively or Calm, eyes follow the pointer, helpers for agents, say hello again. macOS Reduce Motion keeps every expression still. |
 | 20 | Menu bar and pause | Built. Paused, Joey's eyes shut with a small z; hovering says how to wake it. |
+
+## Added after the first pass
+
+| Screen | Status |
+|---|---|
+| Drop a file on the notch | Built. Dragging a file over the notch opens Joey's eyes wide and a bubble with a dashed place: "Ooh, a file? Let go, and ask me about it." Letting go opens the bubble with the file's name above the field ("Ask about report.pdf"); Return sends the question with the file's path, as the box's own drop does. × on a file, or esc, lets go of it. Up to 12 files. |
+| Chats, Agents and Settings windows | Built. Open in Chats, a helper's Open or Answer, and Settings open the app's real windows. They now wear the One-Bit look too (black and white, VT323), from `ui/onebit.css`; Settings, Box & Display, "One-Bit look for Chats and Settings" switches it off. |
