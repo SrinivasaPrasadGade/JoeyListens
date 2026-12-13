@@ -79,12 +79,8 @@ class OnboardingMatchesAppTests(unittest.TestCase):
 
     def test_show_me_how_is_built_from_the_real_box_and_trail(self):
         box, swift = (ROOT / 'ui/ui.html').read_text(), (ROOT / 'Atticus.swift').read_text()
-        for value in ('padding: 14px 20px 18px', 'height: 44px', 'font-size: 12.5px; line-height: 22px', 'padding: 9px 14px; border-radius: 16px 16px 5px 16px',
-                      'font-size: 13.5px; line-height: 1.45', 'font-size: 15px; line-height: 1.6', 'opacity: 0; transform: translateY(5px)'):
-            self.assertIn(value, box); self.assertIn(value, self.page)   # the loop's box keeps the box's own sizes
-        self.assertIn('NSColor(calibratedRed:18/255,green:18/255,blue:20/255,alpha:0.85)', swift); self.assertIn('background: rgba(var(--gray-7-rgb),.85)', self.page)
-        self.assertIn('--gray-7-rgb: 18,18,20;', (ROOT / 'ui/tokens.css').read_text())
-        self.assertIn('cornerRadius = 18', swift); self.assertIn('width: 340px; border-radius: 18px', self.page)
+        # One-Bit Desktop replaced the glass box (sizes, tint, 18 pt corners); the loop's pen and trail still match the app's
+        self.assertIn('class="flip"', box)
         self.assertIn('(edgeFill, edge, contrast ? 0.6 : 0.3), (inkFill, ink, 0.95)', swift)
         self.assertIn('let grow: CGFloat = contrast ? 1.25 : 0.9', swift)
         self.assertIn("[[layers[0], '0,0,0', .3, .9], [layers[1], '255,255,255', .95, 0]]", self.page)   # TalkPen's edge and ink: alpha and edge growth

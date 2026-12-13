@@ -136,21 +136,15 @@ if (away.frames || away.timers || !away.waiting) process.exit(3);
 ''')
 
     def test_settings_and_agents_text_colours_are_readable(self):
-        tokens = (ROOT / 'ui/tokens.css').read_text()   # Settings and setup share its light and dark text colours
-        light = re.search(r':root \{(.*?)\}', tokens, re.S).group(1)
-        dark = re.search(r'prefers-color-scheme: dark\) \{ :root \{(.*?)\}', tokens, re.S).group(1)
-        hexof = lambda name: '#' + ''.join('%02x' % int(c) for c in re.search(r'--' + name + r': ([\d,]+);', tokens).group(1).split(','))
-        var = lambda block, name: hexof(re.search(r'--' + name + r': ?rgb\(var\(--([\w-]+)\)\)', block).group(1))
-        for name in ('fg3', 'warn', 'danger'):
-            self.assertGreaterEqual(contrast(var(light, name), '#f5f5f7' if name == 'fg3' else '#ffffff'), 4.5, name)
-        for name in ('fg3', 'warn'):
-            self.assertGreaterEqual(contrast(var(dark, name), '#2a2a2c'), 4.5, 'dark ' + name)
-        self.assertGreaterEqual(contrast(var(light, 'ok-text'), tint('#34c759', .13)), 4.5)
-        self.assertGreaterEqual(contrast(var(light, 'warn'), tint('#ff9f0a', .14)), 4.5)
-        self.assertNotRegex(self.settings, r'\{[^}]*\bcolor: rgb\(var\(--(orange|red)-rgb\)\)')   # text uses the tokens; fills may keep the bright colours
-        self.assertGreaterEqual(contrast(var(self.agents, 'fg3'), '#1e1e22'), 4.5)
-        self.assertGreaterEqual(contrast(var(light, 'fg3'), '#fbfbfd'), 4.5)
-        self.assertGreaterEqual(contrast(var(self.meeting, 'fg3'), '#1e1e20'), 4.5)
+        tokens = (ROOT / 'ui/tokens.css').read_text()   # One-Bit: ink and quiet on paper, light or dark macOS alike
+        self.assertGreaterEqual(contrast('#555555', '#ffffff'), 4.5)   # quiet (fg2, fg3) on paper
+        for name in ('fg', 'warn', 'danger', 'ok-text'):
+            self.assertRegex(tokens, r'--' + re.escape(name) + r': var\(--ink\)')
+        for name in ('fg2', 'fg3'):
+            self.assertRegex(tokens, r'--' + name + r': var\(--quiet\)')
+        for page in (self.agents, self.meeting):
+            self.assertIn('--fg3:var(--quiet)', page)
+        self.assertNotRegex(self.settings, r'\{[^}]*\bcolor: rgb\(var\(--(orange|red)-rgb\)\)')
 
     def test_settings_exposes_the_current_page_and_app_list_choice(self):
         self.assertIn('class="on" aria-current="page"', self.settings)

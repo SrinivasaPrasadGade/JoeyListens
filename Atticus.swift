@@ -197,7 +197,7 @@ enum Prefs {
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
         "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
-        "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "autoMinimize": true, "fullFold": false, "followPointer": true,
+        "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196]   // say's words a minute; its own 175 dragged through spoken steps
     static let retiredKeys = ["quietAudio", "quietLevel", "autoCopy", "askMe", "corner", "linger", "soundStart", "soundRelease", "soundDone", "soundStop",
         "instant", "live", "ahead", "aheadDelay", "learn", "selection", "guideSteps", "workIn", "openOn", "draftInsert",
@@ -1312,11 +1312,21 @@ final class PageErrors: NSObject, WKScriptMessageHandler {
     func send(_ fields: [String]) { if sent.insert(fields).inserted { telemetry(["error", "js"] + fields) } }
 }
 
+// VT323 (SIL OFL 1.1, licenses/VT323-OFL.txt), the One-Bit face. Pages load with no base URL, so it goes in as data;
+// registering it once for the process also lets native views (drawings, callout, menu) use NSFont(name: "VT323").
+let oneBitFontFace: String = {
+    let path = dir + "/ui/vendor/VT323.ttf"
+    CTFontManagerRegisterFontsForURL(URL(fileURLWithPath: path) as CFURL, .process, nil)
+    let font = (try? Data(contentsOf: URL(fileURLWithPath: path)))?.base64EncodedString() ?? ""
+    return font.isEmpty ? "" : "@font-face { font-family:'VT323'; src:url(data:font/ttf;base64,\(font)) format('truetype'); }\n"
+}()
+func oneBit(_ size: CGFloat) -> NSFont { _ = oneBitFontFace; return NSFont(name: "VT323", size: size) ?? .monospacedSystemFont(ofSize: size * 0.8, weight: .regular) }
+
 // Load ui/<name> with tokens.css, orbs.js and i18n.js inlined at their markers; these pages have no base URL.
 func loadPage(_ web: WKWebView, _ name: String) {
     PageErrors.watch(web, (name as NSString).deletingPathExtension)
     let html = (try? String(contentsOfFile: dir + "/ui/" + name, encoding: .utf8)) ?? "missing " + name
-    let tokens = (try? String(contentsOfFile: dir + "/ui/tokens.css", encoding: .utf8)) ?? ""
+    let tokens = oneBitFontFace + ((try? String(contentsOfFile: dir + "/ui/tokens.css", encoding: .utf8)) ?? "")
     let orbs = (try? String(contentsOfFile: dir + "/ui/orbs.js", encoding: .utf8)) ?? ""
     let i18n = (try? String(contentsOfFile: dir + "/ui/i18n.js", encoding: .utf8)) ?? ""
     let language = "window.atticusLanguage = '\(Prefs.uiLanguage)'; window.atticusAutoLanguage = '\(Prefs.resolveUILanguage("auto"))';\n"
@@ -2305,14 +2315,14 @@ final class DrawingView: NSView {
         constrainInk()
         guard workArea.intersects(frame) else { return }
         let local = frame.offsetBy(dx:-origin.x,dy:-origin.y), bg = CAShapeLayer()
-        bg.path = CGPath(roundedRect:local,cornerWidth:14,cornerHeight:14,transform:nil); bg.fillColor = NSColor(calibratedWhite:0.08,alpha:1).cgColor
-        bg.strokeColor = NSColor.white.withAlphaComponent(0.22).cgColor; bg.lineWidth = 0.5
-        bg.shadowColor = NSColor.black.cgColor; bg.shadowOpacity = 0.35; bg.shadowRadius = 8; bg.shadowOffset = .zero; bg.shadowPath = bg.path
-        layer?.addSublayer(bg)
+        // One-Bit working panel: a plain paper window, 1px ink, 2px hard shadow, no close box
+        bg.path = CGPath(rect:local,transform:nil); bg.fillColor = NSColor.white.cgColor; bg.strokeColor = NSColor.black.cgColor; bg.lineWidth = 1
+        let shadow = CAShapeLayer(); shadow.path = CGPath(rect:local.offsetBy(dx:2,dy:isFlipped ? 2 : -2),transform:nil); shadow.fillColor = NSColor.black.cgColor
+        layer?.addSublayer(shadow); layer?.addSublayer(bg)
         for line in lines {
             let text = DrawingMath.layer(line.text,image:line.image); text.contentsScale = window?.backingScaleFactor ?? 2
             text.frame = line.rect.offsetBy(dx:-origin.x,dy:-origin.y)
-            if line.step < current { text.opacity = 0.7 }
+            if line.step < current { text.opacity = 0.6 }
             else if animate {
                 let fade = CABasicAnimation(keyPath:"opacity"); fade.fromValue = 0; fade.toValue = 1; fade.duration = 0.3; text.add(fade,forKey:"write")
             }
@@ -2377,8 +2387,8 @@ final class DrawingView: NSView {
             let color = colors[shape.color ?? "red"] ?? .systemRed
             let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.4 : 1) * (card != nil ? 1.45 : 1)
             let plain = NSFont.systemFont(ofSize:size,weight:.semibold), rounded = plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
-            let font = card != nil ? NSFont(name:"Noteworthy-Bold",size:size) ?? rounded : rounded   // on the sheet a name is handwritten
-            let attributes: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:color]
+            let font = card != nil ? NSFont(name:"Noteworthy-Bold",size:size) ?? rounded : oneBit(size * 1.3)   // on the sheet a name is handwritten; on screen a One-Bit tag in VT323
+            let attributes: [NSAttributedString.Key:Any] = [.font:font,.foregroundColor:card != nil ? color : NSColor.black]
             let text = NSAttributedString(string:shape.text ?? "",attributes:attributes)
             let image = DrawingMath.image(text,width:bounds.width-30)
             let measured = image?.size ?? text.boundingRect(with:CGSize(width:bounds.width-30,height:.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading]).size
@@ -2409,7 +2419,7 @@ final class DrawingView: NSView {
             // a pill pushed off its arrow's end gets a leader; the arrow keeps the line it was given (a number line once bent toward its moved name)
             if let c = connection, ScreenDrawing.holdsEnd(placed,end:c.2,other:c.3) { connections[c.0,default:[:]][c.1] = placed }
         }
-        var drawn = CGRect.null, pen: CFTimeInterval = 0, start = CACurrentMediaTime()
+        var drawn = CGRect.null, pen: CFTimeInterval = 0, start = CACurrentMediaTime(), haloLayers: [CALayer] = []
         var rendered: [Int:CGRect] = [:], currentShape = 0
         func add(_ l: CALayer, _ frame: CGRect, quiet: Bool = true) {   // a dimmed step's ink goes quiet; its names stay readable
             let global = frame.offsetBy(dx:origin.x,dy:origin.y)
@@ -2441,7 +2451,7 @@ final class DrawingView: NSView {
                 let exact = ScreenDrawing.outline(shape,among:ink), frame = exact.offsetBy(dx:-origin.x,dy:-origin.y)
                 if card == nil, shape.fill == true, shape.kind == "rect", !ScreenDrawing.meets(shape,among:ink) {   // Plip ink_macos.py figure_layer: a highlighter, a rounded band wiped on left to right; a figure's filled part keeps its exact edge
                     let area = frame.insetBy(dx:0,dy:-2), band = CAShapeLayer(), wipe = CALayer()
-                    band.path = CGPath(roundedRect:area,cornerWidth:3,cornerHeight:3,transform:nil); band.fillColor = color.withAlphaComponent(0.24).cgColor
+                    band.path = CGPath(roundedRect:area,cornerWidth:3,cornerHeight:3,transform:nil); band.path = CGPath(rect:area,transform:nil); band.fillColor = ScreenDrawing.pattern(shape.color).cgColor
                     wipe.backgroundColor = NSColor.black.cgColor; wipe.anchorPoint = CGPoint(x:0,y:0.5); wipe.frame = area.insetBy(dx:0,dy:-2); band.mask = wipe
                     add(band,area); hit(CGPath(rect:area,transform:nil),i)
                     if animate {
@@ -2487,13 +2497,14 @@ final class DrawingView: NSView {
                 let point = CGPoint(x:at[0],y:at[1])
                 if shape.kind == "word" {   // printed centered on its point, no pill or leader: a table cell, an axis number
                     let size = ScreenDrawing.labelSize(shape.size,display:bounds.height) * (DrawingMath.contains(shape.text ?? "") ? 1.6 : 1.25) * (card != nil ? 1.35 : 1)
-                    let plain = NSFont.systemFont(ofSize:size,weight:.semibold), font = NSFont(name:"Noteworthy-Bold",size:size) ?? plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
-                    let text = NSAttributedString(string:shape.text ?? "",attributes:[.font:font,.foregroundColor:shape.color.flatMap { colors[$0] } ?? .white])
+                    let plain = NSFont.systemFont(ofSize:size,weight:.semibold), font = card == nil ? oneBit(size * 1.3) : NSFont(name:"Noteworthy-Bold",size:size) ?? plain.fontDescriptor.withDesign(.rounded).flatMap { NSFont(descriptor:$0,size:size) } ?? plain
+                    let text = NSAttributedString(string:shape.text ?? "",attributes:[.font:font,.foregroundColor:card == nil ? NSColor.black : shape.color.flatMap { colors[$0] } ?? .white])
                     let image = DrawingMath.image(text,width:bounds.width-30)
                     let measured = image?.size ?? text.boundingRect(with:CGSize(width:bounds.width-30,height:.greatestFiniteMagnitude),options:[.usesLineFragmentOrigin,.usesFontLeading]).size
                     let fit = CGSize(width:ceil(measured.width)+2,height:ceil(measured.height))
                     let box = CGRect(x:point.x-fit.width/2-origin.x,y:point.y-fit.height/2-origin.y,width:fit.width,height:fit.height)
                     let word = DrawingMath.layer(text,image:image); word.contentsScale = window?.backingScaleFactor ?? 2; word.zPosition = 1; word.frame = box
+                    if card == nil { word.shadowColor = NSColor.white.cgColor; word.shadowOpacity = 1; word.shadowRadius = 1.5; word.shadowOffset = .zero }   // the white halo: one ink reads on any app
                     add(word,box,quiet:false); hit(CGPath(rect:box,transform:nil),i); pop(word); pen += 0.18; continue
                 }
                 if shape.kind == "label" {
@@ -2505,12 +2516,14 @@ final class DrawingView: NSView {
                     let target = CGRect(x:tip.x,y:tip.y,width:1,height:1)
                     if card == nil, !connections.values.contains(where: { $0.values.contains(placed) }), let (a,b) = ScreenDrawing.leader(from:placed,to:target,minimumDistance:0) {
                         let line = CAShapeLayer(), path = CGMutablePath()
-                        path.move(to:local(a)); path.addLine(to:local(b)); line.path = path; line.strokeColor = color.withAlphaComponent(0.6).cgColor; line.lineWidth = 1
+                        path.move(to:local(a)); path.addLine(to:local(b)); line.path = path; line.strokeColor = NSColor.black.cgColor; line.lineWidth = 1
+                        ScreenDrawing.halo(line)
                         add(line,path.boundingBoxOfPath); pop(line)
                     }
                     // Plip's pill: dark backing, a hairline in the mark's color, words in it
-                    let radius = min(box.height/2,12), bg = CAShapeLayer(); bg.path = CGPath(roundedRect:box,cornerWidth:radius,cornerHeight:radius,transform:nil)
-                    bg.fillColor = NSColor(calibratedRed:0.11,green:0.11,blue:0.12,alpha:0.88).cgColor; bg.strokeColor = color.withAlphaComponent(0.6).cgColor; bg.lineWidth = 1
+                    // One-Bit tag: white paper, a 1px ink border, square corners (04-screen-drawings.svg)
+                    let bg = CAShapeLayer(); bg.path = CGPath(rect:box,transform:nil)
+                    bg.fillColor = NSColor.white.cgColor; bg.strokeColor = NSColor.black.cgColor; bg.lineWidth = 1
                     if card != nil { bg.fillColor = NSColor.clear.cgColor; bg.strokeColor = nil }   // on the sheet a name is just written, as on paper
                     bg.zPosition = 1   // Plip ink_macos.py add_mark: names stay above later ink, which runs under them instead of crossing them out
                     add(bg,box,quiet:false); hit(CGPath(rect:box,transform:nil),i); pop(bg)
@@ -2522,7 +2535,7 @@ final class DrawingView: NSView {
                 let dotFrame = ScreenDrawing.fitted(CGRect(x:beside.x-10,y:beside.y-10,width:20,height:20),in:display)
                 let p = local(CGPoint(x:dotFrame.midX,y:dotFrame.midY))
                 let dot = CAShapeLayer(); dot.path = CGPath(ellipseIn:CGRect(x:-5,y:-5,width:10,height:10),transform:nil)
-                dot.fillColor = color.cgColor; dot.strokeColor = NSColor.white.cgColor; dot.lineWidth = 2; dot.position = p
+                dot.path = CGPath(rect:CGRect(x:-5,y:-5,width:10,height:10),transform:nil); dot.fillColor = NSColor.black.cgColor; dot.strokeColor = NSColor.white.cgColor; dot.lineWidth = 2; dot.position = p
                 add(dot,CGRect(x:p.x-6,y:p.y-6,width:12,height:12)); hit(CGPath(ellipseIn:CGRect(x:p.x-10,y:p.y-10,width:20,height:20),transform:nil),i)
                 if animate, let previous {
                     let move = CABasicAnimation(keyPath:"position"); move.fromValue = NSValue(point:CGPoint(x:previous.x-origin.x,y:previous.y-origin.y)); move.toValue = NSValue(point:p); move.duration = 0.25; dot.add(move,forKey:"move")
@@ -2547,9 +2560,16 @@ final class DrawingView: NSView {
                         pass = second
                     }
                 }
-            } else {
-                stroke.shadowColor = NSColor.black.cgColor; stroke.shadowOpacity = 0.45; stroke.shadowRadius = 2
-                stroke.opacity = 0.85   // Plip ink_macos.py STROKE_ALPHA: what's underneath still reads
+            } else {   // One-Bit: one ink, the colour said as weight, dash and pattern, every stroke over a white halo
+                ScreenDrawing.inkStyle(stroke,shape.color)
+                if shape.fill == true { stroke.fillColor = ScreenDrawing.pattern(shape.color).cgColor }
+                let halo = ScreenDrawing.haloLayer(for:stroke)
+                add(halo,path.boundingBoxOfPath.insetBy(dx:-6,dy:-6)); pass = nil
+                if animate { haloLayers.append(halo) }
+                if shape.fill != true, shape.kind != "circle", shape.rect == nil, let end = shape.points?.last, ["green","red"].contains(shape.color ?? "") {   // right ends in a tick box, a mistake in a cross box
+                    let mark = ScreenDrawing.endBox(right:shape.color == "green", at:local(CGPoint(x:end[0],y:end[1])))
+                    add(mark,mark.frame.insetBy(dx:-2,dy:-2),quiet:false); pop(mark)
+                }
             }
             add(stroke,path.boundingBoxOfPath.insetBy(dx:-3,dy:-3))
             if let pass { add(pass,path.boundingBoxOfPath.insetBy(dx:-4,dy:-4)) }
@@ -2558,6 +2578,7 @@ final class DrawingView: NSView {
                 let seconds = ScreenDrawing.inkSeconds(ScreenDrawing.length(shape))
                 let draw = CABasicAnimation(keyPath:"strokeEnd"); draw.fromValue = 0; draw.toValue = 1; draw.duration = seconds; draw.timingFunction = ScreenDrawing.penEase
                 draw.beginTime = start + pen; draw.fillMode = .backwards; stroke.add(draw,forKey:"draw"); pass?.add(draw,forKey:"draw")
+                haloLayers.forEach { $0.add(draw,forKey:"draw") }; haloLayers = []
                 if shape.fill == true, card != nil {   // the wash goes in once the outline closes
                     let wash = CABasicAnimation(keyPath:"fillColor"); wash.fromValue = NSColor.clear.cgColor; wash.toValue = stroke.fillColor
                     wash.beginTime = start + pen + seconds*0.85; wash.duration = 0.25; wash.fillMode = .backwards; stroke.add(wash,forKey:"wash")
@@ -2578,8 +2599,7 @@ extension DrawingView {
         guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion, !path.isEmpty else { return }
         let tip = CAShapeLayer(), shape = CGMutablePath()
         shape.move(to:.zero); shape.addLine(to:CGPoint(x:5,y:-13)); shape.addLine(to:CGPoint(x:0,y:-10)); shape.addLine(to:CGPoint(x:-5,y:-13)); shape.closeSubpath()
-        tip.path = shape; tip.fillColor = color.cgColor; tip.strokeColor = NSColor.white.withAlphaComponent(0.9).cgColor; tip.lineWidth = 1; tip.lineJoin = .round
-        tip.shadowColor = NSColor.black.cgColor; tip.shadowOpacity = 0.4; tip.shadowRadius = 2; tip.shadowOffset = .zero
+        tip.path = shape; tip.fillColor = NSColor.black.cgColor; tip.strokeColor = NSColor.white.cgColor; tip.lineWidth = 1.5; tip.lineJoin = .miter
         tip.zPosition = 3; tip.opacity = 0; tip.transform = CATransform3DMakeRotation(-.pi/5,0,0,1)
         layer?.addSublayer(tip)
         let ride = CAKeyframeAnimation(keyPath:"position"); ride.path = path; ride.calculationMode = .paced
@@ -2598,7 +2618,7 @@ extension DrawingView {
         for j in stride(from:1,to:points.count-2,by:3) { track.addCurve(to:points[j+2],control1:points[j],control2:points[j+1]) }
         let length = ScreenDrawing.length(shape), still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let guide = CAShapeLayer(); guide.path = track; guide.fillColor = NSColor.clear.cgColor
-        guide.strokeColor = color.withAlphaComponent(shape.kind == "flow" ? 0.4 : 0.55).cgColor; guide.lineWidth = shape.kind == "flow" ? 5 : 2.5
+        guide.strokeColor = NSColor.black.cgColor; guide.lineWidth = shape.kind == "flow" ? 3 : 2.5; ScreenDrawing.halo(guide)
         guide.lineCap = .round; guide.lineDashPattern = shape.kind == "flow" ? nil : [1,7]
         add(guide,track.boundingBoxOfPath.insetBy(dx:-4,dy:-4))
         if shape.kind == "flow" {
@@ -2606,8 +2626,7 @@ extension DrawingView {
             for k in 0..<count {
                 let head = CAShapeLayer(), wing = CGMutablePath()   // a small arrowhead that turns with the path
                 wing.move(to:CGPoint(x:6,y:0)); wing.addLine(to:CGPoint(x:-5,y:-5)); wing.addLine(to:CGPoint(x:-2,y:0)); wing.addLine(to:CGPoint(x:-5,y:5)); wing.closeSubpath()
-                head.path = wing; head.fillColor = color.cgColor; head.strokeColor = NSColor.white.withAlphaComponent(0.9).cgColor; head.lineWidth = 1
-                head.shadowColor = NSColor.black.cgColor; head.shadowOpacity = 0.4; head.shadowRadius = 1.5
+                head.path = wing; head.fillColor = NSColor.black.cgColor; head.strokeColor = NSColor.white.cgColor; head.lineWidth = 1.5
                 let fraction = Double(k)/Double(count)
                 let (spot,angle) = point(on:points,at:fraction)
                 head.position = spot; head.setAffineTransform(CGAffineTransform(rotationAngle:angle))   // a still head still faces downstream
@@ -2669,14 +2688,14 @@ extension DrawingView {
 final class DrawingCalloutView: NSView {
     var onBack: (() -> Void)?, onNext: (() -> Void)?, onClose: (() -> Void)?
     static var finishTitle = "Done"   // "I did it" while a walkthrough waits on the user: it reports the step, never closes the guide
-    static let font = NSFont.systemFont(ofSize:14,weight:.medium), notch: CGFloat = 7, margin: CGFloat = 12
+    static let font = OneBitButton.font(20), notch: CGFloat = 7, margin: CGFloat = 12   // One-Bit: VT323 ink on a paper card
     override var isFlipped: Bool { true }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     static func body(_ text: String, width: CGFloat) -> NSTextView {
         let view = NSTextView(frame:CGRect(x:0,y:0,width:width,height:0))
-        view.string = text; view.font = font; view.textColor = .white; view.drawsBackground = false
+        view.string = text; view.font = font; view.textColor = .black; view.drawsBackground = false
         view.isEditable = false; view.isSelectable = true; view.textContainerInset = .zero
-        let rich = NSAttributedString(string:text,attributes:[.font:font,.foregroundColor:NSColor.white])
+        let rich = NSAttributedString(string:text,attributes:[.font:font,.foregroundColor:NSColor.black])
         if let image = DrawingMath.image(rich,width:width) {
             let attachment = NSTextAttachment(); attachment.image = image
             view.textStorage?.setAttributedString(NSAttributedString(attachment:attachment))
@@ -2714,7 +2733,7 @@ final class DrawingCalloutView: NSView {
         return pages.isEmpty ? [""] : pages
     }
     static func bubble(_ card: CGRect, side: NSRectEdge?, tip: CGFloat) -> CGPath {   // flipped coordinates; tip runs along the facing edge
-        let p = CGMutablePath(), r: CGFloat = 12, n = notch
+        let p = CGMutablePath(), r: CGFloat = 0.01, n = notch   // square corners, a square notch
         let along = side == .minX || side == .maxX ? (card.minY, card.maxY) : (card.minX, card.maxX)
         let t = min(max(tip,along.0+r+n),along.1-r-n)
         func pt(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x:x,y:y) }
@@ -2734,22 +2753,23 @@ final class DrawingCalloutView: NSView {
         super.init(frame: frame)
         wantsLayer = true
         let shape = CAShapeLayer(), path = Self.bubble(card,side:side,tip:tip)
-        shape.path = path; shape.fillColor = NSColor(calibratedWhite:0.08,alpha:1).cgColor
-        shape.strokeColor = NSColor.white.withAlphaComponent(0.22).cgColor; shape.lineWidth = 0.5
-        shape.shadowColor = NSColor.black.cgColor; shape.shadowOpacity = 0.35; shape.shadowRadius = 8; shape.shadowOffset = .zero; shape.shadowPath = path
-        layer?.addSublayer(shape)
+        shape.path = path; shape.fillColor = NSColor.white.cgColor
+        shape.strokeColor = NSColor.black.cgColor; shape.lineWidth = 1
+        var nudge = CGAffineTransform(translationX:2,y:2)   // the 2px hard shadow, solid ink, no blur
+        let shadow = CAShapeLayer(); shadow.path = path.copy(using:&nudge); shadow.fillColor = NSColor.black.cgColor
+        layer?.addSublayer(shadow); layer?.addSublayer(shape)
         setAccessibilityElement(true); setAccessibilityRole(.group); setAccessibilityLabel(total > 1 ? "Guide, step \(step) of \(total)" : "Guide")
         var y = card.minY + 14
         if total > 1 || pages > 1 {
             let progress = NSTextField(labelWithString:pages > 1 ? "Step \(step) of \(total) · Page \(page) of \(pages)" : "Step \(step) of \(total)")
-            progress.font = .systemFont(ofSize:11,weight:.semibold); progress.textColor = NSColor.white.withAlphaComponent(0.68)
+            progress.font = OneBitButton.font(17); progress.textColor = NSColor(white:1/3,alpha:1)
             progress.frame = CGRect(x:card.minX+16,y:y,width:card.width-64,height:16)
             while progress.intrinsicContentSize.width > progress.frame.width, progress.font!.pointSize > 8 {
-                progress.font = .systemFont(ofSize:progress.font!.pointSize-0.5,weight:.semibold)
+                progress.font = OneBitButton.font(progress.font!.pointSize-0.5)
             }
             addSubview(progress)
             let close = NSButton(image:NSImage(systemSymbolName:"xmark",accessibilityDescription:"Close guide") ?? NSImage(),target:self,action:#selector(closeGuide))
-            close.isBordered = false; close.contentTintColor = NSColor.white.withAlphaComponent(0.6); close.toolTip = "Close guide"
+            close.isBordered = false; close.contentTintColor = .black; close.toolTip = "Close guide"
             close.frame = CGRect(x:card.maxX-34,y:y-1,width:18,height:18); addSubview(close)
             y += 24
         }
@@ -2763,12 +2783,12 @@ final class DrawingCalloutView: NSView {
         }
         let last = step >= total && page >= pages
         let finish = last ? Self.finishTitle : "Next", wide: CGFloat = finish.count > 6 ? 84 : 68
-        let next = NSButton(title:finish,target:self,action:#selector(nextStep))
-        next.bezelStyle = .rounded; next.bezelColor = .systemBlue; next.frame = CGRect(x:card.maxX-16-wide,y:y,width:wide,height:26)
+        let next = OneBitButton(title:finish,target:self,action:#selector(nextStep)); next.isDefault = true
+        next.frame = CGRect(x:card.maxX-16-wide,y:y-2,width:wide,height:30)
         next.setAccessibilityLabel(last ? (Self.finishTitle == "Done" ? "Done" : "I did this step") : "Next step"); addSubview(next)
         if total > 1 || pages > 1 {
-            let back = NSButton(title:"Back",target:self,action:#selector(backStep))
-            back.bezelStyle = .rounded; back.isEnabled = step > 1 || page > 1; back.frame = CGRect(x:next.frame.minX-8-68,y:y,width:68,height:26)
+            let back = OneBitButton(title:"Back",target:self,action:#selector(backStep))
+            back.isEnabled = step > 1 || page > 1; back.frame = CGRect(x:next.frame.minX-8-68,y:y,width:68,height:26)
             back.setAccessibilityLabel("Previous step"); addSubview(back)
         }
     }
@@ -2777,6 +2797,27 @@ final class DrawingCalloutView: NSView {
     @objc func nextStep() { onNext?() }
     @objc func backStep() { onBack?() }
 }
+// A One-Bit button: paper, a 1px ink border with 7 pt corners, VT323; the default one wears the thick ring. Pressed, it inverts.
+final class OneBitButton: NSButton {
+    var isDefault = false { didSet { needsDisplay = true } }
+    static func font(_ size: CGFloat) -> NSFont { NSFont(name: "VT323", size: size) ?? .monospacedSystemFont(ofSize: size * 0.8, weight: .regular) }   // registered by oneBitFontFace
+    convenience init(title: String, target: AnyObject?, action: Selector?) {
+        self.init(frame: .zero); self.title = title; self.target = target; self.action = action; isBordered = false; setButtonType(.momentaryPushIn)
+        if isDefault { keyEquivalent = "\r" }
+    }
+    override func draw(_ dirty: NSRect) {
+        let ring: CGFloat = isDefault ? 4 : 0, box = bounds.insetBy(dx: ring + 0.5, dy: ring + 0.5)
+        let down = isHighlighted, ink = isEnabled ? NSColor.black : NSColor(white: 1/3, alpha: 1)
+        if isDefault {
+            let outer = NSBezierPath(roundedRect: bounds.insetBy(dx: 1.5, dy: 1.5), xRadius: 10, yRadius: 10); outer.lineWidth = 3; ink.setStroke(); outer.stroke()
+        }
+        let p = NSBezierPath(roundedRect: box, xRadius: 7, yRadius: 7)
+        (down ? ink : NSColor.white).setFill(); p.fill(); ink.setStroke(); p.lineWidth = 1; p.stroke()
+        let text = NSAttributedString(string: title, attributes: [.font: OneBitButton.font(19), .foregroundColor: down ? NSColor.white : ink])
+        let size = text.size(); text.draw(at: NSPoint(x: bounds.midX - size.width / 2, y: bounds.midY - size.height / 2))
+    }
+}
+
 final class ScreenDrawing {
     var panels: [DrawingPanel] = [], request: DrawingRequest?, index = 0
     var cardShown: ((Bool) -> Void)?
@@ -2849,6 +2890,53 @@ final class ScreenDrawing {
         return CGRect(x:min(max(frame.minX,area.minX),area.maxX-size.width),
                       y:min(max(frame.minY,area.minY),area.maxY-size.height),width:size.width,height:size.height)
     }
+    // One-Bit Desktop (ui/to what kind of ui to change/04-screen-drawings.svg): the five [DRAW] colours keep their meaning in the prompt,
+    // but on screen they are one ink. blue: solid 3; yellow (look here): solid 6; green (right): dotted 3; red (mistake): dashed 3,
+    // 10 on 6 off; white (axes): a 1px hairline. Dots and dashes keep right and mistake apart without colour.
+    static func inkStyle(_ l: CAShapeLayer, _ color: String?) {
+        l.strokeColor = NSColor.black.cgColor; l.opacity = 1; l.shadowOpacity = 0; l.lineJoin = .miter; l.lineCap = .butt
+        switch color ?? "red" {
+        case "yellow": l.lineWidth = 6
+        case "green": l.lineWidth = 3; l.lineCap = .round; l.lineDashPattern = [0.01,7]
+        case "red": l.lineWidth = 3; l.lineDashPattern = [10,6]
+        case "white": l.lineWidth = 1; l.lineDashPattern = nil
+        default: l.lineWidth = 3
+        }
+    }
+    // Every stroke is drawn twice: white at width + 4 under the ink, so one ink reads on light and dark apps alike.
+    static func haloLayer(for l: CAShapeLayer) -> CAShapeLayer {
+        let h = CAShapeLayer(); h.path = l.path; h.fillColor = NSColor.clear.cgColor; h.strokeColor = NSColor.white.cgColor
+        h.lineWidth = l.lineWidth + 4; h.lineJoin = .round; h.lineCap = .round; return h
+    }
+    static func halo(_ l: CAShapeLayer) { l.shadowColor = NSColor.white.cgColor; l.shadowOpacity = 1; l.shadowRadius = 1.5; l.shadowOffset = .zero }
+    // Pattern fills instead of tints, the same patterns as ui/tokens.css: the app behind still shows through the gaps.
+    static func pattern(_ color: String?) -> NSColor {
+        let kind = color ?? "red"
+        if let hit = patterns[kind] { return hit }
+        let size = kind == "red" ? 8 : kind == "green" ? 6 : kind == "yellow" ? 2 : 4
+        let image = NSImage(size:NSSize(width:size,height:size), flipped:false) { _ in
+            NSColor.black.setFill()
+            switch kind {
+            case "yellow": NSRect(x:0,y:0,width:1,height:1).fill(); NSRect(x:1,y:1,width:1,height:1).fill()
+            case "green": NSRect(x:2,y:2,width:2,height:2).fill()
+            case "red": let p = NSBezierPath(); p.lineWidth = 1.5; p.move(to:NSPoint(x:0,y:0)); p.line(to:NSPoint(x:8,y:8)); p.move(to:NSPoint(x:-4,y:4)); p.line(to:NSPoint(x:4,y:12)); p.move(to:NSPoint(x:4,y:-4)); p.line(to:NSPoint(x:12,y:4)); NSColor.black.setStroke(); p.stroke()
+            case "white": break
+            default: NSRect(x:0,y:0,width:1,height:1).fill(); NSRect(x:2,y:2,width:1,height:1).fill()
+            }
+            return true
+        }
+        let c = NSColor(patternImage:image); patterns[kind] = c; return c
+    }
+    nonisolated(unsafe) static var patterns: [String:NSColor] = [:]
+    // A small paper box at a stroke's end: a tick for right, a cross for a mistake.
+    static func endBox(right: Bool, at p: CGPoint) -> CAShapeLayer {
+        let b = CAShapeLayer(), r = CGRect(x:0,y:0,width:14,height:14), mark = CGMutablePath()
+        mark.addRect(r.insetBy(dx:0.5,dy:0.5))
+        if right { mark.move(to:CGPoint(x:3,y:7)); mark.addLine(to:CGPoint(x:6,y:4)); mark.addLine(to:CGPoint(x:11,y:11)) }
+        else { mark.move(to:CGPoint(x:3.5,y:3.5)); mark.addLine(to:CGPoint(x:10.5,y:10.5)); mark.move(to:CGPoint(x:10.5,y:3.5)); mark.addLine(to:CGPoint(x:3.5,y:10.5)) }
+        b.path = mark; b.fillColor = NSColor.white.cgColor; b.strokeColor = NSColor.black.cgColor; b.lineWidth = 1.5
+        b.frame = CGRect(x:p.x+6,y:p.y-7,width:14,height:14); b.zPosition = 1; return b
+    }
     // Marker colours on the dark sheet: bright and a touch warm, like the Clicky board's green, never washed out
     static func sketchInk(_ c: NSColor) -> NSColor {
         let table: [NSColor:NSColor] = [.systemRed:NSColor(srgbRed:1,green:0.42,blue:0.40,alpha:1), .systemBlue:NSColor(srgbRed:0.40,green:0.68,blue:1,alpha:1),
@@ -2862,8 +2950,8 @@ final class ScreenDrawing {
     // Plip v0.12.1 (MIT License, Copyright (c) 2026 Hussain) ink_macos.py _font/_styled: working is written in a hand, not typeset;
     // a symbol the hand has no glyph for comes from STIX (left to the system, ∥ came out as a speck and → in a serif).
     static func written(_ text: String, size: CGFloat, color: NSColor) -> NSAttributedString {
-        let font = NSFont(name:"Noteworthy-Bold",size:size) ?? NSFont.systemFont(ofSize:size,weight:.medium)
-        let out = NSMutableAttributedString(string:font.fontName == "Noteworthy-Bold" ? text.replacingOccurrences(of:"\u{2032}",with:"\u{2019}") : text,attributes:[.font:font,.foregroundColor:color])
+        let font = oneBit(size * 1.3)   // One-Bit: the working is set in VT323, black on the paper panel; STIX still fills in maths symbols
+        let out = NSMutableAttributedString(string:text,attributes:[.font:font,.foregroundColor:NSColor.black])
         guard let symbols = NSFont(name:"STIXTwoMath-Regular",size:size) else { return out }
         let covered = font.coveredCharacterSet, string = out.string as NSString
         string.enumerateSubstrings(in:NSRange(location:0,length:string.length),options:.byComposedCharacterSequences) { piece, range, _, _ in
@@ -5033,8 +5121,8 @@ final class TalkPen: NSView {
             layer!.addSublayer(fill)
         }
         func disc(_ color: NSColor, _ alpha: Double, _ radius: Double) -> CAGradientLayer {
-            let disc = CAGradientLayer(); disc.type = .radial; disc.contentsScale = scale
-            disc.colors = [color.withAlphaComponent(alpha).cgColor,color.withAlphaComponent(alpha*0.9).cgColor,NSColor.clear.cgColor]
+            let disc = CAGradientLayer(); disc.type = .axial; disc.contentsScale = scale   // One-Bit: a solid square, no radial glow
+            disc.colors = [color.withAlphaComponent(alpha).cgColor,color.withAlphaComponent(alpha).cgColor]; disc.borderColor = (color == .white ? NSColor.black : NSColor.white).cgColor; disc.borderWidth = 1
             disc.locations = [0,0.45,1]; disc.startPoint = CGPoint(x:0.5,y:0.5); disc.endPoint = CGPoint(x:1,y:1)
             disc.bounds = CGRect(x:0,y:0,width:radius*2,height:radius*2)
             return disc
@@ -5482,7 +5570,7 @@ final class App: NSObject, WKScriptMessageHandler {
         let b = p.y < 6 || (p.y < c && (p.x < c || p.x > w - c)), t = p.y > h - 6 || (p.y > h - c && (p.x < c || p.x > w - c))
         return l || r || t || b ? (l, r, t, b) : nil
     }
-    func overX(_ p: NSPoint) -> Bool { !pillOn && !tiny && p.x > panel.frame.width - 42 && p.y > panel.frame.height - 42 }   // the pill has no ✕ corner: its own buttons sit there
+    func overX(_ p: NSPoint) -> Bool { !pillOn && !tiny && p.x < 30 && p.y > panel.frame.height - 26 }   // One-Bit: the close box is the title bar's left end; the pill has none
     // Words the recognizer should expect: the user's app names plus a few of the user's own (free, on-device).
     var hints: [String] {
         let config = (Prefs.path as NSString).deletingLastPathComponent
@@ -5796,14 +5884,12 @@ final class App: NSObject, WKScriptMessageHandler {
         cfg.userContentController.add(self, name: "c")
         web.setValue(false, forKey: "drawsBackground")
         web.autoresizingMask = [.width, .height]
-        let bg = NSVisualEffectView(frame: web.frame)
-        bg.material = .hudWindow; bg.state = .active; bg.wantsLayer = true; bg.autoresizingMask = [.width, .height]
-        bg.appearance = NSAppearance(named: .darkAqua)   // stays dark over white pages, so the orb shows
-        bg.layer?.cornerRadius = 18; bg.layer?.masksToBounds = true
-        bg.maskImage = NSImage(size: NSSize(width: 37, height: 37), flipped: false) { NSColor.black.setFill(); NSBezierPath(roundedRect: $0, xRadius: 18, yRadius: 18).fill(); return true }
-        bg.maskImage?.capInsets = NSEdgeInsets(top: 18, left: 18, bottom: 18, right: 18); bg.maskImage?.resizingMode = .stretch
+        // One-Bit: opaque paper, square, no glass or soft shadow. The page draws the 1px ink border, the 2px hard shadow and the
+        // striped title bar; only the dictation pill keeps 8 pt corners (pill()).
+        let bg = NSView(frame: web.frame); bg.wantsLayer = true; bg.autoresizingMask = [.width, .height]
+        bg.layer?.cornerRadius = 0; bg.layer?.masksToBounds = true
         let tint = NSView(frame:web.frame); tint.wantsLayer = true; tint.autoresizingMask = [.width,.height]
-        tint.layer?.backgroundColor = NSColor(calibratedRed:18/255,green:18/255,blue:20/255,alpha:0.85).cgColor   // light enough for the blur to show; measured over white it keeps small text AA (tests/contrast.html)
+        tint.layer?.backgroundColor = NSColor.white.cgColor
         bg.addSubview(tint); bg.addSubview(mini.clip)
         mini.publish = { [weak self] value in self?.js("mini",value) }
         mini.captureAllowed = { agentsUI.mini.target == nil }
@@ -5824,7 +5910,7 @@ final class App: NSObject, WKScriptMessageHandler {
         bg.addSubview(tracker)
         panel.acceptsMouseMovedEvents = true
         panel.contentView = bg
-        panel.level = .statusBar; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = true
+        panel.level = .statusBar; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         applySharing(panel)
         loadPage(web, "ui.html")
@@ -6035,7 +6121,7 @@ final class App: NSObject, WKScriptMessageHandler {
             if b["pointCoached"] != nil { Prefs.set("pointCoached", true) }
             if b["mic"] != nil && (!busy || retryOffer) && (!engine.isRunning || quietFollowUp) { if quietFollowUp { hush() }; shush(); clickMicrophone() }
             if let on = b["autoMinimize"] as? Bool { Atticus.settings.apply("autoMinimize", on); Atticus.settings.push() }
-            if b["ready"] != nil { js("autoMinimize", Prefs.bool("autoMinimize")); js("tiny", !Prefs.bool("fullFold")); pageReady = true; if panel.isVisible && !pillOn { let n = Updater.takeNotice(); js("updated", n); if !n.isEmpty && !Prefs.bool("keepReady") { js("readyNote") } }; js("size", Prefs.num("boxH")); if Prefs.bool("tips") && !Prefs.bool("pointCoached") { js("pointCoach") } }
+            if b["ready"] != nil { js("autoMinimize", Prefs.bool("autoMinimize")); js("tiny", !Prefs.bool("fullFold")); js("textSize", Prefs.str("textSize")); pageReady = true; if panel.isVisible && !pillOn { let n = Updater.takeNotice(); js("updated", n); if !n.isEmpty && !Prefs.bool("keepReady") { js("readyNote") } }; js("size", Prefs.num("boxH")); if Prefs.bool("tips") && !Prefs.bool("pointCoached") { js("pointCoach") } }
             if b["safe"] != nil { Prefs.set("safe", true); js("mode", true); Atticus.settings.push() }
             if let m = b["model"] as? String {   // picked in the box: the same setting Settings shows; a worker warmed on the old model goes
                 Atticus.settings.apply(Prefs.str("apiBase").isEmpty || Prefs.str("client") == "codex" ? "routing" : "apiModel", m); Atticus.settings.push()
@@ -6205,6 +6291,7 @@ final class App: NSObject, WKScriptMessageHandler {
     var pillOn = false
     func pill(_ on: Bool) {   // dictation is a pill the page sizes (a hidden one starts as the dot it grows from); the box gets its saved width back
         pillOn = on; js("dictate", on)
+        panel.contentView?.layer?.cornerRadius = on ? 8 : 0   // One-Bit: windows are square, the voice pill is 8 pt round
         guard !on || !panel.isVisible else { return }
         let w = on ? 36 : boxWidth(Prefs.num("boxW"), (panel.isVisible ? panel.screen : nil)?.visibleFrame ?? mouseScreen.visibleFrame)
         var f = panel.frame; guard f.width != w || on && f.height != w else { return }
@@ -7840,10 +7927,9 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         path.addCurve(to:b,control1:CGPoint(x:a.x + (b.x - a.x) * 0.3,y:low),control2:CGPoint(x:a.x + (b.x - a.x) * 0.78,y:low + lift * 0.4))
         let blue = NSColor(srgbRed:0.04,green:0.52,blue:1,alpha:1).cgColor, begin = host.layer?.convertTime(CACurrentMediaTime(),from:nil) ?? 0, duration = 0.62
         func blob(_ size:CGFloat, _ opacity:Float, _ delay:Double, squash:Bool) {
-            let orb = CAGradientLayer(); orb.type = .radial; orb.frame = CGRect(x:0,y:0,width:size,height:size); orb.cornerRadius = size / 2
-            orb.colors = [CGColor(gray:1,alpha:1),blue,NSColor(srgbRed:0.04,green:0.52,blue:1,alpha:0).cgColor]; orb.locations = [0,0.45,1]
-            orb.startPoint = CGPoint(x:0.5,y:0.5); orb.endPoint = CGPoint(x:1,y:1)
-            orb.shadowColor = blue; orb.shadowRadius = size * 0.45; orb.shadowOpacity = 0.9; orb.shadowOffset = .zero; orb.position = a; orb.opacity = 0
+            let orb = CAGradientLayer(); orb.frame = CGRect(x:0,y:0,width:size*0.6,height:size*0.6); _ = blue   // One-Bit: a black pixel square with a white rim, no glow
+            orb.colors = [CGColor(gray:0,alpha:1),CGColor(gray:0,alpha:1)]; orb.borderColor = CGColor(gray:1,alpha:1); orb.borderWidth = 2
+            orb.position = a; orb.opacity = 0
             host.layer?.addSublayer(orb)
             let swim = CAKeyframeAnimation(keyPath:"position"); swim.path = path; swim.calculationMode = .paced; swim.rotationMode = .rotateAuto
             swim.timingFunction = CAMediaTimingFunction(controlPoints:0.5,0,0.2,1)
@@ -7868,10 +7954,9 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         let bg: NSView
         if surface == "shelf" {   // chips float on their own glass; the tint only backs the native first label until the page paints
             let pointer = PointerView(frame:web.frame); pointer.onPointer = { [weak self] p in self?.pointerNext = p; self?.flushPointer() }; bg = pointer
-            bg.wantsLayer = true; bg.layer?.backgroundColor = NSColor(calibratedWhite:0.13,alpha:0.9).cgColor; bg.layer?.cornerRadius = 14
+            bg.wantsLayer = true; bg.layer?.backgroundColor = NSColor.white.cgColor; bg.layer?.cornerRadius = 0   // One-Bit: paper, square
         } else {
-            let glass = NSVisualEffectView(frame:web.frame); glass.material = .hudWindow; glass.state = .active; glass.appearance = NSAppearance(named:.darkAqua)
-            glass.wantsLayer = true; glass.layer?.cornerRadius = 13; glass.layer?.masksToBounds = true; bg = glass
+            bg = PaperView(frame:web.frame)   // One-Bit: an opaque paper window, no glass
         }
         bg.autoresizingMask = [.width,.height]; bg.addSubview(web)
         panel.contentView = bg; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = surface == "view";   // chips cast their own shadows; a window shadow would box them
@@ -8089,6 +8174,22 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "attention": showShelf()
         case "open": open(id,target:body["target"] as? String); if rows[id]?["status"] as? String == "done" { send(["action":"seen","id":id]) }
         case "reveal": open(id,reveal:true)
+        case "chatFollowup":   // a saved chat goes on: its last turns become the box's conversation again, then the words are asked there
+            guard let text = (body["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
+            let file = (Prefs.path as NSString).deletingLastPathComponent
+            let chats = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: file + "/chats.json")))) as? [[String: Any]] ?? []
+            guard let chat = chats.first(where: { $0["id"] as? String == id }), let turns = chat["turns"] as? [[String: Any]] else { return }
+            let last = Array(turns.suffix(5)), now = Date().timeIntervalSince1970
+            let lines = last.enumerated().compactMap { i, t -> String? in   // fresh times: atticus.py keeps only the last 10 minutes as this chat
+                guard let q = t["q"] as? String, let a = t["a"] as? String,
+                      let d = try? JSONSerialization.data(withJSONObject: ["t": now - Double(last.count - i), "q": q, "a": a, "chat": id]) else { return nil }
+                return String(data: d, encoding: .utf8)
+            }
+            try? (lines.joined(separator: "\n") + "\n").write(toFile: app.recent, atomically: true, encoding: .utf8)
+            chmod(app.recent, 0o600)
+            if !app.panel.isVisible { app.js("reset") }
+            app.lastDone = Date()   // else a box opened after 5 min forgets the chat just restored
+            app.typed(text)
         case "connect": NSWorkspace.shared.open(URL(string:"https://claude.ai/settings/connectors")!)
         case "answer":
             send(body)
@@ -8151,18 +8252,18 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         applySharing(w)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.isMovableByWindowBackground = true
         w.isReleasedWhenClosed = false; w.delegate = self; w.animationBehavior = .documentWindow
-        let bg = NSVisualEffectView(frame: w.contentRect(forFrameRect: w.frame))
-        bg.material = .underWindowBackground; bg.blendingMode = .behindWindow; bg.state = .active
+        let bg = PaperView(frame: w.contentRect(forFrameRect: w.frame)); hideTrafficLights(w)
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "ob")
         if let arrow = arrowCursorScript() { cfg.userContentController.addUserScript(arrow) }
         if let start = UserDefaults.standard.string(forKey: "setupPage") ?? (automatic ? "ai" : nil), start.allSatisfy(\.isLetter) {
             cfg.userContentController.addUserScript(WKUserScript(source: "window.obStart = '\(start)'", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         }
-        let v = ClickWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 612), configuration: cfg)   // top 28 pt stays draggable
+        let v = ClickWebView(frame: NSRect(x: 0, y: 0, width: 640, height: 640), configuration: cfg)
         v.setValue(false, forKey: "drawsBackground")
         loadPage(v, "onboarding.html")
-        bg.addSubview(v); w.contentView = bg
+        let bar = TitleBar(frame: NSRect(x: 0, y: 618, width: 640, height: 22)); bar.autoresizingMask = [.width, .minYMargin]   // the page draws the stripes and close box under it
+        bg.addSubview(v); bg.addSubview(bar); w.contentView = bg
         win = w; web = v
         // macOS hands focus back to the last regular app when its own popup closes. A menu-bar app never is one, so
         // System Settings, left open by an earlier row, took over after Microphone and Speech. While setup is open, Atticus is.
@@ -8648,8 +8749,8 @@ final class PermissionHelp: NSObject, NSWindowDelegate {
     private func fill(_ w: NSPanel, listed: Bool) {
         let width: CGFloat = drag ? 390 : 330
         w.setContentSize(NSSize(width: width, height: 72))
-        let bg = NSVisualEffectView(frame: NSRect(x: 0, y: 0, width: width, height: 72))
-        bg.material = .popover; bg.state = .active
+        let bg = PaperView(frame: NSRect(x: 0, y: 0, width: width, height: 72))   // One-Bit notice: paper, 1px ink, title line in VT323
+        bg.layer?.borderColor = NSColor.black.cgColor; bg.layer?.borderWidth = 1
         let icon = drag ? PermissionIcon(frame: NSRect(x: 14, y: 14, width: 44, height: 44)) : NSImageView(frame: NSRect(x: 14, y: 14, width: 44, height: 44))
         icon.image = NSWorkspace.shared.icon(forFile: Bundle.main.bundleURL.path)
         icon.imageScaling = .scaleProportionallyUpOrDown
@@ -8658,7 +8759,7 @@ final class PermissionHelp: NSObject, NSWindowDelegate {
             ? "Drag the Atticus icon into the list above."
             : "Turn on \(target) in the list above.")
         text.frame = NSRect(x: 72, y: 26, width: width - 86, height: 20)
-        text.font = .systemFont(ofSize: 13)
+        text.font = oneBit(19); text.textColor = .black
         bg.addSubview(icon); bg.addSubview(text); w.contentView = bg
     }
     func close(_ why: String = "closed") {
@@ -8878,7 +8979,8 @@ func pointAt(_ line: String, from box: NSRect? = nil, hold: Double = 6, gone: ((
     let v = NSView(frame: NSRect(x: 0, y: 0, width: size, height: size)); v.wantsLayer = true
     let l = CAShapeLayer()
     l.path = CGPath(ellipseIn: CGRect(x: 8, y: 8, width: size - 16, height: size - 16), transform: nil)
-    l.fillColor = NSColor.systemBlue.withAlphaComponent(0.18).cgColor; l.strokeColor = NSColor.systemBlue.cgColor; l.lineWidth = 3
+    l.fillColor = ScreenDrawing.pattern("blue").cgColor; l.strokeColor = NSColor.black.cgColor; l.lineWidth = 3   // One-Bit: ink ring, 25% dither inside
+    let ringHalo = ScreenDrawing.haloLayer(for: l); ringHalo.frame = v.bounds; v.layer?.addSublayer(ringHalo)
     l.frame = v.bounds; v.layer?.addSublayer(l)
     let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     if !still {
@@ -8922,13 +9024,11 @@ var leader: NSPanel?
     let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     let line = CAShapeLayer(); line.frame = v.bounds; line.path = path; line.fillColor = nil
     line.strokeColor = NSColor.black.cgColor; line.lineWidth = 3; line.lineCap = .round
-    let ink = CAGradientLayer(); ink.frame = v.bounds; ink.mask = line   // faint at the box, full at the target
-    ink.colors = [NSColor.systemBlue.withAlphaComponent(0.35).cgColor, NSColor.systemBlue.cgColor]
-    ink.startPoint = CGPoint(x: p.x / f.width, y: p.y / f.height); ink.endPoint = CGPoint(x: q.x / f.width, y: q.y / f.height)
-    v.layer?.addSublayer(ink); w.contentView = v; w.orderFrontRegardless(); leader = w
+    let halo = ScreenDrawing.haloLayer(for: line); halo.frame = v.bounds   // One-Bit: a solid haloed ink line, no gradient
+    v.layer?.addSublayer(halo); v.layer?.addSublayer(line); w.contentView = v; w.orderFrontRegardless(); leader = w
     if !still {
         let head = CABasicAnimation(keyPath: "strokeEnd"); head.fromValue = 0; head.toValue = 1; head.duration = 0.45
-        head.timingFunction = CAMediaTimingFunction(name: .easeOut); line.add(head, forKey: "lead")
+        head.timingFunction = CAMediaTimingFunction(name: .easeOut); line.add(head, forKey: "lead"); halo.add(head, forKey: "lead")
     }
     DispatchQueue.main.asyncAfter(deadline: .now() + (still ? 3 : 3.45)) {   // the whole arrow stays 3 s after it lands, then fades
         guard leader === w else { return }
@@ -9064,15 +9164,57 @@ final class Delegate: NSObject, NSApplicationDelegate {
 
 // The menu bar icon: quick actions, today's usage.
 final class MenuBar: NSObject, NSMenuDelegate {
-    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
+    let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+    let model = NSMenu()   // built as before (menuNeedsUpdate), then drawn One-Bit by OneBitMenu
+    var pulldown: OneBitMenu?, iconTimer: Timer?, iconState = "", iconTick = 0
     override init() {
         super.init()
-        item.button?.image = NSImage(systemSymbolName: "waveform", accessibilityDescription: "Atticus")
-        let m = NSMenu(); m.delegate = self; item.menu = m
+        model.delegate = self
+        item.button?.imagePosition = .imageLeading
+        item.button?.target = self; item.button?.action = #selector(togglePulldown); item.button?.sendAction(on: [.leftMouseDown, .rightMouseDown])
+        item.button?.setAccessibilityLabel("Atticus"); item.button?.setAccessibilityRole(.menuButton)
         item.isVisible = Prefs.bool("menuIcon")
         paint()
+        iconTimer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in MainActor.assumeIsolated { self?.paint() } }   // listening and working show in the bar
     }
-    func paint() { item.button?.appearsDisabled = Prefs.bool("paused"); item.button?.title = meeting.running ? " ·" : ""; item.length = meeting.running ? 38 : NSStatusItem.squareLength }
+    // The 16 x 14 pixel face (ui/to what kind of ui to change/menubar-icon-16x14.svg) as a template image, so macOS paints it
+    // black on a light bar and white on a dark one. idle: the face; listening: it fills in; working: three dots step along; paused: two bars.
+    static let face = ["..##########....", ".#..........#...", "#..##....##..#..", "#.####..####.#..", "#.####..####.#..", "#..##....##..#..",
+                       "#............#..", "#...#....#...#..", "#....####....#..", ".#..........#...", "..####..#####...", "......#.#.......", "......##........", "......#........."]
+    static func icon(_ state: String, tick: Int) -> NSImage {
+        let extra = state == "working" || state == "paused" ? 7 : 0, width = 16 + extra
+        let image = NSImage(size: NSSize(width: width, height: 14), flipped: true) { _ in
+            NSColor.black.setFill()
+            for (y, row) in face.enumerated() {
+                let cells = Array(row)
+                if state == "listening", y <= 10, let l = cells.firstIndex(of: "#"), let r = cells.lastIndex(of: "#") {   // the face fills in
+                    NSRect(x: l, y: y, width: r - l + 1, height: 1).fill()
+                } else { for x in 0..<16 where cells[x] == "#" { NSRect(x: x, y: y, width: 1, height: 1).fill() } }
+            }
+            if state == "listening" { for (x, y) in [(3, 3), (4, 3), (3, 4), (4, 4), (9, 3), (10, 3), (9, 4), (10, 4)] { NSRect(x: x, y: y, width: 1, height: 1).fill(using: .clear) } }   // eyes stay open
+            if state == "working" { for i in 0..<3 where i <= tick % 4 { NSRect(x: 16 + i * 2 + i, y: 11, width: 2, height: 2).fill() } }
+            if state == "paused" { NSRect(x: 17, y: 2, width: 2, height: 9).fill(); NSRect(x: 21, y: 2, width: 2, height: 9).fill() }
+            return true
+        }
+        image.isTemplate = true; return image
+    }
+    func paint() {
+        let state = Prefs.bool("paused") ? "paused" : app.engine.isRunning ? "listening" : app.busy || agentsUI.hasLive ? "working" : "idle"
+        if state == "working" { iconTick += 1 }
+        guard state != iconState || state == "working" || item.button?.image == nil else { item.button?.title = meeting.running ? " ·" : ""; return }
+        iconState = state
+        item.button?.image = Self.icon(state, tick: iconTick); item.button?.title = meeting.running ? " ·" : ""
+        item.button?.appearsDisabled = false
+        item.button?.setAccessibilityValue(["paused": "Paused", "listening": "Listening", "working": "Working", "idle": "Ready"][state])
+    }
+    @objc func togglePulldown() {
+        if let p = pulldown, p.isVisible { p.dismiss(); return }
+        menuNeedsUpdate(model)
+        guard let button = item.button, let window = button.window else { return }
+        let below = window.convertToScreen(button.convert(button.bounds, to: nil))
+        let menu = OneBitMenu(model, title: "Atticus", icon: Self.icon("idle", tick: 0)); pulldown = menu
+        menu.show(under: below)
+    }
     static let translations: [String: [String: String]] = {
         guard let source = try? String(contentsOfFile: dir + "/ui/i18n.js", encoding: .utf8),
               let begin = source.range(of: "  const maps = "), let end = source.range(of: ";\n  let language", range: begin.upperBound..<source.endIndex),
@@ -9086,10 +9228,11 @@ final class MenuBar: NSObject, NSMenuDelegate {
         let hint = Prefs.str("talkMode") == "toggle" ? "Press \(keys) to talk · again to send" : "Hold \(keys) and talk"
         let head = NSMenuItem(title: Prefs.bool("paused") ? title("Atticus is paused") : hint, action: nil, keyEquivalent: "")
         head.attributedTitle = NSAttributedString(string: head.title, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor])
+        head.toolTip = "quiet"
         head.isEnabled = false; m.addItem(head)
         let u = NSMenuItem(title: today(), action: nil, keyEquivalent: "")
         u.attributedTitle = NSAttributedString(string: u.title, attributes: [.font: NSFont.systemFont(ofSize: NSFont.smallSystemFontSize), .foregroundColor: NSColor.secondaryLabelColor])
-        u.isEnabled = false; m.addItem(u)
+        u.isEnabled = false; u.toolTip = "quiet"; m.addItem(u)
         m.addItem(.separator())
         add(m, "Ask Atticus", #selector(ask), "", "waveform")
         add(m, agentsUI.count > 0 ? "Agents · \(agentsUI.count) running…" : "Agents…", #selector(openAgents), "", "person.2")
@@ -9150,6 +9293,118 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func tipJar() { openTipJar("menu") }
     @objc func tipsOn() { settings.apply("tips", true); settings.push() }
     @objc func quit() { NSApp.terminate(nil) }
+}
+
+// Option B of 05-menu-bar.svg: the menu bar's menu drawn One-Bit. An NSPanel under the icon, drawn like the box: paper, a 1px ink
+// border, a 2px hard shadow, VT323, an inverted highlight row and dotted separators. It shows the same NSMenu items MenuBar builds,
+// so titles, translations and actions stay in one place; a submenu's items show inline under its name. Arrow keys, Return,
+// Escape and each item's key equivalent work while it is open, and every row is a VoiceOver menu item.
+final class OneBitMenu: NSPanel {
+    final class Row: NSView {
+        let item: NSMenuItem?, text: String, key: String, quiet: Bool, separator: Bool, indent: CGFloat
+        var hot = false { didSet { needsDisplay = true } }
+        var activate: (() -> Void)?
+        init(item: NSMenuItem?, text: String, key: String = "", quiet: Bool = false, separator: Bool = false, indent: CGFloat = 0, width: CGFloat) {
+            self.item = item; self.text = text; self.key = key; self.quiet = quiet; self.separator = separator; self.indent = indent
+            super.init(frame: NSRect(x: 0, y: 0, width: width, height: separator ? 9 : 26))
+            setAccessibilityElement(!separator); setAccessibilityRole(separator ? .unknown : .menuItem); setAccessibilityLabel(text)
+            setAccessibilityEnabled(enabled)
+        }
+        required init?(coder: NSCoder) { fatalError() }
+        var enabled: Bool { !separator && !quiet && item?.isEnabled != false && item?.action != nil }
+        override var isFlipped: Bool { true }
+        override func accessibilityPerformPress() -> Bool { guard enabled else { return false }; activate?(); return true }
+        override func draw(_ dirty: NSRect) {
+            if separator {
+                NSColor.black.setFill(); var x: CGFloat = 0; while x < bounds.width { NSRect(x: x, y: 4, width: 1, height: 1).fill(); x += 2 }; return
+            }
+            if hot && enabled { NSColor.black.setFill(); bounds.fill() }
+            let ink: NSColor = hot && enabled ? .white : quiet || !enabled ? NSColor(white: 1/3, alpha: 1) : .black
+            let a: [NSAttributedString.Key: Any] = [.font: oneBit(quiet ? 17 : 20), .foregroundColor: ink]
+            NSAttributedString(string: text, attributes: a).draw(at: NSPoint(x: 14 + indent, y: 4))
+            if !key.isEmpty { let k = NSAttributedString(string: key, attributes: [.font: oneBit(17), .foregroundColor: ink]); k.draw(at: NSPoint(x: bounds.width - 12 - k.size().width, y: 5)) }
+            if item?.submenu != nil { let k = NSAttributedString(string: ">", attributes: a); k.draw(at: NSPoint(x: bounds.width - 20, y: 4)) }
+        }
+    }
+    final class Body: NSView {
+        override var isFlipped: Bool { true }
+        weak var owner: OneBitMenu?
+        override func draw(_ dirty: NSRect) {
+            let card = bounds.insetBy(dx: 0, dy: 0); NSColor.black.setFill()
+            NSRect(x: 2, y: 2, width: card.width - 2, height: card.height - 2).fill()   // the 2px hard shadow
+            NSColor.white.setFill(); NSRect(x: 0, y: 0, width: card.width - 2, height: card.height - 2).fill()
+            NSColor.black.setStroke(); let border = NSBezierPath(rect: NSRect(x: 0.5, y: 0.5, width: card.width - 3, height: card.height - 3)); border.lineWidth = 1; border.stroke()
+        }
+        override func mouseMoved(with e: NSEvent) { owner?.hover(convert(e.locationInWindow, from: nil)) }
+        override func mouseDown(with e: NSEvent) { owner?.click(convert(e.locationInWindow, from: nil)) }
+        override func updateTrackingAreas() { super.updateTrackingAreas(); trackingAreas.forEach(removeTrackingArea); addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseMoved, .inVisibleRect, .mouseEnteredAndExited], owner: self)) }
+        override func mouseExited(with e: NSEvent) { owner?.hover(nil) }
+    }
+    var rows: [Row] = [], selected = -1, monitor: Any?
+    override var canBecomeKey: Bool { true }
+    init(_ menu: NSMenu, title: String, icon: NSImage) {
+        let width: CGFloat = 300
+        super.init(contentRect: NSRect(x: 0, y: 0, width: width, height: 100), styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        isOpaque = false; backgroundColor = .clear; hasShadow = false; level = .popUpMenu; isReleasedWhenClosed = false
+        applySharing(self)
+        setAccessibilityRole(.menu); setAccessibilityLabel(title)
+        func keyLabel(_ i: NSMenuItem) -> String {   // VT323 has no ⌘ ⌥ ⌃ ⇧: spelled out
+            guard !i.keyEquivalent.isEmpty else { return "" }
+            var parts: [String] = []; let m = i.keyEquivalentModifierMask
+            if m.contains(.control) { parts.append("Ctrl") }; if m.contains(.option) { parts.append("Opt") }; if m.contains(.shift) { parts.append("Shift") }; if m.contains(.command) { parts.append("Cmd") }
+            return (parts + [i.keyEquivalent.uppercased()]).joined(separator: " ")
+        }
+        func add(_ items: [NSMenuItem], indent: CGFloat) {
+            for i in items {
+                if i.isSeparatorItem { rows.append(Row(item: nil, text: "", separator: true, width: width)); continue }
+                rows.append(Row(item: i.submenu == nil ? i : nil, text: i.title, key: keyLabel(i), quiet: i.toolTip == "quiet" || i.submenu != nil, indent: indent, width: width))
+                if let sub = i.submenu { add(sub.items, indent: indent + 14) }
+            }
+        }
+        add(menu.items, indent: 0)
+        let titleRow = Row(item: nil, text: title, quiet: false, width: width); titleRow.setAccessibilityElement(false)
+        let body = Body(frame: .zero); body.owner = self
+        var y: CGFloat = 0
+        let bar = NSImageView(image: icon); bar.frame = NSRect(x: 10, y: 6, width: 16, height: 14); bar.contentTintColor = .black
+        let name = NSTextField(labelWithString: title); name.font = oneBit(20); name.textColor = .black; name.frame = NSRect(x: 34, y: 2, width: 200, height: 22)
+        body.addSubview(bar); body.addSubview(name); y = 26
+        let rule = Row(item: nil, text: "", separator: true, width: width); rule.frame.origin.y = y - 4; body.addSubview(rule)
+        for r in rows { r.frame.origin = NSPoint(x: 0, y: y); r.frame.size.width = width - 2; body.addSubview(r); y += r.frame.height; r.activate = { [weak self, weak r] in if let r { self?.perform(r) } } }
+        y += 6
+        setContentSize(NSSize(width: width, height: y + 2)); body.frame = NSRect(x: 0, y: 0, width: width, height: y + 2); contentView = body
+        setAccessibilityChildren(rows.filter { !$0.separator })
+    }
+    func show(under button: NSRect) {
+        let screen = NSScreen.screens.first { $0.frame.intersects(button) }?.visibleFrame ?? NSScreen.main?.visibleFrame ?? .zero
+        var origin = NSPoint(x: button.minX, y: button.minY - frame.height - 2)
+        origin.x = min(max(origin.x, screen.minX + 4), screen.maxX - frame.width - 4)
+        setFrameOrigin(origin); makeKeyAndOrderFront(nil); NSApp.activate(ignoringOtherApps: true)
+        monitor = NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] _ in self?.dismiss() }
+        NSAccessibility.post(element: self, notification: .created)
+    }
+    func dismiss() { if let m = monitor { NSEvent.removeMonitor(m); monitor = nil }; orderOut(nil); bar.pulldown = nil }
+    override func resignKey() { super.resignKey(); dismiss() }
+    func index(at p: NSPoint?) -> Int { guard let p else { return -1 }; return rows.firstIndex { $0.frame.contains(p) && $0.enabled } ?? -1 }
+    func select(_ i: Int) { if rows.indices.contains(selected) { rows[selected].hot = false }; selected = i; if rows.indices.contains(i) { rows[i].hot = true; NSAccessibility.post(element: rows[i], notification: .focusedUIElementChanged) } }
+    func hover(_ p: NSPoint?) { select(index(at: p)) }
+    func click(_ p: NSPoint) { let i = index(at: p); if rows.indices.contains(i) { perform(rows[i]) } }
+    func perform(_ r: Row) {
+        guard let item = r.item, let action = item.action, r.enabled else { return }
+        dismiss(); NSApp.sendAction(action, to: item.target, from: item)
+    }
+    override func keyDown(with e: NSEvent) {
+        let live = rows.indices.filter { rows[$0].enabled }
+        switch e.keyCode {
+        case 53: dismiss()   // Escape
+        case 125: select(live.first { $0 > selected } ?? live.first ?? -1)   // down
+        case 126: select(live.last { $0 < selected } ?? live.last ?? -1)   // up
+        case 36, 76, 49: if rows.indices.contains(selected) { perform(rows[selected]) }   // Return, Enter, Space
+        default:
+            let chars = e.charactersIgnoringModifiers?.lowercased() ?? "", mods = e.modifierFlags.intersection([.command, .control, .option, .shift])
+            if let r = rows.first(where: { $0.item?.keyEquivalent == chars && $0.item?.keyEquivalentModifierMask == mods && $0.enabled }) { perform(r) }
+            else if let r = rows.first(where: { $0.enabled && $0.text.lowercased().hasPrefix(chars) && !chars.isEmpty }), let i = rows.firstIndex(of: r) { select(i) }   // type to jump
+        }
+    }
 }
 
 // Settings window (ui/settings.html): every setting lives in Prefs; atticus.py reads the same file.
@@ -9286,15 +9541,14 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = "Atticus Settings"
         w.isReleasedWhenClosed = false; w.delegate = self; w.animationBehavior = .documentWindow
         w.contentMinSize = NSSize(width: 700, height: 552); w.contentMaxSize = NSSize(width: 1000, height: 820)   // min: every sidebar row shows; wider only spreads the page into empty space
-        w.collectionBehavior.insert(.fullScreenNone)   // the green button zooms up to the max size
-        let bg = NSVisualEffectView(frame: w.contentRect(forFrameRect: w.frame))
-        bg.material = .underWindowBackground; bg.blendingMode = .behindWindow; bg.state = .active
+        w.collectionBehavior.insert(.fullScreenNone)   // the zoom box zooms up to the max size
+        let bg = PaperView(frame: w.contentRect(forFrameRect: w.frame)); hideTrafficLights(w)   // One-Bit: opaque paper, close and zoom boxes drawn in the stripes
         let cfg = WKWebViewConfiguration()
         cfg.userContentController.add(self, name: "st")
         let v = ClickWebView(frame: bg.bounds, configuration: cfg)
         v.autoresizingMask = [.width, .height]; v.setValue(false, forKey: "drawsBackground"); v.navigationDelegate = self
         loadPage(v, "settings.html")
-        let bar = TitleBar(frame: NSRect(x: 0, y: bg.bounds.height - 28, width: bg.bounds.width, height: 28)); bar.autoresizingMask = [.width, .minYMargin]
+        let bar = TitleBar(frame: NSRect(x: 0, y: bg.bounds.height - 22, width: bg.bounds.width, height: 22)); bar.autoresizingMask = [.width, .minYMargin]; bar.zoomBox = true
         bg.addSubview(v); bg.addSubview(bar); w.contentView = bg
         win = w; web = v
         w.center(); w.setFrameUsingName("AtticusSettings"); w.setFrameAutosaveName("AtticusSettings")
@@ -9576,6 +9830,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "paused" { if v as? Bool == true { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; bar.paint() }
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
         if k == "fullFold" { app.js("tiny", !Prefs.bool("fullFold")) }
+        if k == "textSize" { app.js("textSize", Prefs.str("textSize")) }
         if k == "safe" { app.js("mode", v as? Bool == true) }
         if k == "login" {   // the LaunchAgent build.sh installed: enabled = starts at login
             if ProcessInfo.processInfo.environment["ATTICUS_DIR"] != nil { Prefs.set("login",false); push(); return }
@@ -9749,8 +10004,21 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
 }
 
 // The page fills the window under its title bar and would swallow drags; this strip moves the window and double-click zooms.
+// One-Bit windows are opaque paper; the page draws a striped title bar with a close box on the left (and a zoom box on the right).
+final class PaperView: NSView {
+    override init(frame: NSRect) { super.init(frame: frame); wantsLayer = true; layer?.backgroundColor = NSColor.white.cgColor }
+    required init?(coder: NSCoder) { fatalError() }
+}
+func hideTrafficLights(_ w: NSWindow) {
+    for b: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] { w.standardWindowButton(b)?.isHidden = true }
+}
+
 final class TitleBar: NSView {
+    var zoomBox = false
     override func mouseDown(with e: NSEvent) {
+        let x = convert(e.locationInWindow, from: nil).x
+        if e.clickCount == 1, x < 26 { window?.performClose(nil); return }   // the drawn close box
+        if e.clickCount == 1, zoomBox, x > bounds.width - 26 { window?.zoom(nil); return }   // the drawn zoom box
         guard e.clickCount == 2 else { window?.performDrag(with: e); return }
         switch UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick") { case "Minimize": window?.miniaturize(nil); case "None": break; default: window?.zoom(nil) }
     }
@@ -10032,14 +10300,14 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
         let p = KeyPanel(contentRect: frame, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
         if let saved = (Prefs.d["meetingSizes"] as? [String: [Double]])?[MeetingFrame.key(screen)], saved.count == 2, saved.allSatisfy({ $0.isFinite && $0 > 0 }) { expanded = NSSize(width: max(280, saved[0]), height: max(380, saved[1])) }
         p.acceptsMouseMovedEvents = true
-        p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = true; p.hidesOnDeactivate = false
+        p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.hidesOnDeactivate = false
         p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; applySharing(p)
         let cfg = WKWebViewConfiguration(); cfg.userContentController.add(self, name: "meeting")
         let v = MeetingWebView(frame: NSRect(origin: .zero, size: p.frame.size), configuration: cfg)
         v.onFiles = { [weak self] paths in self?.material(paths) }; v.registerForDraggedTypes([.fileURL])
         v.setValue(false, forKey: "drawsBackground"); v.autoresizingMask = [.width, .height]
-        let bg = NSVisualEffectView(frame: v.frame); bg.material = .hudWindow; bg.state = .active; bg.appearance = NSAppearance(named: .darkAqua)
-        bg.wantsLayer = true; bg.layer?.cornerRadius = 18; bg.layer?.masksToBounds = true; bg.autoresizingMask = [.width, .height]; bg.addSubview(v)
+        let bg = PaperView(frame: v.frame)   // One-Bit: opaque paper, square; the page draws the border, shadow and striped title
+        bg.layer?.masksToBounds = true; bg.autoresizingMask = [.width, .height]; bg.addSubview(v)
         let tracker = Tracker(frame: v.frame); tracker.autoresizingMask = [.width, .height]
         tracker.onMove = { [weak self, weak v] point in
             guard let v else { return }; self?.js("hover", [point.x, v.bounds.height - point.y])

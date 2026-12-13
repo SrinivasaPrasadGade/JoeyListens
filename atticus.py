@@ -5980,7 +5980,10 @@ def update_chats(turn=None, previous=None, identifier=None, title=None):
         os.fchmod(lock.fileno(), 0o600); fcntl.flock(lock, fcntl.LOCK_EX)
         chats = saved_chats()
         if turn:
-            if chats and previous and chats[0]['turns'][-1]['t'] == previous['t']:
+            # a saved chat continued from the Agents window: its turns came back with fresh times and its id
+            resumed = next((c for c in chats if previous and c['id'] == previous.get('chat')), None)
+            if resumed: chats.remove(resumed); chats.insert(0, resumed)
+            if chats and previous and (resumed or chats[0]['turns'][-1]['t'] == previous['t']):
                 chats[0]['turns'].append(turn)
             else:
                 chats.insert(0, {'id': uuid.uuid4().hex, 'title': ' '.join(turn['q'].split()[:8]), 'created': turn['t'], 'turns': [turn]})

@@ -105,10 +105,11 @@ SCENES += [('picker-light', 'light', PICK, CHECK_PICK), ('picker-dark', 'dark', 
 
 def fixture():
     source = (ROOT / 'Atticus.swift').read_text()
-    start = source.index('        let bg = NSVisualEffectView(frame: web.frame)')
+    start = source.index('        let bg = NSView(frame: web.frame)')
     glass = source[start:source.index('bg.addSubview(tint)', start)] + 'bg.addSubview(tint)'
-    tint = re.search(r'alpha:([\d.]+)\)\.cgColor', glass)[1]
-    glass = glass.replace(f'alpha:{tint}).cgColor', 'alpha:tintAlpha).cgColor', 1)   # measure mode varies the box tint; shots use the app's
+    found = re.search(r'alpha:([\d.]+)\)\.cgColor', glass)   # One-Bit: the paper tint is opaque white, no alpha to vary
+    tint = found[1] if found else '1'
+    if found: glass = glass.replace(f'alpha:{tint}).cgColor', 'alpha:tintAlpha).cgColor', 1)   # measure mode varies the box tint; shots use the app's
     swift_str = lambda s: s.replace('\\', '\\\\').replace('"', '\\"')
     scenes = '[' + ','.join('("%s","%s","%s","%s")' % tuple(swift_str(x) for x in s) for s in SCENES) + ']'
     return SWIFT.replace('CGFloat(0.9)', f'CGFloat({tint})').replace('GLASS', glass).replace('#"LIGHT"#', '"' + swift_str(LIGHT) + '"').replace('#"DARK"#', '"' + swift_str(DARK) + '"').replace('SCENES', scenes)

@@ -1,42 +1,107 @@
-/* Every colour in ui/*.html. Atticus.swift's loadPage puts this file at each page's TOKENS marker; a raw colour in a page
-   fails tests/test_design_ratchet.py. Use the semantic tokens (--fg, --card, --line...) first. The palette holds channels:
-   rgb(var(--blue-rgb)), or rgba(var(--blue-rgb),.35) for a tint. The overlay pages (ui, agents, meeting) are always dark
-   and map their own --fg, --card... onto this palette in their :root. */
+/* One-Bit Desktop: every colour in ui/*.html. Atticus.swift's loadPage puts this file at each page's TOKENS marker (with
+   VT323 as an inline @font-face before it); a raw colour in a page fails tests/test_design_ratchet.py.
+   Three inks only: ink #000, paper #fff, quiet #555 (7.5:1 on paper). State is said with shape, pattern and line weight,
+   never with colour, blur or glow. Token NAMES are kept from the old palette so every page still works; only values change.
+   Plan and sheets: ui/to what kind of ui to change/. */
 :root {
-  --white-rgb: 255,255,255; --black-rgb: 0,0,0;
-  --gray-99-rgb: 253,253,253; --gray-96-rgb: 245,245,247; --gray-91-rgb: 232,232,237; --gray-90-rgb: 229,229,234;
-  --gray-82-rgb: 209,209,214; --gray-78-rgb: 199,199,204; --gray-63-rgb: 161,161,166; --gray-60-rgb: 152,152,157;
-  --gray-56-rgb: 142,142,147; --gray-50-rgb: 127,127,127; --gray-48-rgb: 120,120,128; --gray-44-rgb: 110,110,115;
-  --gray-39-rgb: 99,99,102; --gray-28-rgb: 72,72,74; --gray-24-rgb: 60,60,66; --gray-23-rgb: 58,58,60;
-  --gray-17-rgb: 42,42,44; --gray-15-rgb: 37,37,39; --gray-12-rgb: 30,30,34; --gray-11-rgb: 29,29,31;
-  --gray-7-rgb: 18,18,20; --gray-6-rgb: 16,16,19;
-  --blue-rgb: 10,132,255; --blue-hover-rgb: 43,149,255; --blue-light-rgb: 61,155,255; --blue-dark-rgb: 0,107,214;
-  --blue-dark-hover-rgb: 0,112,223; --link-rgb: 0,102,204; --sky-rgb: 100,181,255; --sky-2-rgb: 100,176,255;
-  --cyan-rgb: 100,210,255; --teal-rgb: 48,176,199; --indigo-rgb: 94,92,230; --glow-rgb: 120,140,255; --glow-dark-rgb: 110,130,255;
-  --purple-rgb: 191,90,242; --pink-rgb: 255,55,95; --pink-light-rgb: 255,122,138;
-  --red-rgb: 255,69,58; --red-light-rgb: 255,105,97; --red-soft-rgb: 255,138,128; --red-pale-rgb: 255,180,173;
-  --red-dark-rgb: 201,43,36; --red-deep-rgb: 215,0,21;
-  --orange-rgb: 255,159,10; --orange-light-rgb: 255,179,64; --orange-deep-rgb: 201,52,0; --coral-rgb: 217,119,87;
-  --green-rgb: 48,209,88; --green-day-rgb: 52,199,89; --green-traffic-rgb: 40,200,64; --green-bright-rgb: 48,219,91;
-  --green-top-rgb: 79,216,106; --green-deep-rgb: 31,122,53; --sage-rgb: 140,189,161;
-  --brown-rgb: 162,132,94; --slate-rgb: 170,182,196; --slate-dark-rgb: 59,65,74;
+  color-scheme: light;
+  --ink-rgb: 0,0,0; --paper-rgb: 255,255,255; --quiet-rgb: 85,85,85;
+  --ink: rgb(var(--ink-rgb)); --paper: rgb(var(--paper-rgb)); --quiet: rgb(var(--quiet-rgb));
 
-  /* Settings and setup follow the system appearance: light here, dark below. Text on white uses the deep system colours (≥4.5:1). */
-  --fg: rgb(var(--gray-11-rgb)); --fg2: rgb(var(--gray-44-rgb)); --fg3: rgb(var(--gray-44-rgb)); --accent: rgb(var(--blue-rgb));
-  --card: rgb(var(--white-rgb)); --bg: rgb(var(--gray-96-rgb)); --ctl: rgb(var(--white-rgb)); --well: rgba(var(--black-rgb),.045);
-  --line: rgba(var(--black-rgb),.08); --side: rgba(var(--white-rgb),.28); --sel: rgba(var(--black-rgb),.06);
-  --green: rgb(var(--green-day-rgb)); --track: rgba(var(--gray-48-rgb),.24);
-  --ok-text: rgb(var(--green-deep-rgb)); --warn: rgb(var(--orange-deep-rgb)); --danger: rgb(var(--red-deep-rgb));
-  --on: rgb(var(--white-rgb)); --pop: rgba(var(--white-rgb),.96);
-  --key-top: rgb(var(--gray-99-rgb)); --key-bot: rgb(var(--gray-91-rgb)); --key-edge: rgba(var(--black-rgb),.16);
-  --glow: rgba(var(--glow-rgb),.28); --field: rgb(var(--white-rgb));
+  /* The old palette channels, folded onto the three inks. Light greys are paper, mid greys quiet, dark greys and every
+     colour are ink. The overlay pages (html.flip) used white for text on dark glass, so there the polarity swaps. */
+  --white-rgb: var(--paper-rgb); --black-rgb: var(--ink-rgb);
+  --gray-99-rgb: var(--paper-rgb); --gray-96-rgb: var(--paper-rgb); --gray-91-rgb: var(--paper-rgb); --gray-90-rgb: var(--paper-rgb);
+  --gray-82-rgb: var(--paper-rgb); --gray-78-rgb: var(--quiet-rgb); --gray-63-rgb: var(--quiet-rgb); --gray-60-rgb: var(--quiet-rgb);
+  --gray-56-rgb: var(--quiet-rgb); --gray-50-rgb: var(--quiet-rgb); --gray-48-rgb: var(--quiet-rgb); --gray-44-rgb: var(--quiet-rgb);
+  --gray-39-rgb: var(--quiet-rgb); --gray-28-rgb: var(--ink-rgb); --gray-24-rgb: var(--ink-rgb); --gray-23-rgb: var(--ink-rgb);
+  --gray-17-rgb: var(--ink-rgb); --gray-15-rgb: var(--ink-rgb); --gray-12-rgb: var(--ink-rgb); --gray-11-rgb: var(--ink-rgb);
+  --gray-7-rgb: var(--ink-rgb); --gray-6-rgb: var(--ink-rgb);
+  --blue-rgb: var(--ink-rgb); --blue-hover-rgb: var(--ink-rgb); --blue-light-rgb: var(--ink-rgb); --blue-dark-rgb: var(--ink-rgb);
+  --blue-dark-hover-rgb: var(--ink-rgb); --link-rgb: var(--ink-rgb); --sky-rgb: var(--ink-rgb); --sky-2-rgb: var(--ink-rgb);
+  --cyan-rgb: var(--ink-rgb); --teal-rgb: var(--ink-rgb); --indigo-rgb: var(--ink-rgb); --glow-rgb: var(--ink-rgb); --glow-dark-rgb: var(--ink-rgb);
+  --purple-rgb: var(--ink-rgb); --pink-rgb: var(--ink-rgb); --pink-light-rgb: var(--ink-rgb);
+  --red-rgb: var(--ink-rgb); --red-light-rgb: var(--ink-rgb); --red-soft-rgb: var(--ink-rgb); --red-pale-rgb: var(--ink-rgb);
+  --red-dark-rgb: var(--ink-rgb); --red-deep-rgb: var(--ink-rgb);
+  --orange-rgb: var(--ink-rgb); --orange-light-rgb: var(--ink-rgb); --orange-deep-rgb: var(--ink-rgb); --coral-rgb: var(--ink-rgb);
+  --green-rgb: var(--ink-rgb); --green-day-rgb: var(--ink-rgb); --green-traffic-rgb: var(--ink-rgb); --green-bright-rgb: var(--ink-rgb);
+  --green-top-rgb: var(--ink-rgb); --green-deep-rgb: var(--ink-rgb); --sage-rgb: var(--ink-rgb);
+  --brown-rgb: var(--ink-rgb); --slate-rgb: var(--quiet-rgb); --slate-dark-rgb: var(--ink-rgb);
+
+  /* Semantic tokens: ink on paper everywhere, light or dark macOS. One-Bit has no dark variant. */
+  --fg: var(--ink); --fg2: var(--quiet); --fg3: var(--quiet); --accent: var(--ink);
+  --card: var(--paper); --bg: var(--paper); --ctl: var(--paper); --well: var(--paper);
+  --line: var(--ink); --side: var(--paper); --sel: var(--ink);
+  --green: var(--ink); --track: var(--paper);
+  --ok-text: var(--ink); --warn: var(--ink); --danger: var(--ink);
+  --on: var(--paper); --pop: var(--paper);
+  --key-top: var(--paper); --key-bot: var(--paper); --key-edge: var(--ink);
+  --glow: transparent; --field: var(--paper);
+
+  /* Patterns instead of tints, translucency and colour: tiny inline SVGs, so no files and no raw colours in pages. */
+  --pat-25: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='2' y='2' width='1' height='1'/%3E%3C/svg%3E");
+  --pat-50: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='1' height='1'/%3E%3Crect x='1' y='1' width='1' height='1'/%3E%3C/svg%3E");
+  --pat-dots: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='6' height='6' shape-rendering='crispEdges'%3E%3Crect x='2' y='2' width='2' height='2'/%3E%3C/svg%3E");
+  --pat-hatch: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8'%3E%3Cpath d='M-2 2L2-2M0 8L8 0M6 10L10 6' stroke='black' stroke-width='1.5'/%3E%3C/svg%3E");
+  --pat-stripe: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='2' height='2' shape-rendering='crispEdges'%3E%3Crect width='2' height='1'/%3E%3C/svg%3E");
+  --pat-desk: var(--pat-25);
+  /* the pixel face (the menu bar icon), for setup, the about page and notices */
+  --face: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 14' shape-rendering='crispEdges'%3E%3Cpath d='M2 0h1v1h-1zM3 0h1v1h-1zM4 0h1v1h-1zM5 0h1v1h-1zM6 0h1v1h-1zM7 0h1v1h-1zM8 0h1v1h-1zM9 0h1v1h-1zM10 0h1v1h-1zM11 0h1v1h-1zM1 1h1v1h-1zM12 1h1v1h-1zM0 2h1v1h-1zM3 2h1v1h-1zM4 2h1v1h-1zM9 2h1v1h-1zM10 2h1v1h-1zM13 2h1v1h-1zM0 3h1v1h-1zM2 3h1v1h-1zM3 3h1v1h-1zM4 3h1v1h-1zM5 3h1v1h-1zM8 3h1v1h-1zM9 3h1v1h-1zM10 3h1v1h-1zM11 3h1v1h-1zM13 3h1v1h-1zM0 4h1v1h-1zM2 4h1v1h-1zM3 4h1v1h-1zM4 4h1v1h-1zM5 4h1v1h-1zM8 4h1v1h-1zM9 4h1v1h-1zM10 4h1v1h-1zM11 4h1v1h-1zM13 4h1v1h-1zM0 5h1v1h-1zM3 5h1v1h-1zM4 5h1v1h-1zM9 5h1v1h-1zM10 5h1v1h-1zM13 5h1v1h-1zM0 6h1v1h-1zM13 6h1v1h-1zM0 7h1v1h-1zM4 7h1v1h-1zM9 7h1v1h-1zM13 7h1v1h-1zM0 8h1v1h-1zM5 8h1v1h-1zM6 8h1v1h-1zM7 8h1v1h-1zM8 8h1v1h-1zM13 8h1v1h-1zM1 9h1v1h-1zM12 9h1v1h-1zM2 10h1v1h-1zM3 10h1v1h-1zM4 10h1v1h-1zM5 10h1v1h-1zM8 10h1v1h-1zM9 10h1v1h-1zM10 10h1v1h-1zM11 10h1v1h-1zM12 10h1v1h-1zM6 11h1v1h-1zM8 11h1v1h-1zM6 12h1v1h-1zM7 12h1v1h-1zM6 13h1v1h-1z'/%3E%3C/svg%3E");
+  --pat-25-inv: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Crect width='1' height='1' fill='white'/%3E%3Crect x='2' y='2' width='1' height='1' fill='white'/%3E%3C/svg%3E");
+
+  /* Shape */
+  --bw: 1px; --ring: 3px; --shadow: 2px 2px 0 var(--ink); --r-win: 0; --r-btn: 7px; --r-pill: 8px;
+
+  /* Type: VT323 runs small. Other scripts fall back to the system font. */
+  --font: "VT323", "SF Mono", ui-monospace, system-ui, sans-serif;
+  --fs-title: 34px; --fs-head: 30px; --fs-body: 21px; --lh-body: 23px; --fs-ui: 19px; --fs-cap: 17px;
+
+  /* Motion: things snap or step, nothing glides. Same names as before so every transition still resolves. */
+  --t-fast: 0ms; --t-base: 120ms; --t-slow: 240ms; --ease: steps(3, end); --spring: steps(4, end);
 }
-@media (prefers-color-scheme: dark) { :root {
-  --fg: rgb(var(--gray-96-rgb)); --fg2: rgb(var(--gray-63-rgb)); --fg3: rgb(var(--gray-60-rgb));
-  --card: rgb(var(--gray-17-rgb)); --bg: rgb(var(--gray-11-rgb)); --ctl: rgba(var(--white-rgb),.1); --well: rgba(var(--white-rgb),.07);
-  --line: rgba(var(--white-rgb),.08); --side: rgba(var(--black-rgb),.12); --sel: rgba(var(--white-rgb),.08); --track: rgba(var(--gray-48-rgb),.36);
-  --ok-text: rgb(var(--green-day-rgb)); --warn: rgb(var(--orange-rgb)); --danger: rgb(var(--red-rgb));
-  --on: rgb(var(--gray-39-rgb)); --pop: rgba(var(--gray-17-rgb),.96);
-  --key-top: rgb(var(--gray-23-rgb)); --key-bot: rgb(var(--gray-17-rgb)); --key-edge: rgba(var(--black-rgb),.55);
-  --glow: rgba(var(--glow-dark-rgb),.22); --field: rgba(var(--white-rgb),.07);
-} }
+/* Overlay pages were dark glass with white text: white channels now mean ink there, black channels paper. */
+:root.flip {
+  --white-rgb: var(--ink-rgb); --black-rgb: var(--paper-rgb);
+  --gray-99-rgb: var(--ink-rgb); --gray-96-rgb: var(--ink-rgb); --gray-91-rgb: var(--ink-rgb); --gray-90-rgb: var(--ink-rgb);
+  --gray-82-rgb: var(--ink-rgb); --gray-28-rgb: var(--paper-rgb); --gray-24-rgb: var(--paper-rgb); --gray-23-rgb: var(--paper-rgb);
+  --gray-17-rgb: var(--paper-rgb); --gray-15-rgb: var(--paper-rgb); --gray-12-rgb: var(--paper-rgb); --gray-11-rgb: var(--paper-rgb);
+  --gray-7-rgb: var(--paper-rgb); --gray-6-rgb: var(--paper-rgb);
+}
+@media (prefers-reduced-motion: reduce) { :root { --t-base: 0ms; --t-slow: 0ms; } }
+
+/* The base layer every page shares. */
+html, body { font-family: var(--font) !important; -webkit-font-smoothing: none; font-smooth: never; }
+:is(button, input, textarea, select) { font-family: inherit; }
+* { backdrop-filter: none !important; -webkit-backdrop-filter: none !important; text-shadow: none !important; }
+::selection { background: var(--ink); color: var(--paper); }
+::-webkit-scrollbar { width: 14px; height: 14px; }
+::-webkit-scrollbar-track { background: var(--paper); border-left: var(--bw) solid var(--ink); }
+::-webkit-scrollbar-thumb { background: var(--paper) var(--pat-50); border: var(--bw) solid var(--ink); }
+:focus-visible { outline: var(--ring) solid var(--ink) !important; outline-offset: 1px !important; }
+
+/* Shared One-Bit parts, used by every window. */
+.ob-title { display: flex; align-items: center; gap: 6px; height: 22px; padding: 0 4px; box-sizing: border-box; flex: none;
+  border-bottom: var(--bw) solid var(--ink); background: var(--paper); -webkit-app-region: drag; cursor: default; }
+.ob-title::before, .ob-title::after { content: ''; flex: 1; height: 12px; background: var(--pat-stripe); order: 1; }
+.ob-title::after { order: 3; }
+.ob-title .ob-name { order: 2; padding: 0 8px; font-size: var(--fs-ui); line-height: 22px; white-space: nowrap; }
+.ob-title .ob-box { order: 0; width: 13px; height: 13px; padding: 0; border: var(--bw) solid var(--ink); background: var(--paper);
+  box-shadow: 0 0 0 2px var(--paper); cursor: pointer; flex: none; -webkit-app-region: no-drag; }
+.ob-title .ob-box.end { order: 4; }
+.ob-title .ob-box:active { background: var(--ink); }
+.ob-tag { display: inline-flex; align-items: center; height: 20px; padding: 0 7px; border: var(--bw) solid var(--ink);
+  background: var(--paper); color: var(--ink); font-size: var(--fs-cap); line-height: 18px; white-space: nowrap; border-radius: 0; }
+.ob-tag.on { background: var(--ink); color: var(--paper); }
+.ob-btn { font: var(--fs-ui)/1 var(--font); min-height: 28px; padding: 0 14px; border: var(--bw) solid var(--ink); border-radius: var(--r-btn);
+  background: var(--paper); color: var(--ink); cursor: pointer; }
+.ob-btn:active { background: var(--ink); color: var(--paper); }
+.ob-btn.default { box-shadow: 0 0 0 2px var(--paper), 0 0 0 var(--ring) var(--ink), 0 0 0 calc(var(--ring) + 2px) var(--ink); }
+.ob-ring { display: inline-block; width: 22px; height: 22px; position: relative; flex: none; }
+.ob-ring i { position: absolute; width: 5px; height: 5px; box-sizing: border-box; border: var(--bw) solid var(--ink); background: var(--paper);
+  left: calc(8.5px + 8.5px * var(--x)); top: calc(8.5px + 8.5px * var(--y)); }
+.ob-ring i.on { background: var(--ink); }
+.ob-pole { display: inline-block; width: 34px; height: 14px; border: var(--bw) solid var(--ink); flex: none;
+  background: repeating-linear-gradient(-45deg, var(--ink) 0 5px, var(--paper) 5px 10px); background-size: 14.14px 14px;
+  animation: ob-pole .6s steps(4) infinite; }
+@keyframes ob-pole { to { background-position: 14.14px 0; } }
+@media (prefers-reduced-motion: reduce) { .ob-pole { animation: none; } }

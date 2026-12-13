@@ -833,7 +833,26 @@ function resolvePreset(state, size) {
   cache.set(key, resolved);
   return resolved;
 }
-export { MODE_FRAMES as M, paintFrame as p, resolvePreset as r };
+// One-Bit Desktop: the glowing orb becomes an 8-square busy ring (ui/to what kind of ui to change/03-states.svg). Eight hollow
+// squares round a circle; one filled square walks round in steps. Same exports and state names, so every page keeps calling
+// E.p(ctx, E.M[mode](S, t, opts)) and E.r(state, size) as before; the dot-cloud engine above stays only for its maths.
+const RING_RATE = { breathing: 1.2, listening: 2.6, solving: 2, searching: 2.4, working: 2 };
+const PIXEL_MODES = new Proxy({}, { get: (_, mode) => (S, t, opts) => ({ S, t, mode, opts }) });
+function pixelPreset(state, size) { return { mode: state in RING_RATE ? state : 'breathing', speed: 1, opts: { size } }; }
+function pixelRing(ctx, f) {
+  const S = f.S, q = Math.max(3, Math.round(S * 0.15)), R = S * 0.33, c = S / 2, lw = Math.max(1, Math.round(S / 40));
+  const on = Math.floor(f.t * (RING_RATE[f.mode] || 1.5) * 4) % 8;   // stepped: one square at a time, never eased
+  ctx.imageSmoothingEnabled = false;
+  for (let i = 0; i < 8; i++) {
+    const a = -Math.PI / 2 + i * Math.PI / 4, x = Math.round(c + R * Math.cos(a) - q / 2), y = Math.round(c + R * Math.sin(a) - q / 2);
+    ctx.fillStyle = '#fff'; ctx.fillRect(x, y, q, q);
+    ctx.fillStyle = '#000';
+    if (i === on || (f.mode === 'listening' && (i + 4) % 8 === on)) ctx.fillRect(x, y, q, q);
+    else { ctx.fillRect(x, y, q, lw); ctx.fillRect(x, y + q - lw, q, lw); ctx.fillRect(x, y, lw, q); ctx.fillRect(x + q - lw, y, lw, q); }
+  }
+}
+export { PIXEL_MODES as M, pixelRing as p, pixelPreset as r };
+export { MODE_FRAMES as orbFrames, paintFrame as orbPaint, resolvePreset as orbPreset };
 
 // ── Atticus, not part of the thinking-orbs engine: Markdown and TeX math for every answer (the box, its agent card, the Agent view and shelf) ──
 // TeX → MathML, drawn by WebKit's own math layout: the subset short answers use. Anything else throws and shows the source.
