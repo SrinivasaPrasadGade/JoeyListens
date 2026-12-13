@@ -428,6 +428,7 @@
     <div class="group">
       <div class="row"><div class="t"><b>Look at my screen</b><span>Only when you mean it, like “this”. <i class="info" title="The picture goes with that one ask.">i</i></span></div><div class="seg" data-k="screen"><button data-v="auto">Automatic</button><button data-v="never">Never</button></div></div>
       <div class="row"><div class="t"><b>Draw on screen to show you</b><span>Esc clears. To mark a spot yourself, use Point at your screen.</span></div><label class="sw"><input type="checkbox" data-k="draw" aria-label="Draw on screen to show you"></label></div>
+      <div class="row"><div class="t"><b>Quick drawings</b><span>Draws and explains sooner, a little less exact.</span></div><label class="sw"><input type="checkbox" data-k="quickDraw" aria-label="Quick drawings"></label></div>
       <div class="row"><div class="t"><b>Check sketches before explaining</b><span>Atticus fixes its drawing first. <i class="info" title="Adds up to a minute before the explanation.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchReview" aria-label="Check sketches before explaining"></label></div>
       <div class="row"><div class="t"><b>Trace real diagrams</b><span>Finds a free diagram on Wikimedia Commons when unsure of a shape. <i class="info" title="Only the search words are sent. The source is credited on the card.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchRefs" aria-label="Trace real diagrams"></label></div>
       <div class="row"><div class="t"><b>Hide from screen sharing</b><span>Others won’t see Atticus when you share.</span></div><label class="sw"><input type="checkbox" data-k="hideWhenSharing"></label></div>
@@ -935,6 +936,7 @@
     document.querySelector('[data-k=model]').closest('.row').hidden = !claudeModels || P.routing === 'cheapest';
     $('codexModelRow').hidden = $('codexDrawRow').hidden = !codex || !codexListed;   // no list to pick from: Codex runs its default
     if (codex && !codexAsked) { codexAsked = true; post({ do: 'codexModels' }); }
+    dim('sketchReview', !!P.quickDraw); dim('sketchRefs', !!P.quickDraw);   // Quick drawings turns both off
     dim('drawModel', P.routing !== 'balanced'); dim('codexDrawModel', P.routing !== 'balanced');
     $('modelsheading').hidden = $('models').hidden = !claudeModels && !codex;
     $('serverheading').hidden = $('server').hidden = other;   // only Claude Code talks to a custom server; Codex, Pi and Devin use their own CLI's provider

@@ -479,5 +479,30 @@ class InkTests(unittest.TestCase):
         self.assertIn('the figure within x 150-450 so names fit beside it', atticus.DRAWING)
 
 
+class QuickDrawTests(unittest.TestCase):
+    def quick(self, on):
+        return patch.object(atticus, 'pref', side_effect=lambda k, d=None: on if k == 'quickDraw' else d)
+
+    def test_quick_skips_the_check_the_references_and_the_3d_second_look(self):
+        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'):
+            with self.quick(False):
+                self.assertTrue(atticus.sketch_review_on()); self.assertTrue(atticus.scene_fix_on())
+            with self.quick(True), patch.object(atticus, 'ref_search') as search:
+                self.assertFalse(atticus.sketch_review_on()); self.assertFalse(atticus.scene_fix_on())
+                self.assertIn('draw it from what you know', atticus.ref_cli('heart')); search.assert_not_called()
+
+    def test_quick_writes_3d_with_sonnet(self):
+        for on, model in ((False, 'opus'), (True, 'sonnet')):
+            with self.quick(on), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, '_scene_call', return_value='') as call:
+                atticus.scene_build('A thing', 'a brief')
+                self.assertEqual(call.call_args[0][2], model)
+
+    def test_the_switch_is_in_settings_and_greys_the_two_it_overrides(self):
+        src, page = (ROOT / 'Atticus.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
+        self.assertIn('"quickDraw": false', src)
+        self.assertIn('data-k="quickDraw"', page)
+        self.assertIn("dim('sketchReview', !!P.quickDraw); dim('sketchRefs', !!P.quickDraw);", page)
+
+
 if __name__ == '__main__':
     unittest.main()

@@ -9080,7 +9080,7 @@ def _ref_folder():
 def ref_cli(query):
     """--ref "<what>": the best freely licensed diagrams, a numbered sheet of them to Read, and how to pick one."""
     from concurrent.futures import ThreadPoolExecutor
-    if not pref('sketchRefs', True): return 'References are off in Settings: draw it from what you know.'
+    if not pref('sketchRefs', True) or quick_draw(): return 'References are off in Settings: draw it from what you know.'
     query = ' '.join(query.split())[:120]
     if not query: return 'usage: --ref "<what to find a diagram of>"'
     try: found = ref_search(query)[:4]
@@ -9938,9 +9938,14 @@ SCENE_BUILT = 'scene3d-built.json'   # the last freeform model the card built or
 SCENE_FIX_SECS = 180   # the second look's own call (it runs after the answer, in its own process)
 
 
+def quick_draw():
+    """Settings › Quick drawings (off by default): no sketch check, no traced references, 3D written by Sonnet with no second look."""
+    return bool(pref('quickDraw', False))
+
+
 def scene_fix_on():
-    """Settings › 3D second look (on by default): Claude only, and only when the app shows the card."""
-    return os.environ.get('ATTICUS_UI') == '1' and client() == 'claude' and bool(pref('sceneSecondLook', True))
+    """Settings › 3D second look (on by default): Claude only, and only when the app shows the card; never with Quick drawings."""
+    return os.environ.get('ATTICUS_UI') == '1' and client() == 'claude' and bool(pref('sceneSecondLook', True)) and not quick_draw()
 
 
 def scene_built(key, started, secs=30):
@@ -9974,10 +9979,11 @@ SCENE_BUILD_SYSTEM = (
     'above). No document, window, canvas, textures, fonts, loaders, network, timers, imports or console.')
 
 
-def scene_build(title, brief, model='opus'):
+def scene_build(title, brief, model=None):
     """A whole new model's three.js from Opus, as its own job (not squeezed into the spoken answer); None when it can't."""
     if client() != 'claude': return None
     ask = f'Build: {title}\n\nWhat it must show (from the explanation that will point at it):\n{brief}'
+    model = model or ('sonnet' if quick_draw() else 'opus')   # Quick drawings: Sonnet, much sooner, a little rougher
     result = _scene_call(SCENE_BUILD_SYSTEM, [{'type': 'text', 'text': ask}], model, 'low', SCENE_BUILD_SECS)
     found = re.search(r'```(?:js|javascript)?[ \t]*\n(.*?)```', result or '', re.S)
     code = found[1].strip() if found else ''
@@ -10096,7 +10102,7 @@ SKETCH_REVIEW_EFFORT = 'medium'
 
 def sketch_review_on(walkthrough=False):
     """Settings › Check sketches (on by default): Claude only, only when the app shows the card, never in a walkthrough."""
-    return os.environ.get('ATTICUS_UI') == '1' and not walkthrough and client() == 'claude' and bool(pref('sketchReview', True))
+    return os.environ.get('ATTICUS_UI') == '1' and not walkthrough and client() == 'claude' and bool(pref('sketchReview', True)) and not quick_draw()
 
 
 def sketch_render(steps, out, grid=True, focus=None):
