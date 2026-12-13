@@ -4077,7 +4077,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     }
     func dropped(_ paths: [String]) {
         let files = paths.prefix(12).map { ["path": $0, "name": ($0 as NSString).lastPathComponent] }
-        if mode == .hidden { hovering = true; set(.peek, nil, detail: "") }
+        if mode == .hidden { set(.peek, nil, detail: "") }
         callJS(view.face, "notch.files", [files])
     }
     // MARK: Typing in the notch
@@ -4113,7 +4113,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     func hotkey(_ id: Int) {
         let i = id - 20
         guard enabled, notchKeys.indices.contains(i) else { return }
-        if mode == .hidden { hovering = true; set(.peek, nil, detail: "") }
+        if mode == .hidden { set(.peek, nil, detail: "") }
         callJS(view.face, "notch.key", [notchKeys[i].name])
     }
     func prefsChanged() { registerKeys(); if !enabled { collapse() }; layout(animate: true) }
