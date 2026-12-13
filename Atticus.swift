@@ -4289,7 +4289,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         let width = min(maxW, max(2, w.rounded())), height = min(maxH - lift, max(2, h.rounded())) + lift
         let r = NSRect(x: ((maxW - width) / 2).rounded(), y: maxH - height, width: width, height: height)
         let flat = sheets.map { NSRect(x: $0[0], y: maxH - $0[1] - $0[3], width: $0[2], height: $0[3]) }
-        let key = [Double(width), Double(height), rest ? 1 : 0] + flat.flatMap { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] }
+        let head: [Double] = [Double(width), Double(height), rest ? 1.0 : 0.0]
+        let key: [Double] = head + flat.flatMap { r -> [Double] in [Double(r.minX), Double(r.minY), Double(r.width), Double(r.height)] }
         let reduce = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         island = r.offsetBy(dx: window.minX, dy: window.minY); paper = flat.map { $0.offsetBy(dx: window.minX, dy: window.minY) }
         if rest && mode == .hidden && !typing {   // nothing to show: back into the notch, then the window goes
