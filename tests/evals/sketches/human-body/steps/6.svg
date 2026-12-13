@@ -1,0 +1,6 @@
+<svg viewBox="0 0 600 380"><path d="M314,240 C330,236 346,242 346,256 C346,272 334,282 318,280 C306,278 300,270 304,262 C312,264 320,262 320,254 C318,248 314,246 314,240 Z" fill="#fde68a" stroke="#e5e7eb" stroke-width="2.5"/>
+<ellipse cx="352" cy="248" rx="7" ry="12" fill="#cbd5e1" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M286,278 C300,272 320,276 340,274" fill="none" stroke="#fde68a" stroke-width="6"/>
+<path d="M400,244 L358,248" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="410" y="250" fill="#f4f4f5" font-size="18">Spleen</text>
+<path d="M400,266 L340,262" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="410" y="272" fill="#f4f4f5" font-size="18">Stomach</text>
+<path d="M400,288 L338,276" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="410" y="294" fill="#f4f4f5" font-size="18">Pancreas</text></svg>

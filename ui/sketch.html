@@ -23,6 +23,7 @@ let timeline = [], raf = 0, pen = null, view = '0 0 600 380', drawn = 0;
 // drew one tire, then the whole bicycle at once").
 let shown = [], playhead = 0, ends = 0, lastNow = 0;
 let labels = [];   // the words already on the card (their boxes in card units): a later name never lands on one
+let figure = null;   // the drawing's own extent so far (card units, names and their lines left out): names go beside it
 
 const apply = (m, p) => ({ x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f });
 const seed = s => { let h = 7; for (const c of s) h = (h * 31 + c.charCodeAt(0)) | 0; return Math.abs(h) % 2147483646 + 1; };
@@ -77,7 +78,7 @@ function build(svgText, layer, animate, start) {
   clean(src);
   probe.setAttribute('viewBox', view); probe.replaceChildren(...[...src.childNodes].map(n => document.importNode(n, true)));
   const rc = rough.svg(probe), root = probe.getScreenCTM().inverse();
-  try { clearNames(root); } catch (e) { report('names: ' + e.message); }
+  try { growFigure(root); placeNames(root); clearNames(root); } catch (e) { report('names: ' + e.message); }
   let t = start;
   const rel = el => root.multiply(el.getScreenCTM());
   for (const el of probe.querySelectorAll(SHAPES + ',text')) {
@@ -107,6 +108,11 @@ function build(svgText, layer, animate, start) {
     if (!lines.length) return t;
     const closed = /rect|circle|ellipse|polygon/.test(el.nodeName) || /z\s*$/i.test(el.getAttribute('d') || '');
     const part = node('g', {}, layer);
+    if (closed) part.shape = lines;   // its outline in card units: what a highlight finds a named spot in
+    else {   // a line's two ends, for tests and for the name it runs to
+      const a = lines[0][0], b = lines[lines.length - 1][lines[lines.length - 1].length - 1];
+      part.dataset.from = a.map(v => v.toFixed(1)).join(','); part.dataset.to = b.map(v => v.toFixed(1)).join(',');
+    }
     let fillNode = null;
     if (fill && closed) {   // a soft wash, hand-edged, under the outline
       fillNode = node('g', {}, part);
@@ -138,22 +144,161 @@ function build(svgText, layer, animate, start) {
   }
 }
 
+// ---------- names ----------
+// Everything here works in the card's own units (600x380, y down). `root` turns a probe element's screen matrix into them.
+const cardBox = (el, root) => {
+  const b = el.getBBox(), m = root.multiply(el.getScreenCTM());
+  const ps = [[b.x, b.y], [b.x + b.width, b.y], [b.x, b.y + b.height], [b.x + b.width, b.y + b.height]].map(([x, y]) => apply(m, { x, y }));
+  const xs = ps.map(p => p.x), ys = ps.map(p => p.y);
+  return { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs), h: Math.max(...ys) - Math.min(...ys) };
+};
+const grow = (b, pad) => ({ x: b.x - pad, y: b.y - pad, w: b.w + 2 * pad, h: b.h + 2 * pad });
+const near = (p, b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h;
+const live = el => !el.closest('defs,clipPath,mask,marker,pattern');
+const isOpen = el => /^(line|polyline)$/.test(el.nodeName) || el.nodeName === 'path' && !/z\s*$/i.test(el.getAttribute('d') || '');
+const lineEnds = (el, root) => {   // an open line's two ends in card units
+  let len = 0; try { len = el.getTotalLength(); } catch { return null; }
+  const m = root.multiply(el.getScreenCTM());
+  return [apply(m, el.getPointAtLength(0)), apply(m, el.getPointAtLength(len))];
+};
+// The model's own line to a name: an open, unfilled line with one end at the name's box (12 units of slack).
+function leaderTo(b, root) {
+  const zone = grow(b, 12);
+  for (const el of probe.querySelectorAll('path,line,polyline')) {
+    if (!live(el) || el.dataset.leader || !isOpen(el) || paint(el, 'fill') && el.nodeName === 'path') continue;
+    const e = lineEnds(el, root); if (!e) continue;
+    if (near(e[1], zone)) return { el, end: 1 };
+    if (near(e[0], zone)) return { el, end: 0 };
+  }
+  return null;
+}
+// A line bent so its end at a moved name moves with it (dx, dy in card units); the far end stays on its part.
+function bend(lead, dx, dy, root) {
+  const el = lead.el, len = el.getTotalLength(), m = root.multiply(el.getScreenCTM()), n = 24;
+  const back = root.multiply(el.parentNode.getScreenCTM()).inverse();
+  const pts = [];
+  for (let i = 0; i <= n; i++) {
+    const p = apply(m, el.getPointAtLength(len * i / n)), w = lead.end ? i / n : 1 - i / n;
+    pts.push(apply(back, { x: p.x + dx * w, y: p.y + dy * w }));
+  }
+  const style = getComputedStyle(el), line = document.createElementNS(NS, 'path');
+  line.setAttribute('d', 'M' + pts.map(p => p.x.toFixed(1) + ',' + p.y.toFixed(1)).join('L'));
+  line.setAttribute('fill', 'none'); line.setAttribute('stroke', style.stroke); line.setAttribute('stroke-width', style.strokeWidth);
+  if (style.opacity !== '1') line.setAttribute('opacity', style.opacity);
+  el.replaceWith(line);
+}
+// The drawing's extent, step after step: every part, but not words, their pastel boxes or the lines that run to them,
+// nor a sheet behind everything. Names given a spot on the part (data-at) go in the margins outside it.
+function growFigure(root) {
+  const texts = [...probe.querySelectorAll('text')].filter(live).map(t => grow(cardBox(t, root), 12));
+  for (const el of probe.querySelectorAll(SHAPES)) {
+    if (!live(el)) continue;
+    const b = cardBox(el, root); if (!b.w && !b.h) continue;
+    if (b.w > 540 && b.h > 320) continue;   // a background sheet
+    if (el.nodeName === 'rect' && texts.some(t => b.x >= t.x - 4 && b.x + b.w <= t.x + t.w + 4 && b.y >= t.y - 4 && b.y + b.h <= t.y + t.h + 4)) continue;   // a name's box
+    if (isOpen(el) && !(el.nodeName === 'path' && paint(el, 'fill'))) {
+      const e = lineEnds(el, root);
+      if (e && texts.some(t => near(e[0], t) || near(e[1], t))) continue;   // a line to a name
+    }
+    figure = figure ? { x: Math.min(figure.x, b.x), y: Math.min(figure.y, b.y), w: Math.max(figure.x + figure.w, b.x + b.w) - Math.min(figure.x, b.x),
+                        h: Math.max(figure.y + figure.h, b.y + b.h) - Math.min(figure.y, b.y) } : b;
+  }
+}
+// Names with data-at="x,y" (the spot on the part they name): set beside the drawing on the side nearest that spot, sorted
+// top to bottom, never on another word, each with a thin hand-drawn line to its spot. Earlier steps' names keep theirs.
+function placeNames(root) {
+  const [X0, Y0, W, H] = view.split(/[\s,]+/).map(Number), M = 8;
+  const hit = (u, pad) => labels.some(l => l.x - pad < u.x + u.w && u.x < l.x + l.w + pad && l.y - pad < u.y + u.h && u.y < l.y + l.h + pad);
+  const F0 = figure;
+  const named = [...probe.querySelectorAll('text[data-at]')].filter(live).map(t => {
+    const xy = String(t.getAttribute('data-at')).split(/[\s,]+/).map(Number);
+    if (xy.length < 2 || !xy.slice(0, 2).every(Number.isFinite)) return null;
+    const at = apply(root.multiply(t.parentNode.getScreenCTM()), { x: xy[0], y: xy[1] });
+    const before = cardBox(t, root), own = leaderTo(before, root);
+    if (own) own.el.remove();   // the page draws the line itself
+    const prev = t.previousElementSibling, pad = prev && prev.nodeName === 'rect' && near({ x: before.x + 2, y: before.y + before.h / 2 }, grow(cardBox(prev, root), 2)) ? prev : null;
+    if (pad) pad.remove();   // a pastel box would no longer sit under it
+    probe.appendChild(t); t.removeAttribute('transform'); t.removeAttribute('dx'); t.removeAttribute('dy');   // its spot is in card units now
+    const size = parseFloat(getComputedStyle(t).fontSize) || 20;
+    t.setAttribute('font-size', size); t.setAttribute('x', 0); t.setAttribute('y', 0); t.setAttribute('text-anchor', 'start');
+    const tb = t.getBBox();   // the letters' own height, not Caveat's box (half as tall again), sets the spacing
+    return { t, at, tb, size, w: tb.width, h: size * 1.05, gap: Math.max(3, size * 0.22) };
+  }).filter(Boolean);
+  const F = F0 || (named.length ? { x: Math.min(...named.map(n => n.at.x)), y: 0, w: Math.max(...named.map(n => n.at.x)) - Math.min(...named.map(n => n.at.x)), h: 0 } : null);
+  if (!F) return;
+  const cx = F.x + F.w / 2;
+  const xOf = (n, sd) => sd === 'left' ? F.x - 14 - n.w : sd === 'right' ? F.x + F.w + 14 : Math.max(X0 + M, Math.min(X0 + W - M - n.w, n.at.x - n.w / 2));
+  const fits = (n, sd) => sd === 'near' || (sd === 'left' ? xOf(n, sd) >= X0 + M : xOf(n, sd) + n.w <= X0 + W - M);
+  for (const n of named) {   // the side nearest its spot, if it has the width; else the other; else just above the spot
+    const pref = n.at.x < cx ? 'left' : 'right', other = pref === 'left' ? 'right' : 'left';
+    n.side = fits(n, pref) ? pref : fits(n, other) ? other : 'near';
+  }
+  // One column at a time, top to bottom by spot: each name as near its spot's height as the gaps allow, the run of them
+  // centred on their spots, and each below the one before it, so their lines never cross.
+  const place = (n, top, side) => {
+    const x = xOf(n, side), { t, at, tb, w, h } = n;
+    t.setAttribute('x', x.toFixed(1)); t.setAttribute('y', (top + h / 2 - tb.y - tb.height / 2).toFixed(1));
+    const from = side === 'left' ? { x: x + w + 4, y: top + h / 2 } : side === 'right' ? { x: x - 4, y: top + h / 2 } : { x: at.x, y: top + h + 2 };
+    const dx = at.x - from.x, dy = at.y - from.y, len = Math.hypot(dx, dy);
+    if (len > 8) {
+      const k = (len - 3) / len, line = document.createElementNS(NS, 'path');
+      line.setAttribute('d', `M${from.x.toFixed(1)},${from.y.toFixed(1)}L${(from.x + dx * k).toFixed(1)},${(from.y + dy * k).toFixed(1)}`);
+      line.setAttribute('fill', 'none'); line.setAttribute('stroke', '#9ca3af'); line.setAttribute('stroke-width', '1.5'); line.dataset.leader = '1';
+      probe.insertBefore(line, t);
+    }
+    labels.push({ x, y: top, w, h, name: t.textContent.replace(/\s+/g, ' ').trim(), at: [at.x, at.y] });
+    t.dataset.placed = '1';
+  };
+  const free = (n, side, from, lowest, limit) => {   // the free top nearest `from`, never above `lowest`, within `limit`
+    const x = xOf(n, side), step = Math.max(2, n.size * 0.15);
+    for (let k = 0; k * step <= limit; k++) for (const s of k ? [k * step, -k * step] : [0]) {
+      const top = from + s;
+      if (top < Math.max(Y0 + M, lowest) || top + n.h > Y0 + H - M) continue;
+      if (side === 'near' && top < n.at.y + 4 && top + n.h > n.at.y - 4) continue;   // never on its own spot
+      if (!hit({ x, y: top, w: n.w, h: n.h }, n.gap)) return top;
+    }
+    return null;
+  };
+  for (const side of ['left', 'right', 'near']) {
+    const col = named.filter(n => n.side === side).sort((a, b) => a.at.y - b.at.y);
+    if (!col.length) continue;
+    const tops = col.map(n => side === 'near' ? n.at.y - n.h - 10 : n.at.y - n.h / 2);
+    if (side !== 'near') {
+      for (let i = 1; i < col.length; i++) tops[i] = Math.max(tops[i], tops[i - 1] + col[i - 1].h + col[i - 1].gap);
+      const drift = tops.reduce((s, v, i) => s + v - (col[i].at.y - col[i].h / 2), 0) / col.length;
+      const low = Y0 + M - tops[0], high = Y0 + H - M - (tops[tops.length - 1] + col[col.length - 1].h);
+      const shift = Math.max(low, Math.min(high, -drift));
+      for (let i = 0; i < tops.length; i++) tops[i] += shift;
+    }
+    let lowest = -Infinity;
+    col.forEach((n, i) => {
+      let top = free(n, side, tops[i], side === 'near' ? -Infinity : lowest, H), at = side;
+      if (top === null) {   // the column is full: the other side, then above its spot
+        const other = side === 'left' ? 'right' : 'left';
+        for (const sd of [other, 'near']) if (fits(n, sd) && (top = free(n, sd, sd === 'near' ? n.at.y - n.h - 10 : n.at.y - n.h / 2, -Infinity, H)) !== null) { at = sd; break; }
+      }
+      if (top === null) top = Math.max(Y0 + M, Math.min(Y0 + H - M - n.h, tops[i]));
+      place(n, top, at);
+      if (at === side) lowest = top + n.h + n.gap * 0.5;
+    });
+  }
+}
+
 // A name (and the pastel box it sits in) that would land on words already on the card slides up or down to the nearest
-// clear spot inside the card. 12:20 Dec 12: a follow-up's "The gears" was written over "How a bicycle works".
+// clear spot inside the card. 12:20 Dec 12: a follow-up's "The gears" was written over "How a bicycle works". A line the
+// model drew to that name bends so its end goes with it (Dec 12: "Kidney" moved and its line pointed at "Bladder").
 function clearNames(root) {
   const vb = view.split(/[\s,]+/).map(Number);
-  const box = el => {
-    const b = el.getBBox(), m = root.multiply(el.getScreenCTM());
-    const p = apply(m, { x: b.x, y: b.y }), q = apply(m, { x: b.x + b.width, y: b.y + b.height });
-    return { x: Math.min(p.x, q.x), y: Math.min(p.y, q.y), w: Math.abs(q.x - p.x), h: Math.abs(q.y - p.y) };
-  };
+  const box = el => cardBox(el, root);
   const inside = (a, b) => a.x >= b.x - 2 && a.x <= b.x + b.w && a.y + a.h / 2 >= b.y && a.y + a.h / 2 <= b.y + b.h;   // words written in a box
   const hit = (u, d) => labels.some(l => l.x < u.x + u.w && u.x < l.x + l.w && l.y < u.y + d + u.h && u.y + d < l.y + l.h);
   const shift = (el, d) => el.setAttribute('transform', `translate(0 ${d}) ` + (el.getAttribute('transform') || ''));
   let pad = null;   // the last pastel box: the lines of words inside it move with it
   for (const t of probe.querySelectorAll('text')) {
-    if (t.closest('defs,clipPath,mask,marker,pattern')) continue;
-    const b = box(t); if (!b.w || !b.h) continue;
+    if (!live(t) || t.dataset.placed) continue;
+    const full = box(t); if (!full.w || !full.h) continue;
+    const tm = root.multiply(t.getScreenCTM()), size = parseFloat(getComputedStyle(t).fontSize) || 20, tall = Math.min(full.h, size * 1.05 * (Math.hypot(tm.c, tm.d) || 1));
+    const b = { x: full.x, y: full.y + (full.h - tall) / 2, w: full.w, h: tall };   // the letters' own height: Caveat's box is half as tall again
     if (pad && inside(b, pad.box)) { if (pad.d) shift(t, pad.d); continue; }
     const prev = t.previousElementSibling, rect = prev && prev.nodeName === 'rect' && inside(b, box(prev)) ? prev : null;
     if (rect) {   // Caveat runs wider than the font the box was sized for: the box grows to hold its words
@@ -167,8 +312,12 @@ function clearNames(root) {
       search: for (let k = 1; k < 40; k++) for (const s of [k * step, -k * step])
         if (unit.y + s >= vb[1] + 2 && unit.y + s + unit.h <= vb[1] + vb[3] - 2 && !hit(unit, s)) { d = s; break search; }
     }
-    if (d) { shift(t, d); if (rect) shift(rect, d); }
-    labels.push({ x: unit.x, y: unit.y + d, w: unit.w, h: unit.h });
+    if (d) {
+      const lead = leaderTo(unit, root);
+      shift(t, d); if (rect) shift(rect, d);
+      if (lead) bend(lead, 0, d, root);
+    }
+    labels.push({ x: unit.x, y: unit.y + d, w: unit.w, h: unit.h, name: t.textContent.replace(/\s+/g, ' ').trim() });
     pad = rect ? { box: unit, d } : null;
   }
 }
@@ -217,7 +366,7 @@ window.sketch = {
     if (box === view && svgs.length === shown.length && svgs.every((s, i) => s === shown[i]) && out.childNodes.length) return ends;
     const next = animate && box === view && shown.length && svgs.length === shown.length + 1 && shown.every((s, i) => s === svgs[i]);
     if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length); shown = svgs.slice(); out.appendChild(pen); run(); return ends; }
-    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = [];
+    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null;
     view = box; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgs.forEach((svg, i) => add(svg, animate && i === svgs.length - 1, ends, i + 1));
     shown = svgs.slice();
@@ -227,8 +376,29 @@ window.sketch = {
     return ends;
   },
   seek(time) { cancelAnimationFrame(raf); raf = 0; playhead = time; return frame(time); },
-  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; },
+  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; },
   names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
+  // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.
+  named: () => labels.filter(l => l.name).map(l => ({ name: l.name, box: [l.x, l.y, l.w, l.h].map(v => Math.round(v)), ...(l.at ? { at: l.at.map(v => Math.round(v)) } : {}) })),
+  settled: () => Promise.resolve(ends),   // every step built (a code step runs first): what a picture of the card waits for
+  // Atticus --render-sketch: the dark dotted card under the drawing, and for the model's own review a faint grid every
+  // 50 card units with its numbers, so it can say where a part should go.
+  paper(grid) {
+    document.documentElement.style.background = '#171a1f';
+    const back = document.getElementById('paper') || node('svg', { id: 'paper', viewBox: view, preserveAspectRatio: 'xMidYMid meet' });
+    document.body.insertBefore(back, out); back.replaceChildren();
+    const [x0, y0, w, h] = view.split(/[\s,]+/).map(Number);
+    for (let x = x0 + 8; x < x0 + w; x += 11) for (let y = y0 + 8; y < y0 + h; y += 11) node('circle', { cx: x, cy: y, r: 0.45, fill: 'rgba(255,255,255,.09)' }, back);
+    if (!grid) return;
+    for (let x = Math.ceil(x0 / 50) * 50; x <= x0 + w; x += 50) {
+      node('line', { x1: x, y1: y0, x2: x, y2: y0 + h, stroke: 'rgba(96,165,250,.28)', 'stroke-width': 0.6 }, back);
+      const t = node('text', { x: x + 2, y: y0 + 9, fill: 'rgba(147,197,253,.85)', 'font-size': 8, style: 'font-family:Menlo,monospace;font-weight:400' }, back); t.textContent = x;
+    }
+    for (let y = Math.ceil(y0 / 50) * 50; y <= y0 + h; y += 50) {
+      node('line', { x1: x0, y1: y, x2: x0 + w, y2: y, stroke: 'rgba(96,165,250,.28)', 'stroke-width': 0.6 }, back);
+      const t = node('text', { x: x0 + 2, y: y - 2, fill: 'rgba(147,197,253,.85)', 'font-size': 8, style: 'font-family:Menlo,monospace;font-weight:400' }, back); t.textContent = y;
+    }
+  },
   state: () => ({ playhead, ends, layers: out.querySelectorAll(':scope > g').length - (pen ? 1 : 0) })   // for tests
 };
 document.fonts.ready.then(() => window.webkit?.messageHandlers.sketch?.postMessage('ready'));

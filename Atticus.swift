@@ -1671,6 +1671,63 @@ final class SketchWeb: WKWebView, WKScriptMessageHandler {
         ready = true; if let js = pending { pending = nil; run(js) }
     }
 }
+// `Atticus --render-sketch <out.png> <steps.json> [--grid]`: a card's sketch as the pen leaves it, on the dark card, 1200 px
+// wide, with no window on screen (atticus.py's look at its own sketch, tests/eval_sketches.py). steps.json: {"steps": [each
+// step's SVG text, or its {"code", "refs"}]}. Prints {"names", "errors", "state"}; exit 2 when a step failed in the page.
+final class SketchRender: NSObject, WKScriptMessageHandler {
+    var errors: [String] = [], ready = false
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        if let text = message.body as? String {
+            if text.hasPrefix("error: ") { errors.append(String(text.dropFirst(7).prefix(300))) } else if text == "ready" { ready = true }
+        } else if let body = message.body as? [String:Any], body["kind"] as? String == "error", let e = body["error"] as? String {
+            errors.append("step \(body["step"] as? Int ?? 0): " + String(e.prefix(300)))
+        }
+    }
+    static func run(out: String, steps path: String, grid: Bool) -> Int32 {
+        func fail(_ why: String) -> Int32 { FileHandle.standardError.write(Data(("render-sketch: " + why + "\n").utf8)); return 1 }
+        guard let data = FileManager.default.contents(atPath: path), let spec = (try? JSONSerialization.jsonObject(with: data)) as? [String:Any],
+              let steps = spec["steps"] as? [Any], !steps.isEmpty, steps.count <= 40 else { return fail("unreadable steps") }
+        _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)
+        let width = 1200.0, height = width * 380 / 600, me = SketchRender(), config = WKWebViewConfiguration()
+        config.userContentController.add(me, name: "sketch")
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: width, height: height), configuration: config)
+        let window = NSWindow(contentRect: CGRect(x: -20000, y: -20000, width: width, height: height), styleMask: [.borderless], backing: .buffered, defer: false)
+        window.contentView = web; window.orderFrontRegardless()   // far off every screen: WebKit lays out and paints only in a window
+        web.loadHTMLString(SketchWeb.sketchPage(), baseURL: nil)
+        func wait(_ secs: Double, until: () -> Bool) -> Bool {
+            let end = Date().addingTimeInterval(secs)
+            while !until() && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.02)) }
+            return until()
+        }
+        guard wait(8, until: { me.ready }) else { return fail("the sketch page did not load") }
+        var result: String?, finished = false
+        web.callAsyncJavaScript("sketch.show(steps, false); sketch.paper(grid); await sketch.settled(); return JSON.stringify({names: sketch.named(), state: sketch.state()})",
+                                arguments: ["steps": steps, "grid": grid], in: nil, in: .page) { r in
+            switch r { case .success(let v): result = v as? String; case .failure(let e): me.errors.append("page: " + e.localizedDescription) }
+            finished = true
+        }
+        guard wait(20, until: { finished }) else { return fail("the sketch did not finish") }
+        _ = wait(0.25, until: { false })   // one painted frame
+        var png: Data?, shot = false
+        let cfg = WKSnapshotConfiguration(); cfg.snapshotWidth = NSNumber(value: width)
+        web.takeSnapshot(with: cfg) { image, _ in
+            // 1200 px wide whatever the screen's scale: what a model looks at, and what it pays for
+            if let image, let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(width), pixelsHigh: Int(height), bitsPerSample: 8, samplesPerPixel: 4,
+                                                    hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0) {
+                rep.size = NSSize(width: width, height: height)
+                NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+                image.draw(in: CGRect(x: 0, y: 0, width: width, height: height)); NSGraphicsContext.restoreGraphicsState()
+                png = rep.representation(using: .png, properties: [:])
+            }
+            shot = true
+        }
+        guard wait(8, until: { shot }), let png, (try? png.write(to: URL(fileURLWithPath: out), options: .atomic)) != nil else { return fail("no picture") }
+        var report = (result.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String:Any]) ?? [:]
+        report["errors"] = Array(me.errors.prefix(20))
+        if let json = try? JSONSerialization.data(withJSONObject: report), let text = String(data: json, encoding: .utf8) { print(text) }
+        return me.errors.isEmpty ? 0 : 2
+    }
+}
 // A card's 3D scene (ui/scene3d.html): clicks pass through until the pointer is on the card, then drag turns it, scroll
 // zooms and a click on a part asks about it. Calls wait until its font and Three.js are in.
 final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
@@ -8399,6 +8456,9 @@ enum ScreenMap {
         }
         return out
     }
+}
+if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--render-sketch" {
+    exit(SketchRender.run(out: CommandLine.arguments[2], steps: CommandLine.arguments[3], grid: CommandLine.arguments.dropFirst(4).contains("--grid")))
 }
 if CommandLine.arguments.dropFirst() == ["--map"] {
     let data = try! JSONSerialization.data(withJSONObject: ["regions": ScreenMap.regions()])

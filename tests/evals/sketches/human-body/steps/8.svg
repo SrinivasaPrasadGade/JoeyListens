@@ -1,0 +1,4 @@
+<svg viewBox="0 0 600 380"><path d="M264,336 L262,288 L338,288 L338,336" fill="none" stroke="#fde68a" stroke-width="8"/>
+<path d="M276,300 C290,296 310,304 324,298 C328,306 284,310 278,312 C276,318 320,318 324,322 C320,330 284,326 280,332" fill="none" stroke="#fecaca" stroke-width="4"/>
+<path d="M200,318 L262,316" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="190" y="324" fill="#f4f4f5" font-size="18" text-anchor="end">Large intestine</text>
+<path d="M400,316 L324,314" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="410" y="322" fill="#f4f4f5" font-size="18">Small intestine</text></svg>

@@ -1,0 +1,6 @@
+<svg viewBox="0 0 600 380"><path d="M252,234 C270,222 290,228 300,232 C310,228 330,222 348,234" fill="none" stroke="#fde68a" stroke-width="3"/>
+<path d="M254,240 C280,236 310,236 318,242 C312,256 290,264 262,264 C254,258 252,250 254,240 Z" fill="#fecaca" stroke="#e5e7eb" stroke-width="2.5"/>
+<ellipse cx="284" cy="266" rx="6" ry="4" fill="#bbf7d0" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M200,228 L254,234" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="190" y="234" fill="#f4f4f5" font-size="18" text-anchor="end">Diaphragm</text>
+<path d="M200,252 L258,250" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="190" y="258" fill="#f4f4f5" font-size="18" text-anchor="end">Liver</text>
+<path d="M200,272 L278,267" fill="none" stroke="#e5e7eb" stroke-width="2.5"/><text x="190" y="278" fill="#f4f4f5" font-size="18" text-anchor="end">Gallbladder</text></svg>

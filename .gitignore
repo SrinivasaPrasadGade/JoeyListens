@@ -46,3 +46,6 @@ graphify-out/
 # Private notes
 things and plans/
 comparsion-with-clikcy.MD
+
+# sketch eval runs (pictures; regenerate with tests/eval_sketches.py)
+tests/evals/sketches/runs/

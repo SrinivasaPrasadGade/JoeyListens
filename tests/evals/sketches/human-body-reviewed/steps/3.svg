@@ -1,0 +1,6 @@
+<svg viewBox="0 0 600 380"><path d="M300,116 L300,156 M300,156 L288,168 M300,156 L312,168" fill="none" stroke="#bfdbfe" stroke-width="4"/>
+<path d="M292,164 C276,156 258,170 254,196 C250,216 254,228 268,228 C284,228 294,222 294,206 Z" fill="#bfdbfe" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M308,164 C324,156 344,170 348,196 C352,216 348,228 334,228 C326,228 322,224 322,218 C316,214 308,206 308,196 Z" fill="#bfdbfe" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M190,135 L298,135" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="184" y="141" fill="#f4f4f5" font-size="17" text-anchor="end">Trachea</text>
+<path d="M190,180 L258,190" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="184" y="186" fill="#f4f4f5" font-size="17" text-anchor="end">Right lung</text>
+<path d="M410,175 L344,184" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="416" y="181" fill="#f4f4f5" font-size="17">Left lung</text></svg>

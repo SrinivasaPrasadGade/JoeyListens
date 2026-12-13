@@ -1,0 +1,6 @@
+<svg viewBox="0 0 600 380"><path d="M318,242 C334,236 348,246 346,258 C344,270 332,276 318,274 C308,272 302,266 304,260 C312,262 320,258 320,252 C320,248 318,246 318,242 Z" fill="#fde68a" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M342,238 C352,236 356,246 354,256 C352,262 346,262 346,256" fill="#cbd5e1" stroke="#e5e7eb" stroke-width="2.5"/>
+<path d="M288,282 C302,276 324,280 342,276" fill="none" stroke="#fde68a" stroke-width="5"/>
+<path d="M410,240 L354,244" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="416" y="246" fill="#f4f4f5" font-size="17">Spleen</text>
+<path d="M410,270 L344,262" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="416" y="276" fill="#f4f4f5" font-size="17">Stomach</text>
+<path d="M410,300 L340,280" fill="none" stroke="#9ca3af" stroke-width="1.5"/><text x="416" y="306" fill="#f4f4f5" font-size="17">Pancreas</text></svg>
