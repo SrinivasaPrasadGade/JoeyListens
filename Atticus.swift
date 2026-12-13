@@ -1695,6 +1695,44 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
         return file("scene3d.html").replacingOccurrences(of:"/*FONTS*/",with:"@font-face { font-family:'Caveat'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400 700; }")
             .replacingOccurrences(of:"/*THREE*/",with:file("vendor/three.min.js"))
     }
+    // A step whose own Three.js failed in the page (its sandbox's words): atticus.py tells the next prompt, so it gets redrawn.
+    static let failures = (Prefs.path as NSString).deletingLastPathComponent + "/scene3d-errors.json"
+    static func recordFailure(error: String, code: String, title: String) {
+        NSLog("Scene3D step failed: %@", String(error.prefix(300)))
+        var list = ((try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: failures)))) as? [[String:Any]]) ?? []
+        list.append(["time": Date().timeIntervalSince1970, "error": String(error.prefix(320)), "code": String(code.prefix(120)), "title": String(title.prefix(80))])
+        if let data = try? JSONSerialization.data(withJSONObject: Array(list.suffix(6))) { try? data.write(to: URL(fileURLWithPath: failures), options: .atomic) }
+    }
+    // A freeform model (the model's own three.js) finished building, or failed: atticus.py's second look (scene_fix) reads this,
+    // with a PNG of the model on a dark sheet, and may send back fixed code. Only a PNG data URL is written, and only here.
+    static let built = (Prefs.path as NSString).deletingLastPathComponent + "/scene3d-built.json"
+    // The second look runs after the answer, in its own process (atticus.py --scene-fix): its fixed code lands in this file,
+    // and the card on screen is rebuilt with it. Checked once a second while a scene shows; read once, then deleted.
+    static let fixFile = (Prefs.path as NSString).deletingLastPathComponent + "/scene3d-fix.json"
+    var fixTimer: Timer?
+    func watchFixes() {
+        guard fixTimer == nil else { return }
+        fixTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
+            guard let self, !self.isHidden, FileManager.default.fileExists(atPath: Self.fixFile),
+                  let data = try? Data(contentsOf: URL(fileURLWithPath: Self.fixFile)) else { return }
+            try? FileManager.default.removeItem(atPath: Self.fixFile)
+            guard let fix = try? JSONSerialization.jsonObject(with: data) as? [String:Any], let key = fix["key"] as? String, let code = fix["code"] as? String,
+                  let time = fix["time"] as? Double, Date().timeIntervalSince1970 - time < 600, code.count < 200_000,
+                  let args = try? JSONSerialization.data(withJSONObject: [key, code]), let text = String(data: args, encoding: .utf8) else { return }
+            self.run("scene3d.fix(...\(text)); void 0")
+        }
+    }
+    static let shot = (Prefs.path as NSString).deletingLastPathComponent + "/scene3d-shot.png"
+    static func recordBuilt(key: String, title: String, error: String?, shot data: String?) {
+        var entry: [String:Any] = ["time": Date().timeIntervalSince1970, "key": String(key.prefix(120)), "title": String(title.prefix(80))]
+        if let error { entry["error"] = String(error.prefix(320)) }
+        let head = "data:image/png;base64,"
+        if let data, data.hasPrefix(head), data.count < 24_000_000, let png = Data(base64Encoded: String(data.dropFirst(head.count))),
+           png.starts(with: [0x89, 0x50, 0x4E, 0x47]), (try? png.write(to: URL(fileURLWithPath: shot), options: .atomic)) != nil {
+            entry["shot"] = shot
+        }
+        if let json = try? JSONSerialization.data(withJSONObject: entry) { try? json.write(to: URL(fileURLWithPath: built), options: .atomic) }
+    }
     func run(_ js: String) {
         guard ready else { pending = js; return }
         evaluateJavaScript(js) { _, e in
@@ -1703,6 +1741,12 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     }
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         if let text = message.body as? String, text.hasPrefix("error: ") { NSLog("Scene3D: %@", String(text.dropFirst(7).prefix(300))); return }
+        if let body = message.body as? [String:Any], body["kind"] as? String == "failed", let error = body["error"] as? String {
+            Self.recordFailure(error: error, code: body["code"] as? String ?? "", title: body["title"] as? String ?? ""); return
+        }
+        if let body = message.body as? [String:Any], body["kind"] as? String == "built", let key = body["key"] as? String {
+            Self.recordBuilt(key: key, title: body["title"] as? String ?? "", error: body["error"] as? String, shot: body["shot"] as? String); return
+        }
         if let body = message.body as? [String:Any], body["kind"] as? String == "parts", let list = body["parts"] as? [[String:Any]] {
             seen?(String((body["title"] as? String ?? "").prefix(80)), Array(list.prefix(60))); return
         }
@@ -1793,7 +1837,7 @@ final class DrawingView: NSView {
         let web = sceneWeb ?? Scene3DWeb.make()
         if web.superview !== self || subviews.last !== web { web.removeFromSuperview(); addSubview(web) }
         if let l = web.layer, l.superlayer === layer { layer?.addSublayer(l) }   // back over the card, which every redraw paints anew
-        sceneWeb = web; web.frame = local; web.isHidden = false
+        sceneWeb = web; web.frame = local; web.isHidden = false; web.watchFixes()
         web.picked = { [weak self] r, label in
             guard let self else { return }
             self.scenePick?(CGRect(x:frame.minX+r.minX,y:frame.minY+r.minY,width:max(1,r.width),height:max(1,r.height)), label)
@@ -1811,7 +1855,7 @@ final class DrawingView: NSView {
         }
         if let k = try? JSONSerialization.data(withJSONObject:behind), let rects = String(data:k,encoding:.utf8) { web.run("scene3d.setKeepOut(\(rects))") }
         guard let data = try? JSONSerialization.data(withJSONObject:[layers,animate] as [Any]), let args = String(data:data,encoding:.utf8) else { return }
-        web.run("scene3d.show(...\(args))")
+        web.run("scene3d.show(...\(args)); void 0")   // show() returns a promise: WebKit can't hand that back, and logged so each step
     }
     func hideScene() { sceneWeb?.run("scene3d.clear()"); sceneWeb?.isHidden = true; sceneWeb?.interactive = false; Scene3DWeb.onScreen = nil }
     func onScene(_ p: CGPoint) -> Bool {   // Quartz point over a shown 3D scene
@@ -4977,6 +5021,7 @@ final class App: NSObject, WKScriptMessageHandler {
     func forgetChat() {
         try? FileManager.default.removeItem(atPath: recent)
         try? FileManager.default.removeItem(atPath: (recent as NSString).deletingLastPathComponent + "/scene3d-last.json")
+        try? FileManager.default.removeItem(atPath: Scene3DWeb.failures)
     }
     // ⌘-Tab, a Space swipe and Spotlight never reach a global event monitor, so the guard took them for an app jumping forward and pulled
     // the user back. Hardware ⌘/⌥ releases, clicks and gestures in the last second mean the user switched; plain typing does not.

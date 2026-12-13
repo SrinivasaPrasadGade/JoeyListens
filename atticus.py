@@ -871,7 +871,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - word x,y:words: 1-3 words printed centered on x,y, in the figure: a table or Punnett cell, an axis number, a value on a part.
 - style: green right, red mistake, yellow look here, white axes, else blue. label: 1-4 words not printed there.
 - An illustration (an animal, object, machine, how something moves or works, a comparison) with nothing on screen to mark: draw a picture, not marks. One [DRAW:sketch <svg viewBox="0 0 600 380">…</svg>] starts each sentence, raw SVG in the tag (no fences, no "]"); Atticus redraws it by hand, stroke by stroke, on a dark card. Every sketch stays on the card under the next, so plan the whole figure first in one frame: step 1 is its title, <text x="30" y="50" font-size="34" fill="#f4f4f5">"the question"</text>, and the main outline only (a bicycle: its two wheels); each later sketch adds only the next part in its true place on that same figure (then the frame, then the chain), never a redraw, a second picture, a zoomed copy or another title. Real silhouettes from ellipses and paths, back to front, soft fills (#cbd5e1 #bbf7d0 #bfdbfe #fde68a #fecaca #6b7280) with light outlines (stroke #e5e7eb width 2.5-3); arrows: a curved path plus a two-line head; names in pastel boxes (dark text) or light <text font-size="22">, in clear space beside their part (y 300-370 or the side margins), never on a part or an earlier name. Under 3KB each; no images, scripts, styles or gradients.
-- Depth (an organ, molecule, machine, structure) or they ask for 3D: [DRAW:3d {{json}}]. Use a built-in exact figure when one fits, never your own: {{"model":"heart"}} (sets chambers ventricles atria aorta pulmonary veins cavae valves flow outside), {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, and p pi for C2H4 C2H2), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs). Anything else is not built in: draw it yourself from parts, with its real shape and true numbers (lengths, angles, proportions); unsure of them, look them up first (--search, --read). Sentence by sentence, "show":[sets or ids] adds only what that sentence names: {{"title":"Heart","model":"heart","show":["chambers"]}} · {{"show":["aorta","pulmonary"]}} · {{"show":["flow"],"xray":["outside"]}} · {{"solid":true,"view":"front"}}; sp³: {{"title":"sp³ hybrid orbitals","molecule":"CH4","show":["center","orbitals"]}} · {{"show":["atoms","bonds","s"]}} · {{"show":["angle"]}}. Else build it, the first tag (with "title") the rough body, each later one the 1-4 parts it names. Part: {{"id","shape","size","at":[x,y,z],"turn":[x,y,z]°,"color","group","label","xray":true}}. Shapes, size: blob [smooth 0.2-1]+"balls":[[x,y,z,rx,ry,rz]…] (ellipsoids melted into one smooth body: organs, hulls, animals), lathe [scale]+"profile":[[radius,y]…] turned about y (nozzles, bottles), tube [r]+"path":[[x,y,z]…]+"radii" to taper (vessels, pipes, limbs), extrude [depth]+"outline":[[x,y]…] (wings, plates), ellipsoid [rx,ry,rz], capsule [r,len], cylinder/cone [r,h], torus [R,r], box [w,h,d], sphere [r]. Units -5..5, y up, front faces +z. Colors carry meaning: red orange yellow green teal blue navy purple pink peach skin bone brown silver gray dark white. Arrows: {{"path":[[x,y,z]…],"label","color","kind":"flow" or "thrust"}} along the real route. Later tags also: "move":[{{"id","to","turn"}}], "hide":[id], "focus":id, "xray"/"solid":[ids], "view":"front|back|left|right|top", "photo":"Wikipedia title" (a real photo beside it, once). Give each part its true silhouette, never a plain ball or box. About something on screen: [DRAW:about …] first. Under 30 parts; one JSON line; short labels on main parts.
+- Depth (organ, molecule, machine) or they ask for 3D: [DRAW:3d {{json}}] on a 3D card. A new model: the first tag is a brief, never code; a builder writes the model from it (about a minute) while you talk: {{"title":"Human heart","build":"anatomical heart from the front, solid: ventricles (ids lv rv) and atria (la ra), aorta arch with 3 branches (aorta), pulmonary trunk (pa), venae cavae (svc ivc); blood moves blue in, red out, unlabeled"}}: the subject and view, each part with its id and name (at most 8 named), what moves. Its sentence is 2-3 sentences about the subject. Then, as the model is up, one sentence per part, each starting with {{"focus":id}} (also "xray"/"solid":[ids], "hide":[id], "move":[{{"id","to","turn"}}], "view":"front|back|left|right|top"). Small additions to the model on the card: "code", a JSON string (single quotes inside), a function body given THREE, add(id, object, label) (label: a 1-3 word name the card writes beside it: never draw text), get(id), scene, onFrame((t, dt) => …) and S; no document, canvas, textures, fonts, loaders, network, timers or backticks: {{"code":"const s = new THREE.Mesh(…); add('spark', s, 'Spark');","focus":"spark"}}. Never say you show or drew something without its tag. Exact chemistry is built in: {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, p pi (C2H4 C2H2)), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs); "show":[sets] adds what each sentence names. A "photo":"Wikipedia title" tapes a real photo beside it. About something on screen: [DRAW:about …] first.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part; a label names a main part once (never "Bond" on every line), a molecule or orbital is 3D, never :card marks. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen: before the first card tag name it, [DRAW:about image 1] from the screen's Regions list, else [DRAW:beside x1,y1 x2,y2] in picture pixels; the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
 Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
@@ -7882,9 +7882,11 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
                     if receipt: TURN.setdefault('attempt_usage', []).append(receipt)
                 reply, cost = without_handoff_line(managed_reply or result), total if type(total) in (int, float) else 0
                 if inline and not managed_reply:
+                    inline.wait_build()   # a new 3D model is still being built: its explanation waits for it, as it was spoken
                     answer, drawn = inline.feed(result, final=True)
                     if inline.walkthrough and not result_error and wait_commit(): announce_guide()
                     reply = without_handoff_line(answer)
+                    if not result_error and inline.claims_unshown(reply): say('✎', json.dumps({'clear': True}))   # never the last subject under its words
                     run.guide = inline.walkthrough
                     if run.guide: run.guide['target'] = inline.target or (inline.snapshot or {}).get('target')
                     if drawn and not drew and not result_error and wait_commit():
@@ -8923,10 +8925,18 @@ def _short(label, limit):
 def _draw_end(raw, final=False):
     """Where the [DRAW:…] tag at raw[0] ends: balanced brackets first; a label with an unclosed one ("[0, 1)") ends at
     the first "]" before a space once 60 more characters (or a line) have arrived. None while it may still be arriving."""
-    depth = 0
+    depth, quoted, escaped = 0, False, False
+    json_body = bool(re.match(r'\[\s*DRAW\s*:\s*3d\s*\{', raw, re.I))   # a 3D tag's JSON: brackets inside its strings (code) don't count
     for i, c in enumerate(raw):
+        if quoted:
+            if escaped: escaped = False
+            elif c == '\\': escaped = True
+            elif c == '"': quoted = False
+            continue
+        if c == '"' and json_body: quoted = True; continue
         depth += (c == '[') - (c == ']')
         if c == ']' and depth == 0: return i + 1
+    if json_body and not final: return None   # still inside its JSON
     close = _DRAW_CLOSE.search(raw)
     if close and (final or len(raw) - close.end() > 60 or '\n' in raw[close.end():]): return close.end()
     if final and raw.rstrip().endswith(']'): return len(raw.rstrip())
@@ -8949,6 +8959,7 @@ def _drawing_parts(raw, final=False):
         if end is None: arriving = True; break
         tags.append(raw[start.start():start.start() + end]); pos = start.start() + end
         if tags[-1][1:-1].strip().upper() == 'DONE': chunks.append(''); break
+        if '`' in tags[-1]: plain = plain[:pos] + _code_mask(raw[pos:])   # a backtick in a tag's code is not the start of inline code after it
     return chunks, tags, arriving
 
 
@@ -8964,7 +8975,8 @@ def sketch_svg(body):
 
 
 # [DRAW:3d {json}]: a 3D scene on the card (ui/scene3d.html). The first tag of an answer builds it; each later one is a step
-# that adds parts and arrows, moves or hides parts by id. Small checked JSON, never Three.js code: fast and hard to break.
+# that adds parts and arrows, moves or hides parts by id. Built-in figures and shapes are checked JSON; anything else is the
+# model's own Three.js in "code", which only the card page's sandbox runs (a Web Worker with no page, app or network).
 _SCENE_SHAPES = {'box': 3, 'cylinder': 2, 'cone': 2, 'sphere': 1, 'tube': 1, 'extrude': 1,   # how many sizes each takes
                  'ellipsoid': 3, 'capsule': 2, 'torus': 2, 'lathe': 1, 'blob': 1}
 # Solid illustration colours (they read on any desktop and carry meaning: red oxygenated blood, navy the rest).
@@ -9336,11 +9348,8 @@ def scene3d(body, active=None):
     """One [DRAW:3d …] tag's JSON, checked and normalized; parts or arrows that can't be drawn are dropped. None when
     nothing usable is left. active: the built-in figure already on the card ({"model":"heart"}…), for a later step
     that only says what to "show"."""
-    text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
-    if not text.startswith('{') or len(text) > 30000: return None   # a whole skeleton or jet is a long line
-    try: data, _ = json.JSONDecoder().raw_decode(text)
-    except ValueError: return None
-    if not isinstance(data, dict): return None
+    data = _scene_json(body)
+    if data is None: return None
     out, ids, spec = {}, set(), None
     if named := scene_builtin(data):   # a built-in figure: its exact parts go in, through the same checks
         built, spec = named
@@ -9413,7 +9422,43 @@ def scene3d(body, active=None):
     elif solid := [h for h in (data.get('solid') or [])[:40] if isinstance(h, str) and _SCENE_ID.fullmatch(h)]: out['solid'] = solid
     if str(data.get('view', '')).lower() in _SCENE_VIEWS: out['view'] = str(data['view']).lower()
     if photo := _scene_label(data.get('photo')): out['photo'] = photo   # a Wikipedia title: its picture is taped beside the model
-    return out if any(k in out for k in ('parts', 'arrows', 'move', 'hide', 'focus', 'xray', 'solid', 'view', 'photo')) else None
+    if isinstance(data.get('code'), str) and data['code'].strip() and len(data['code']) <= SCENE_CODE_MAX:
+        out['code'] = data['code'].strip()   # the model's own Three.js: run in the card page's sandbox (ui/scene3d.html sandboxMain)
+    elif isinstance(data.get('build'), str) and data['build'].strip() and out.get('title') and not spec:
+        out['build'] = ' '.join(data['build'].split())[:SCENE_BRIEF_MAX].rstrip()   # a new model: Opus writes its code (scene_build) while the answer talks
+    return out if any(k in out for k in ('parts', 'arrows', 'move', 'hide', 'focus', 'xray', 'solid', 'view', 'photo', 'code', 'build')) else None
+
+
+_CLAIMS_DRAWING = re.compile(r"\b(?:here'?s|here is|i'?ve (?:drawn|made|built)|i drew|i'?m showing|showing|take a look at|you can see)\b[^.?!]{0,90}"
+                             r"\b(?:3d|model|diagram|cutaway|drawing|sketch|cross[- ]section)\b", re.I)
+SCENE_BRIEF_MAX = 3000   # what the answer asks the builder for: the subject, the view, each part with its id and name, what moves
+
+
+SCENE_CODE_MAX = 40000   # one step's code; the page stops a step that runs over 8 s
+
+
+def _scene_json(body):
+    """A [DRAW:3d …] tag's JSON object, or None. Literal newlines in its strings are allowed: code is easier to write so."""
+    text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
+    if not text.startswith('{') or len(text) > SCENE_CODE_MAX + 6000: return None
+    try: data, _ = json.JSONDecoder(strict=False).raw_decode(text)
+    except ValueError: return None
+    return data if isinstance(data, dict) else None
+
+
+def scene3d_why(body, active=None):
+    """Why a [DRAW:3d …] tag drew nothing, in words the model can act on next time."""
+    text = re.sub(r'^\s*3d\b\s*', '', body, flags=re.I).strip()
+    if len(text) > SCENE_CODE_MAX + 6000: return f'too long ({len(text)} characters): split it over more steps'
+    try: data, _ = json.JSONDecoder(strict=False).raw_decode(text)
+    except ValueError as e: return f'not valid JSON ({e.msg} at character {e.pos})'
+    if not isinstance(data, dict): return 'not a JSON object'
+    if isinstance(data.get('code'), str) and len(data['code']) > SCENE_CODE_MAX: return f'its code is over {SCENE_CODE_MAX} characters: split it over more steps'
+    for key in ('molecule', 'atom', 'model'):
+        if data.get(key) and not scene_builtin({key: data[key]}):
+            return f'{key} {json.dumps(data[key], ensure_ascii=False)} is not built in: draw it with "code"'
+    if 'show' in data and not (scene_builtin(data) or isinstance(active, dict) and scene_builtin(active)): return '"show" needs a built-in figure on the card'
+    return 'nothing in it could be drawn'
 
 
 def scene_photo(title):
@@ -9601,17 +9646,204 @@ def last_card():
         with open(os.path.join(DIR, CARD_LAST)) as f: last = json.load(f)
         if time.time() - last['time'] < 600:
             return {'layers': [l for l in last.get('layers') or [] if isinstance(l, dict)][-24:],
-                    'tags': [t for t in last.get('tags') or [] if isinstance(t, str)][-24:]}
+                    'tags': [t for t in last.get('tags') or [] if isinstance(t, str)][-24:], 'errors': [e for e in last.get('errors') or [] if isinstance(e, str)]}
     except (OSError, ValueError, KeyError, TypeError): pass
-    return {'layers': [], 'tags': []}
+    return {'layers': [], 'tags': [], 'errors': []}
 
 
-def save_card(layers, tags):
+def save_card(layers, tags, errors=()):
     try:
         path = os.path.join(DIR, CARD_LAST); tmp = path + '.tmp'
-        with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers, 'tags': tags}, f)
+        with open(tmp, 'w') as f: json.dump({'time': time.time(), 'layers': layers, 'tags': tags, 'errors': list(errors)[-6:]}, f)
         os.replace(tmp, path)
+        if not layers and not tags:   # a new card: the page's failures on the old one are history
+            try: os.remove(os.path.join(DIR, CARD_ERRORS))
+            except OSError: pass
     except OSError: pass
+
+
+CARD_ERRORS = 'scene3d-errors.json'   # steps whose code failed in the card page (Atticus.app writes it)
+
+
+def card_errors(last):
+    """What did not draw on the last card, its own reasons: dropped tags (here) and code that failed in the page (the app)."""
+    out = [e for e in last.get('errors') or [] if isinstance(e, str)]
+    try:
+        with open(os.path.join(DIR, CARD_ERRORS)) as f: page = json.load(f)
+        out += [f'a step\'s code failed: {e["error"]}' + (f' (code starting {json.dumps(e["code"][:60], ensure_ascii=False)})' if e.get('code') else '')
+                for e in page if isinstance(e, dict) and isinstance(e.get('error'), str) and time.time() - float(e.get('time', 0)) < 600][-4:]
+    except (OSError, ValueError, TypeError): pass
+    return [_short(e, 300) for e in out][-6:]
+
+
+_CODE_ADD = re.compile(r'''\badd\(\s*(['"])([A-Za-z0-9_-]{1,24})\1\s*,''')
+
+
+def code_parts(code):
+    """The parts a model's three.js adds, as (id, name): add('id', mesh, 'Name'). The name is the call's last argument when
+    it is a plain string; the call's own brackets are matched, so new THREE.Mesh(g, m) inside it is skipped over."""
+    out = []
+    for found in _CODE_ADD.finditer(code or ''):
+        depth, quote, args, start = 0, None, [], found.end()
+        for i in range(found.end(), min(len(code), found.end() + 2000)):
+            c = code[i]
+            if quote:
+                if c == quote and code[i - 1] != '\\': quote = None
+            elif c in '\'"`': quote = c
+            elif c in '([{': depth += 1
+            elif c in ')]}':
+                if depth == 0: args.append(code[start:i]); break
+                depth -= 1
+            elif c == ',' and depth == 0: args.append(code[start:i]); start = i + 1
+        name = re.fullmatch(r'''\s*(['"])([^'"\n]{1,40})\1\s*''', args[-1]) if len(args) >= 2 else None
+        out.append((found[2], name[2] if name else ''))
+    return out
+
+
+def scene_code_key(code):
+    """A step's code named as the card page names it (codeKey in ui/scene3d.html): its length and first 80 characters, in
+    JavaScript's UTF-16 units, so an emoji counts as the page counts it."""
+    units = code.encode('utf-16-le')
+    return f'{len(units) // 2}:{units[:160].decode("utf-16-le", "ignore")}'
+
+
+SCENE_BUILT = 'scene3d-built.json'   # the last freeform model the card built or failed, with a PNG of it (Atticus.app writes it)
+SCENE_FIX_SECS = 180   # the second look's own call (it runs after the answer, in its own process)
+
+
+def scene_fix_on():
+    """Settings › 3D second look (on by default): Claude only, and only when the app shows the card."""
+    return os.environ.get('ATTICUS_UI') == '1' and client() == 'claude' and bool(pref('sceneSecondLook', True))
+
+
+def scene_built(key, started, secs=30):
+    """What the card said about this step's code: {"error"} or {"shot": PNG path}; None when it never said."""
+    path, end = os.path.join(DIR, SCENE_BUILT), time.monotonic() + secs
+    while time.monotonic() < end:
+        try:
+            with open(path) as f: got = json.load(f)
+            if isinstance(got, dict) and got.get('key') == key and float(got.get('time', 0)) >= started - 5: return got
+        except (OSError, ValueError, TypeError): pass
+        time.sleep(0.25)
+    return None
+
+
+SCENE_BUILD_SECS = 240   # Opus writing a whole model: usually 40-90 s
+SCENE_BUILD_MAX = 90000
+
+SCENE_BUILD_SYSTEM = (
+    'You build accurate, good-looking 3D teaching models in three.js r160 for Atticus\'s 3D card. Reply with only the code in one ```js '
+    'block: the body of a function given THREE, add(id, object, label), get(id), S, scene and onFrame. add puts one real part in the scene (a Mesh, '
+    'Line or Group) under that id; label is the 1-3 word name the card writes beside it on a line (never draw text). scene already has soft studio '
+    'light, reflections and shadows: add a light only as an effect (a spark, a glow). onFrame((t, dt) => {...}) runs every frame: move parts so the '
+    'thing works (strokes, rotation, a beat, flow). Model it like a museum cutaway model, 10000-18000 characters of clear code (short comments): every '
+    'real part at its true shape, proportion and place (custom geometry, LatheGeometry, TubeGeometry along curves, ExtrudeGeometry with holes and '
+    'bevels, merged parts; never a few plain boxes and cylinders), parts meeting where they join, real, clearly different colors. Parts are solid '
+    '(MeshStandardMaterial, metalness at most 0.7): see-through only for glass, a lens or a casing meant to be seen into, never depthWrite false on '
+    'a whole body. To show inside, clip the casing with clippingPlanes [new THREE.Plane(new THREE.Vector3(0,0,-1),0)] and add each clipped mesh '
+    'twice, the second a MeshBasicMaterial in a section color with side THREE.BackSide, so cut faces read solid. Names: use exactly the ids and '
+    'names the brief gives; at most 8 labels, the main parts; label only parts that stay put or move in place (a piston, a valve), never a moving '
+    'particle, bead or stream (add those unlabeled). About 6 units across, centred, y up, front +z (the camera looks from the front, a little '
+    'above). No document, window, canvas, textures, fonts, loaders, network, timers, imports or console.')
+
+
+def scene_build(title, brief, model='opus'):
+    """A whole new model's three.js from Opus, as its own job (not squeezed into the spoken answer); None when it can't."""
+    if client() != 'claude': return None
+    ask = f'Build: {title}\n\nWhat it must show (from the explanation that will point at it):\n{brief}'
+    result = _scene_call(SCENE_BUILD_SYSTEM, [{'type': 'text', 'text': ask}], model, 'low', SCENE_BUILD_SECS)
+    found = re.search(r'```(?:js|javascript)?[ \t]*\n(.*?)```', result or '', re.S)
+    code = found[1].strip() if found else ''
+    return code if code and len(code) <= SCENE_BUILD_MAX and _CODE_ADD.search(code) else None
+
+
+def _scene_call(system, content, model, effort, secs):
+    """One Claude turn with no tools: its text, or '' on any failure."""
+    try:
+        p = subprocess.Popen(['claude', '-p', '--model', model, '--effort', effort, '--system-prompt', system,
+                              '--tools', '', '--setting-sources', '', '--settings', '{"disableAllHooks":true}',
+                              '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands',
+                              '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+                             stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
+                             cwd=tempfile.gettempdir(), start_new_session=True, env={**os.environ, **no_plugins(), **server()})
+    except OSError:
+        return ''
+    try: out, _ = p.communicate(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}}) + '\n', timeout=secs)
+    except subprocess.TimeoutExpired:
+        stop_claude(p); return ''
+    result = ''
+    for line in out.splitlines():
+        try: row = json.loads(line)
+        except ValueError: continue
+        if isinstance(row, dict) and row.get('type') == 'result' and not row.get('is_error') and isinstance(row.get('result'), str): result = row['result']
+    return result
+
+
+SCENE_FIX = 'scene3d-fix.json'   # the second look's fixed code for the card on screen (Atticus.app polls it, then deletes it)
+
+
+def start_scene_fix(title, code):
+    """The second look, in its own process: the answer ends now and the card updates by itself when the fix is ready."""
+    try:
+        job = os.path.join(DIR, f'scene3d-job-{uuid.uuid4().hex[:10]}.json')
+        with open(job, 'w') as f: json.dump({'title': title, 'code': code, 'started': time.time()}, f)
+        subprocess.Popen([sys.executable, ME, '--scene-fix', job], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True, env={k: v for k, v in os.environ.items() if k != 'ATTICUS_ASK'})
+    except OSError: pass
+
+
+def scene_fix_job(job):
+    """--scene-fix: wait for the card to build the code, look at it once, and leave fixed code for the app and the next follow-up."""
+    try:
+        with open(job) as f: spec = json.load(f)
+    except (OSError, ValueError): return
+    finally:
+        try: os.remove(job)
+        except OSError: pass
+    code, key = spec['code'], scene_code_key(spec['code'])
+    built = scene_built(key, float(spec.get('started', time.time())), 60)
+    if not built: return
+    fixed = scene_fix(spec.get('title', ''), code, built.get('error'), built.get('shot'))
+    if not fixed: return
+    last = last_card()
+    if any(l.get('code') == code for l in last['layers']):
+        save_card([{**l, 'code': fixed} if l.get('code') == code else l for l in last['layers']], last['tags'], last['errors'])
+    tmp = os.path.join(DIR, SCENE_FIX + '.tmp')
+    with open(tmp, 'w') as f: json.dump({'key': key, 'code': fixed, 'time': time.time()}, f)
+    os.replace(tmp, os.path.join(DIR, SCENE_FIX))
+
+
+SCENE_FIX_SYSTEM = (
+    'You check and fix 3D models that you wrote in three.js r160 for Atticus\'s 3D card. The code is a function body given THREE, '
+    'add(id, object, label) (one real part; label: a 1-3 word name the card writes beside it), get(id), scene (studio light and reflections are in), '
+    'onFrame((t, dt) => ...) (every frame, for motion) and S. No document, canvas, textures, fonts, loaders, network, timers or backticks. '
+    'A cutaway clips the casing with clippingPlanes and draws it again in a section color with side THREE.BackSide. About 6 units wide, centred, y up, front +z.')
+
+
+def scene_fix(title, code, error=None, shot=None, model=None):
+    """One look at the model the card drew (its picture) or at why it failed: the whole fixed code, or None when it is right."""
+    if client() != 'claude': return None
+    content = []
+    if error:
+        ask = (f'Your three.js for the 3D model "{title}" failed on the card with: {error}\n\nFix it. Reply with the whole corrected code in one '
+               f'```js block and nothing else.\n\nThe code:\n{code}')
+    else:
+        try:
+            with open(shot, 'rb') as f: png = f.read()
+        except (OSError, TypeError): return None
+        if not png.startswith(b'\x89PNG') or len(png) > 12_000_000: return None
+        content.append({'type': 'image', 'source': {'type': 'base64', 'media_type': 'image/png', 'data': base64.b64encode(png).decode()}})
+        ask = (f'This picture is how your three.js model "{title}" came out on the card (anything you clipped is cut away on purpose; the names are '
+               'written beside it later). Compare it with the real thing, part by part: parts missing, floating apart or sunk into each other, wrong '
+               'proportions or places, shapes that came out broken or inside out, a cutaway that hides what matters, colors that make parts hard to tell '
+               'apart, motion that is wrong. If it is right, reply only OK. Otherwise reply with the whole improved code in one ```js block and nothing '
+               f'else; keep every add() id and name that is still right.\n\nThe code:\n{code}')
+    content.append({'type': 'text', 'text': ask})
+    result = _scene_call(SCENE_FIX_SYSTEM, content, model or 'opus', 'medium', SCENE_FIX_SECS)
+    found = re.search(r'```(?:js|javascript)?[ \t]*\n(.*?)```', result, re.S)
+    fixed = found[1].strip() if found else ''
+    if not fixed or fixed == code.strip() or len(fixed) > SCENE_BUILD_MAX or not _CODE_ADD.search(fixed): return None
+    return fixed
 
 
 def card_note():
@@ -9631,6 +9863,7 @@ def card_note():
         for l in last['layers']:
             for part in l.get('parts') or []:
                 if isinstance(part, dict) and part.get('id'): parts[part['id']] = part.get('label') or ''
+            for pid, name in code_parts(l.get('code')): parts[pid] = name   # code parts: add('id', mesh, 'Name')
             hidden.update(h for h in l.get('hide') or [] if isinstance(h, str))
         named = ', '.join(f'{i} ({n})' if n else i for i, n in parts.items() if i not in hidden)
         bits.append(f'3D "{title}"' + (f', part ids: {_short(named, 500)}' if named else ''))
@@ -9639,7 +9872,10 @@ def card_note():
         title = re.search(r'<text\b[^>]*>([^<]{1,60})</text>', sketches[0])
         bits.append('a sketch' + (f' "{" ".join(title[1].split())}"' if title else '') + f' in {len(sketches)} layer{"s" if len(sketches) > 1 else ""}')
     if marks := len(last['tags']) - len(sketches): bits.append(f'{marks} :card mark tag{"s" if marks > 1 else ""}')
-    if not bits: return ''
+    failed = card_errors(last)
+    if not bits and not failed: return ''
+    if failed:   # said plainly, so the model fixes it instead of saying it drew
+        bits.append('THESE DID NOT DRAW (they are not on the card): ' + ' | '.join(failed) + '. If they ask about it, say so, and redraw them with [DRAW:add] and corrected tags')
     layout = ''
     if sketches and sum(map(len, sketches)) <= 3500:   # its own SVG: new strokes go in the same frame, in clear space, not over it
         layout = ' Its sketches so far, in order: ' + ' '.join(re.sub(r'\s+', ' ', t[t.find('<svg'):t.rfind('</svg>') + 6]) for t in sketches) + '.'
@@ -9658,7 +9894,11 @@ class InlineDrawing:
         self.walkthrough, self.card, self.subject = None, None, None
         self.base_tags, self.base_layers, self.layers, self.tags = [], [], [], []   # this answer's card, kept for a follow-up
         self.card_tags = set()   # tags drawn on the card in its own units: their repeated names are dropped
+        self.errors = []   # this answer's tags that drew nothing, with why: the next prompt says so
         self.wiped = 0   # the clear count the app was last told to take the card down for
+        self.fixes, self.last_steps = {}, []   # built code by its step's key (scene_code_key of the brief), the steps last sent
+        self.build = None   # the new model being built: {'key', 'done' (Event), 'thread'}; the steps after it wait for it
+        self.lock = threading.RLock()
 
     def screens(self):
         if self.snapshot is None:
@@ -9670,8 +9910,15 @@ class InlineDrawing:
     def shapes(self, tag):
         """One tag's shapes in Quartz points; the ones that can't be drawn are dropped."""
         if tag not in self.cache:
-            parsed, mappings, kept = parse_draw(tag, self.active_builtin()), self.screens(), []
+            active = self.active_builtin()
+            parsed, mappings, kept = parse_draw(tag, active), self.screens(), []
             log_draw_source('tag', tag, isinstance(parsed, dict) and bool(parsed.get('wait')))
+            if parsed is None and (body := re.match(r'\[\s*DRAW\s*:\s*(3d\b.*)\]\s*$', tag, re.I | re.S)) and not self.replaying:
+                why = scene3d_why(body[1], active)
+                head = re.search(r'"(?:title|molecule|model|atom)"\s*:\s*"([^"]{1,40})"', tag)
+                self.errors.append(f'a 3D step{" (" + head[1] + ")" if head else ""} was dropped: {why}')
+                if self.scene_started or self.scene_mode == 'clear': save_card(self.layers, self.tags, self.errors)
+                else: last = last_card(); save_card(last['layers'], last['tags'], self.errors)   # the card a follow-up builds on stays
             if parsed in ('add', 'clear') and not self.scene_started and self.scene_mode is None: self.scene_mode = parsed
             if isinstance(parsed, dict) and ('beside' in parsed or 'about' in parsed):
                 if self.card is None and self.subject is None and mappings:   # only before the card is placed
@@ -9708,7 +9955,7 @@ class InlineDrawing:
                 if kept and not self.replaying and all(s['kind'] != 'scene3d' for s in parsed['shapes']):   # kept for a follow-up's [DRAW:add]
                     self.tags.append(tag)
                     while len(self.tags) > 24 or len(self.tags) > 1 and sum(map(len, self.tags)) > 120000: self.tags.pop(0)
-                    save_card(self.layers, self.tags)
+                    save_card(self.layers, self.tags, self.errors)
             elif isinstance(parsed, dict) and parsed['screen'] != 'card' and mappings:
                 named = next((n for n, m in mappings.items() if m.get('name') == os.environ.get('ATTICUS_SCREEN')), None)
                 n = str(parsed['screen'] or named or min(mappings, key=int))
@@ -9738,10 +9985,11 @@ class InlineDrawing:
             self.layers, self.tags = last['layers'], last['tags']
             if three is None: self.base_tags = list(self.tags)   # its sketches and marks are drawn again under the first step
             else: self.base_layers = list(self.layers)
-        else: save_card([], [])
+        else: save_card([], [], self.errors)
 
     def active_builtin(self):
         """The built-in 3D figure this answer (or the card it builds on) last drew: a step may only say what to show."""
+        if not self.scene_started and self.scene_mode == 'clear': return None   # cleared: the old card's figure is gone
         layers = self.layers if self.scene_started else last_card()['layers']
         return next((l['builtin'] for l in reversed(layers) if isinstance(l.get('builtin'), dict)), None)
 
@@ -9763,13 +10011,71 @@ class InlineDrawing:
             return {**l, 'photo': found} if found else {k: v for k, v in l.items() if k != 'photo'}
         if not self.three_started:
             self.three_started = True
-            if self.base_layers and len(json.dumps(self.base_layers)) + len(text) <= 50000:
+            if self.base_layers and len(json.dumps(self.base_layers)) + len(text) <= 400000:   # code-built models are long
                 text = json.dumps({'base': [pictured(l) for l in self.base_layers], **pictured(layer)}, separators=(',', ':'))
             else: self.layers = []   # nothing of an older model stays under a new one
         if 'base' not in json.loads(text) and isinstance(layer.get('photo'), str): text = json.dumps(pictured(layer), separators=(',', ':'))
         self.layers = (self.layers + [layer])[-24:]
-        save_card(self.layers, self.tags)
+        save_card(self.layers, self.tags, self.errors)
+        if not self.replaying and layer.get('title'):
+            if isinstance(layer.get('build'), str) and self.build is None:
+                self.build = {'key': scene_code_key(layer['build']), 'done': threading.Event()}
+                self.build['thread'] = threading.Thread(target=self.build_model, args=(layer,), daemon=True)
+                self.build['thread'].start()
+            elif isinstance(layer.get('code'), str) and scene_fix_on(): start_scene_fix(layer['title'], layer['code'])
         return text
+
+    def build_model(self, layer):
+        """The new model's code from Opus, by itself (scene_build); it takes the brief's place on the card and the steps after it go on."""
+        key = self.build['key']
+        try:
+            code = scene_build(layer['title'], layer['build'])
+            with self.lock:
+                self.fixes[key] = code or ''   # '' : it could not be built; the card says so and the answer goes on
+                self.layers = [{**l, 'code': code} if isinstance(l, dict) and l.get('build') == layer['build'] and code else l for l in self.layers]
+                if not code: self.errors.append(f'the 3D model "{layer["title"]}" could not be built')
+                save_card(self.layers, self.tags, self.errors)
+                steps = list(self.last_steps)
+            log_draw_source('scene_built', f'{layer["title"]}: {len(code or "")} chars')
+            if steps and (payload := self.payload(steps)): say('✎', json.dumps(payload, ensure_ascii=False))
+            if code and scene_fix_on(): start_scene_fix(layer['title'], code)
+        finally:
+            self.build['done'].set()
+
+    def claims_unshown(self, reply):
+        """The reply says it shows a model or diagram but drew nothing (10:43 Dec 13: "Here's a 3D cutaway of the eye" over the heart).
+        The old card comes down, and the next prompt hears why, so it draws it with a tag."""
+        if self.scene_started or self.card_tags or not _CLAIMS_DRAWING.search(reply or ''): return False
+        last = last_card()
+        if not last['layers'] and not last['tags']: return False
+        save_card([], [], [f'your answer "{_short(reply, 90)}" said it showed something but had no drawing tag, so nothing was drawn'])
+        return True
+
+    def building(self):
+        return self.build is not None and not self.build['done'].is_set()
+
+    def wait_build(self, secs=None):
+        if self.build: self.build['done'].wait(SCENE_BUILD_SECS + 10 if secs is None else secs)
+
+    def with_fixes(self, steps):
+        """Each fixed step's code rides after it as {"redo": key, "code"}: the page puts it in the step's place."""
+        if not self.fixes: return steps
+        out = []
+        for step in steps:
+            shapes = []
+            for shape in step['shapes']:
+                shapes.append(shape)
+                if shape.get('kind') != 'scene3d': continue
+                try: layer = json.loads(shape['text'])
+                except (ValueError, TypeError): continue
+                for l in [*(layer.get('base') or []), layer]:
+                    if not isinstance(l, dict): continue
+                    src = l.get('code') if isinstance(l.get('code'), str) else l.get('build') if isinstance(l.get('build'), str) else None
+                    if src is None or (key := scene_code_key(src)) not in self.fixes: continue
+                    fixed = self.fixes[key]
+                    shapes.append({**shape, 'text': json.dumps({'redo': key, 'code': fixed} if fixed else {'redo': key, 'failed': True}, separators=(',', ':'))})
+            out.append({**step, 'shapes': shapes})
+        return out
 
     def card_frame(self, scale=1):
         """The card in Quartz points, Plip's spot: centred near the top of the Request screen, at most 600x380 (a 3D
@@ -9810,7 +10116,7 @@ class InlineDrawing:
         if self.target is None:   # a card needs no window under it
             try: self.target = (self.snapshot or {}).get('target') or ({'pid': os.getpid(), 'windowID': '1', 'windowFrame': self.card} if self.card else draw_target())
             except (OSError, ValueError, subprocess.TimeoutExpired): self.target = False; report_error('guide', stage='target')
-        return {'steps': steps, 'teaching': True, 'target': self.target, 'state': hands_state(), 'guide': f'{self.guide}-{self.clears}', **({'card': self.card} if self.card else {}),
+        return {'steps': self.with_fixes(steps), 'teaching': True, 'target': self.target, 'state': hands_state(), 'guide': f'{self.guide}-{self.clears}', **({'card': self.card} if self.card else {}),
                 **({'keepOut': keep} if self.card and (keep := ([self.subject[0]] if self.subject else []) + [r for r in self.kept(self.card_display) if not self.subject or r != list(self.subject[0])][:8]) else {}),
                 **({'cancelFile': os.path.join(os.environ['ATTICUS_ASK'], 'guide-cancelled')} if os.environ.get('ATTICUS_ASK') else {})} if self.target else None
 
@@ -9852,7 +10158,9 @@ class InlineDrawing:
                     named.add(key)
                 kept.append(s)
             return kept
+        held = False   # a new model is being built: the sentences after its intro wait for it, so they explain what is there
         for n, (before, group, caption) in enumerate(groups):
+            if held: out = before; break
             if any(_draw_clear(tag) for tag in group): clears += 1; drew_before = drew_before or bool(steps); steps, befores = [], []; named = set()
             marks = [s for tag in group for s in unnamed(tag)][:40]
             if marks and self.base_tags and self.first_card_tag in group and (room := 40 - len(marks)) > 0:
@@ -9866,7 +10174,9 @@ class InlineDrawing:
                 hit = _click_area([s for tag in group if not _DRAW_CARD_KIND.match(tag) and isinstance(p := parse_draw(tag), dict) and p.get('wait') for s in self.shapes(tag)], [m['frame'] for m in self.screens().values()])
                 steps.append({'say': _short(say, 1000) or 'Look here.', 'shapes': marks, **({'wait': True, 'hit': hit} if hit else {})}); befores.append(before)
             out = before + caption
+            if self.building() and any('"build"' in tag for tag in group): held = True
         if clears != self.clears: self.clears, self.sent = clears, []
+        self.last_steps = steps
         old = min(len(self.sent), len(steps))
         events = [(None, self.payload(steps[:old]))] if old and [s['say'] for s in steps[:old]] != self.sent[:old] else []
         # [DRAW:clear] with nothing drawn after it sent nothing, so the last card stayed up and was saved as still there
@@ -9874,7 +10184,7 @@ class InlineDrawing:
         if clears and self.wiped != clears and (not drew_before or final and not steps):
             self.wiped = clears
             events.insert(0, (None, {'clear': True}))
-            if not steps: self.layers, self.tags = [], []; save_card([], [])
+            if not steps: self.layers, self.tags = [], []; save_card([], [], self.errors)
         events += [(befores[i], self.payload(steps[:i + 1])) for i in range(old, len(steps))]
         self.sent = [s['say'] for s in steps] + self.sent[len(steps):]
         return out, [(before, payload) for before, payload in events if payload]
@@ -11132,6 +11442,8 @@ def main():
         return
     if args == ['--gate']:
         return gate()
+    if len(args) == 2 and args[0] == '--scene-fix':
+        return scene_fix_job(args[1])
     if args == ['--models']:
         return print(json.dumps(models()))
     if args == ['--codex-models']:   # Settings → Intelligence's Codex lists

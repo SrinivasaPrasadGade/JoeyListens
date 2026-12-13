@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Piston engine — plain three.js</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #1e1f23; overflow: hidden; font: 13px -apple-system, sans-serif; color: #ccc; }
+  #hud { position: absolute; left: 14px; bottom: 12px; }
+  #stroke { position: absolute; left: 14px; top: 12px; font-size: 18px; font-weight: 600; color: #eee; }
+</style>
+</head>
+<body>
+<div id="stroke"></div>
+<div id="hud">Plain three.js, nothing else. Drag to rotate, scroll to zoom, space to pause.</div>
+<script src="vendor/three.min.js"></script>
+<script>
+const W = () => innerWidth, H = () => innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(devicePixelRatio);
+renderer.setSize(W(), H());
+renderer.localClippingEnabled = true;
+renderer.shadowMap.enabled = true;
+document.body.appendChild(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x1e1f23);
+const camera = new THREE.PerspectiveCamera(35, W() / H(), 0.1, 100);
+
+scene.add(new THREE.HemisphereLight(0xffffff, 0x333340, 0.9));
+const key = new THREE.DirectionalLight(0xffffff, 1.1);
+key.position.set(4, 6, 8); key.castShadow = true; scene.add(key);
+const rim = new THREE.DirectionalLight(0x99aaff, 0.4);
+rim.position.set(-6, 3, -4); scene.add(rim);
+
+// ---- materials ------------------------------------------------------------
+// The cutaway: everything in the block is clipped at z = 0; the inside faces
+// show through as the red "cut" colour.
+const cut = [new THREE.Plane(new THREE.Vector3(0, 0, -1), 0)];
+const casing = new THREE.MeshStandardMaterial({ color: 0x8a8d93, metalness: 0.3, roughness: 0.6, clippingPlanes: cut, side: THREE.FrontSide });
+const casingCut = new THREE.MeshBasicMaterial({ color: 0xa8503f, clippingPlanes: cut, side: THREE.BackSide });
+const mat = (color, metal = 0.5, rough = 0.4) => new THREE.MeshStandardMaterial({ color, metalness: metal, roughness: rough });
+const steel = mat(0xc9ccd2, 0.7, 0.3), dark = mat(0x2a2c31, 0.4, 0.5), rodBlue = mat(0x3a5fa8, 0.3, 0.45);
+const intakeBlue = mat(0x4f8fdd, 0.2, 0.5), exhaustOrange = mat(0xf0a060, 0.2, 0.5), copper = mat(0xb5652d, 0.8, 0.35);
+const springGreen = mat(0x3fbf5f, 0.3, 0.4), white = mat(0xeeeeee, 0.1, 0.3);
+
+function cased(geom) {   // solid block piece with red section faces
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(geom, casing), new THREE.Mesh(geom, casingCut));
+  return g;
+}
+const lathe = (pts, seg = 64) => new THREE.LatheGeometry(pts.map(([x, y]) => new THREE.Vector2(x, y)), seg);
+const engine = new THREE.Group(); scene.add(engine);
+
+// ---- dimensions -----------------------------------------------------------
+const R = 0.45, L = 1.5, BORE = 0.6, PIST_UP = 0.35, PIST_DN = 0.4;
+const DECK = R + L + PIST_UP + 0.12;          // underside of the head
+
+// ---- cylinder with fins ---------------------------------------------------
+const wallIn = BORE + 0.02, wallOut = 0.82;
+engine.add(cased(lathe([[wallIn, 0.95], [wallOut, 0.95], [wallOut, DECK], [wallIn, DECK], [wallIn, 0.95]])));
+for (let i = 0; i < 8; i++) {
+  const y = 1.15 + i * 0.13;
+  engine.add(cased(lathe([[wallOut - 0.01, y], [1.15, y], [1.15, y + 0.06], [wallOut - 0.01, y + 0.06], [wallOut - 0.01, y]])));
+}
+
+// ---- crankcase: a rounded bowl ---------------------------------------------
+const bowl = [];
+for (let a = 0; a <= 1; a += 0.05) {   // outer profile, bottom up
+  const t = -Math.PI / 2 + a * Math.PI * 0.62;
+  bowl.push([0.02 + 1.15 * Math.cos(t), -0.15 + 1.15 * Math.sin(t)]);
+}
+bowl.push([wallOut, 0.95]);
+const inner = [];
+for (let a = 1; a >= 0; a -= 0.05) {
+  const t = -Math.PI / 2 + a * Math.PI * 0.6;
+  inner.push([0.02 + 1.0 * Math.cos(t), -0.15 + 1.0 * Math.sin(t)]);
+}
+engine.add(cased(lathe([[0, -1.3], ...bowl, [wallIn, 0.95], [wallIn, 0.75], ...inner, [0, -1.15]])));
+
+// ---- head with ports ---------------------------------------------------------
+const headTop = DECK + 0.95;
+const headGeom = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(-0.95, 0); s.lineTo(0.95, 0); s.lineTo(0.95, 0.95); s.lineTo(-0.95, 0.95); s.lineTo(-0.95, 0);
+  const h = new THREE.Path();   // cam chamber
+  h.moveTo(-0.8, 0.45); h.lineTo(0.8, 0.45); h.lineTo(0.8, 0.85); h.lineTo(-0.8, 0.85); h.lineTo(-0.8, 0.45);
+  s.holes.push(h);
+  const g = new THREE.ExtrudeGeometry(s, { depth: 1.6, bevelEnabled: false });
+  g.translate(0, DECK, -0.8);
+  return g;
+})();
+engine.add(cased(headGeom));
+
+// ports: bent tubes from the chamber out the sides
+function port(side, material) {
+  const c = new THREE.CubicBezierCurve3(
+    new THREE.Vector3(side * 0.28, DECK + 0.02, 0),
+    new THREE.Vector3(side * 0.32, DECK + 0.3, 0),
+    new THREE.Vector3(side * 0.6, DECK + 0.32, 0),
+    new THREE.Vector3(side * 1.0, DECK + 0.32, 0));
+  engine.add(new THREE.Mesh(new THREE.TubeGeometry(c, 40, 0.13, 24), material));
+}
+port(-1, intakeBlue); port(1, exhaustOrange);
+
+// intake: hose + air filter
+const hose = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.6, 24), dark);
+hose.rotation.z = Math.PI / 2; hose.position.set(-1.3, DECK + 0.32, 0); engine.add(hose);
+const carb = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.25, 0.25), steel);
+carb.position.set(-1.7, DECK + 0.32, 0); engine.add(carb);
+const filter = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.38, 0.3, 40), mat(0x3a62c8, 0.2, 0.5));
+filter.rotation.z = Math.PI / 2; filter.position.set(-2.0, DECK + 0.32, 0); engine.add(filter);
+
+// exhaust: copper pipe down to a muffler
+const pipe = new THREE.CatmullRomCurve3([
+  new THREE.Vector3(0.95, DECK + 0.32, 0), new THREE.Vector3(1.5, DECK + 0.34, 0),
+  new THREE.Vector3(1.85, DECK + 0.1, 0), new THREE.Vector3(1.95, DECK - 0.6, 0),
+  new THREE.Vector3(1.95, -0.6, 0)]);
+engine.add(new THREE.Mesh(new THREE.TubeGeometry(pipe, 80, 0.09, 20), copper));
+const muffler = new THREE.Mesh(new THREE.CapsuleGeometry(0.26, 0.9, 8, 32), dark);
+muffler.position.set(1.95, -1.2, 0); engine.add(muffler);
+
+// spark plug
+const plug = new THREE.Group();
+plug.add(new THREE.Mesh(lathe([[0, 0], [0.05, 0], [0.05, 0.25], [0.09, 0.3], [0.09, 0.7], [0.06, 0.75], [0.06, 1.15], [0, 1.2]], 32), white));
+const elec = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.1), steel); elec.position.y = -0.05; plug.add(elec);
+plug.position.set(0, DECK - 0.02, 0); engine.add(plug);
+const spark = new THREE.PointLight(0xffaa44, 0, 2.5); spark.position.set(0, DECK - 0.15, 0); engine.add(spark);
+const flash = new THREE.Mesh(new THREE.CylinderGeometry(BORE - 0.01, BORE - 0.01, 1, 48),
+  new THREE.MeshBasicMaterial({ color: 0xff8a30, transparent: true, opacity: 0, clippingPlanes: cut, depthWrite: false }));
+engine.add(flash);
+
+// ---- valves, springs, cams ------------------------------------------------------
+function valve(x, material) {
+  const g = new THREE.Group();
+  g.add(new THREE.Mesh(lathe([[0, 0], [0.2, 0], [0.2, 0.03], [0.05, 0.12], [0.035, 0.2], [0.035, 0.85], [0, 0.85]], 40), material));
+  const helix = new THREE.Curve();
+  helix.getPoint = (t, v = new THREE.Vector3()) => v.set(0.1 * Math.cos(t * Math.PI * 14), 0.45 + t * 0.32, 0.1 * Math.sin(t * Math.PI * 14));
+  const spring = new THREE.Mesh(new THREE.TubeGeometry(helix, 200, 0.014, 8), springGreen);
+  const retainer = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.13, 0.04, 24), steel); retainer.position.y = 0.8;
+  const follower = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.12, 24), dark); follower.position.y = 0.88;
+  g.add(spring, retainer, follower);
+  g.position.set(x, DECK + 0.01, 0);
+  engine.add(g);
+  return { g, spring, x };
+}
+const vIn = valve(-0.32, intakeBlue), vEx = valve(0.32, exhaustOrange);
+
+function cam(x) {
+  const s = new THREE.Shape();   // egg-shaped lobe
+  for (let i = 0; i <= 64; i++) {
+    const a = i / 64 * Math.PI * 2;
+    const r = 0.13 + 0.08 * Math.pow(Math.max(0, Math.cos(a)), 3);
+    i ? s.lineTo(r * Math.sin(a), r * Math.cos(a)) : s.moveTo(r * Math.sin(a), r * Math.cos(a));
+  }
+  const g = new THREE.ExtrudeGeometry(s, { depth: 0.18, bevelEnabled: true, bevelSize: 0.01, bevelThickness: 0.01 });
+  g.translate(0, 0, -0.09);
+  const m = new THREE.Mesh(g, steel);
+  const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 1.4, 16), steel); shaft.rotation.x = Math.PI / 2;
+  const grp = new THREE.Group(); grp.add(m, shaft);
+  grp.position.set(x, DECK + 0.89 + 0.13 + 0.0, 0);
+  engine.add(grp);
+  return grp;
+}
+const camIn = cam(-0.32), camEx = cam(0.32);
+
+// ---- piston ----------------------------------------------------------------------
+const piston = new THREE.Group();
+piston.add(new THREE.Mesh(lathe([[0, PIST_UP], [BORE - 0.02, PIST_UP], [BORE - 0.02, -PIST_DN], [BORE - 0.06, -PIST_DN], [BORE - 0.06, PIST_UP - 0.15], [0, PIST_UP - 0.15]]), steel));
+for (let i = 0; i < 3; i++) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(BORE - 0.015, 0.012, 8, 64), dark);
+  ring.rotation.x = Math.PI / 2; ring.position.y = PIST_UP - 0.08 - i * 0.07; piston.add(ring);
+}
+const pin = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, BORE * 2 - 0.1, 24), white);
+pin.rotation.x = Math.PI / 2; piston.add(pin);
+engine.add(piston);
+
+// ---- connecting rod --------------------------------------------------------------
+const rod = new THREE.Group();
+const beam = new THREE.Mesh(new THREE.BoxGeometry(0.14, L, 0.1), rodBlue); beam.position.y = L / 2; rod.add(beam);
+const bigEnd = new THREE.Mesh(new THREE.TorusGeometry(0.16, 0.06, 16, 40), rodBlue); rod.add(bigEnd);
+const smallEnd = new THREE.Mesh(new THREE.TorusGeometry(0.11, 0.045, 16, 40), rodBlue); smallEnd.position.y = L; rod.add(smallEnd);
+engine.add(rod);
+
+// ---- crankshaft --------------------------------------------------------------------
+const crank = new THREE.Group();
+for (const z of [-0.2, 0.2]) {
+  const cw = new THREE.Mesh(new THREE.CylinderGeometry(0.72, 0.72, 0.14, 48, 1, false, Math.PI / 2, Math.PI), dark);
+  cw.rotation.x = Math.PI / 2; cw.position.z = z; crank.add(cw);           // counterweight, opposite the pin
+  const arm = new THREE.Mesh(new THREE.BoxGeometry(0.4, R + 0.05, 0.14), dark);
+  arm.position.set(0, R / 2, z); crank.add(arm);
+  const boss = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.14, 32), dark);
+  boss.rotation.x = Math.PI / 2; boss.position.set(0, R, z); crank.add(boss);
+}
+const crankPin = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.1, 0.5, 24), steel);
+crankPin.rotation.x = Math.PI / 2; crankPin.position.y = R; crank.add(crankPin);
+const main = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.15, 1.6, 6), steel);
+main.rotation.x = Math.PI / 2; crank.add(main);
+engine.add(crank);
+
+engine.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+
+// ---- animation -----------------------------------------------------------------------
+const STROKES = ['Power', 'Exhaust', 'Intake', 'Compression'];
+const strokeEl = document.getElementById('stroke');
+let theta = 0, paused = false, last = performance.now();
+const lift = (phase, start) => {   // 0..1 valve lift over one half-turn window
+  const u = (phase - start) / Math.PI;
+  return u > 0 && u < 1 ? Math.sin(u * Math.PI) : 0;
+};
+function update() {
+  const ph = ((theta % (4 * Math.PI)) + 4 * Math.PI) % (4 * Math.PI);
+  const s = Math.sin(theta), c = Math.cos(theta);
+  const pinY = R * c + Math.sqrt(L * L - (R * s) ** 2);
+  crank.rotation.z = -theta;
+  const cx = R * Math.sin(theta), cy = R * c;   // crank pin (rotation -theta moves it to +x)
+  rod.position.set(cx, cy, 0);
+  rod.rotation.z = Math.atan2(cx, pinY - cy);
+  piston.position.y = pinY;
+
+  const li = lift(ph, 2 * Math.PI) * 0.16, le = lift(ph, Math.PI) * 0.16;
+  vIn.g.position.y = DECK + 0.01 - li; vEx.g.position.y = DECK + 0.01 - le;
+  vIn.spring.scale.y = 1; vEx.spring.scale.y = 1;
+  camIn.rotation.z = -(ph / 2 - Math.PI * 1.25);   // lobe points down mid-intake
+  camEx.rotation.z = -(ph / 2 - Math.PI * 0.75);   // lobe points down mid-exhaust
+
+  const burn = ph < 1.2 ? Math.max(0, 1 - ph / 1.2) : 0;
+  spark.intensity = burn * 8;
+  const top = pinY + PIST_UP;
+  flash.scale.y = DECK - top; flash.position.y = (DECK + top) / 2;
+  flash.material.opacity = burn * 0.55;
+  intakeBlue.emissive.setHex(0x1a3a80).multiplyScalar(lift(ph, 2 * Math.PI));
+  exhaustOrange.emissive.setHex(0x803a10).multiplyScalar(lift(ph, Math.PI));
+  strokeEl.textContent = STROKES[Math.floor(ph / Math.PI)] + ' stroke';
+}
+
+// ---- camera: drag to orbit -------------------------------------------------------------
+let yaw = 0.35, pitch = 0.12, dist = 9.5, drag = null;
+const target = new THREE.Vector3(0, 1.1, 0);
+function placeCamera() {
+  camera.position.set(target.x + dist * Math.sin(yaw) * Math.cos(pitch), target.y + dist * Math.sin(pitch), target.z + dist * Math.cos(yaw) * Math.cos(pitch));
+  camera.lookAt(target);
+}
+addEventListener('pointerdown', e => drag = [e.clientX, e.clientY]);
+addEventListener('pointerup', () => drag = null);
+addEventListener('pointermove', e => {
+  if (!drag) return;
+  yaw -= (e.clientX - drag[0]) * 0.006; pitch = Math.max(-1.2, Math.min(1.2, pitch + (e.clientY - drag[1]) * 0.006));
+  drag = [e.clientX, e.clientY];
+});
+addEventListener('wheel', e => { dist = Math.max(4, Math.min(20, dist * (1 + e.deltaY * 0.001))); });
+addEventListener('keydown', e => { if (e.code === 'Space') paused = !paused; });
+addEventListener('resize', () => { camera.aspect = W() / H(); camera.updateProjectionMatrix(); renderer.setSize(W(), H()); });
+
+renderer.setAnimationLoop(now => {
+  const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (!paused) theta += dt * 2.2;
+  update(); placeCamera();
+  renderer.render(scene, camera);
+});
+</script>
+</body>
+</html>

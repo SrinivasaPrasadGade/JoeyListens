@@ -118,9 +118,11 @@ class SceneTagTests(unittest.TestCase):
 
     def test_prompt_teaches_the_format_briefly(self):
         line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
-        self.assertLess(len(line), 2400)   # sent with every ask: the heart example teaches the flow in one line
-        self.assertIn('never a plain ball', line)
-        self.assertIn('"thrust"', line)
+        self.assertLess(len(line), 3000)   # sent with every ask: the built-ins, the code API and the steps in one line
+        for must in ('"build"', 'never code', '"focus"', 'add(id, object, label)', 'never draw text', 'no document', 'onFrame(',
+                     'Never say you show or drew something without its tag', '{"molecule":"CH4"}'):
+            self.assertIn(must, line)
+        self.assertNotIn('{{', line)   # the f-string's braces came out single
 
     def test_app_takes_the_shape_and_its_page(self):
         swift = (ROOT / 'Atticus.swift').read_text()
@@ -130,6 +132,72 @@ class SceneTagTests(unittest.TestCase):
         self.assertIn('layer?.addSublayer(l)', show)   # every redraw repaints the card; the scene must come back over it
         self.assertTrue((ROOT / 'ui/vendor/three.min.js').exists())
         self.assertTrue((ROOT / 'licenses/three.js.txt').exists())
+
+
+CODE = ('[DRAW:3d {"title":"Piston engine","code":"const g = new THREE.CylinderGeometry(1, 1, 3, 48);\n'
+        'const m = new THREE.MeshStandardMaterial({color: \'#9aa3ad\', metalness: 0.4});\n'
+        'if (g.parameters.radiusTop > 0 && [1, 2][0]) add(\'block\', new THREE.Mesh(g, m), \'Cylinder block\');"}]')
+PISTON = '[DRAW:3d {"code":"S.r = 0.9; add(\'piston\', new THREE.Mesh(new THREE.CylinderGeometry(S.r, S.r, 1, 32)), \'Piston\');","focus":"piston"}]'
+
+
+class SceneCodeTests(unittest.TestCase):
+    """A model the AI writes in three.js: the tag carries it whole, its parts are named for a follow-up, failures come back."""
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+
+    def test_code_is_passed_through_whole_with_its_newlines(self):
+        got = layer(CODE)
+        self.assertEqual(got['title'], 'Piston engine')
+        self.assertIn('\n', got['code'])   # a raw newline in a JSON string is taken, not refused
+        self.assertIn("add('block'", got['code'])
+        self.assertEqual(layer(PISTON)['focus'], 'piston')
+
+    def test_too_much_code_is_dropped_with_a_reason(self):
+        big = '[DRAW:3d {"code":"' + 'x' * (atticus.SCENE_CODE_MAX + 10) + '"}]'
+        self.assertFalse((atticus.parse_draw(big) or {}).get('shapes'))
+        self.assertIn('split it over more steps', atticus.scene3d_why(big[6:-1]))
+        self.assertIn('not built in: draw it with "code"', atticus.scene3d_why('3d {"molecule":"C6H6"}'))
+        self.assertIn('not valid JSON', atticus.scene3d_why('3d {"code":"x}'))
+
+    def test_brackets_and_quotes_inside_code_do_not_end_the_tag(self):
+        text = CODE + ' The block holds it. ' + PISTON + ' The piston moves.'
+        chunks, tags, arriving = atticus._drawing_parts(text, final=True)
+        self.assertEqual(tags, [CODE, PISTON])
+        self.assertEqual(chunks, ['', ' The block holds it. ', ' The piston moves.'])
+        self.assertEqual(atticus._draw_end(CODE[:-30]), None)   # still inside the code: wait
+        self.assertEqual(atticus._draw_end('[DRAW:3d {"code":"a[0]]]"}] x'), len('[DRAW:3d {"code":"a[0]]]"}]'))
+
+    def test_a_backtick_in_code_does_not_swallow_the_answer(self):
+        tag = '[DRAW:3d {"code":"const s = `x`; add(\'a\', m, \'A\');"}]'
+        chunks, tags, _ = atticus._drawing_parts(tag + ' It is `here`. ' + PISTON + ' After.', final=True)
+        self.assertEqual(tags, [tag, PISTON])
+        self.assertEqual(chunks[-1], ' After.')
+
+    def test_the_next_prompt_names_the_code_parts_and_what_failed(self):
+        atticus.InlineDrawing().feed(CODE + ' One. ' + PISTON + ' Two. [DRAW:3d {"molecule":"C6H6"}] Three.', final=True)
+        note = atticus.card_note()
+        self.assertIn('block (Cylinder block)', note)
+        self.assertIn('piston (Piston)', note)
+        self.assertIn('THESE DID NOT DRAW', note)
+        self.assertIn('C6H6', note)
+        (self.dir / atticus.CARD_ERRORS).write_text(json.dumps([{'error': 'ReferenceError: foo is not defined', 'code': 'foo()', 'time': time.time()}]))
+        self.assertIn('ReferenceError: foo is not defined', atticus.card_note())
+        self.assertEqual(atticus.code_parts('add(\'a\', new THREE.Mesh(g, m), \'Rod, bent\'); add(\'b\', grp); add("c", f(1, [2, 3]), "Cog")'),
+                         [('a', 'Rod, bent'), ('b', ''), ('c', 'Cog')])
+
+    def test_a_dropped_follow_up_keeps_the_last_card(self):
+        atticus.InlineDrawing().feed(CODE + ' One.', final=True)
+        atticus.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"molecule":"C6H6"}] Nothing drew.', final=True)
+        stored = json.loads((self.dir / 'scene3d-last.json').read_text())
+        self.assertEqual([l.get('title') for l in stored['layers']], ['Piston engine'])
+
+    def test_after_a_clear_show_does_not_reach_back_to_the_old_figure(self):
+        atticus.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] One.', final=True)
+        inline = atticus.InlineDrawing()
+        inline.feed('[DRAW:clear] [DRAW:3d {"molecule":"C6H6"}] One. [DRAW:3d {"show":["atoms"]}] Two.', final=True)
+        self.assertNotIn('Heart', json.dumps(json.loads((self.dir / 'scene3d-last.json').read_text())['layers']))
 
 
 class SceneAnswerTests(unittest.TestCase):
@@ -380,7 +448,8 @@ class BuiltinFigureTests(unittest.TestCase):
 
     def test_the_prompt_offers_the_built_ins(self):
         line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
-        for word in ('"model":"heart"', '"molecule":"CH4"', '"atom":"Na"', '"dna":10', '"show"'): self.assertIn(word, line)
+        for word in ('"molecule":"CH4"', '"atom":"Na"', '"dna":10', '"show"'): self.assertIn(word, line)
+        self.assertNotIn('"model":"heart"', line)   # an organ is the model's own three.js now, not a figure built from preset shapes
         sketch = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:sketch' in l)
         self.assertIn('never a redraw, a second picture', sketch)
         self.assertIn('molecule or orbital is 3D', atticus.DRAWING)
@@ -607,6 +676,65 @@ return {{a, first, redraw, midway, b, next, back}};""")
         self.assertEqual(len(got['parts']), 21)
         self.assertIn('rv', got['xray'])
 
+    def test_model_code_runs_walled_off_and_a_runaway_step_is_stopped(self):
+        page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
+        probe = ("add('probe', new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1)), [typeof window, typeof document, typeof webkit, typeof fetch].join('/'));"
+                 "S.n = 2;")
+        steps = [{'title': 'Walls', 'code': probe}, {'code': 'while (true) {}'}, {'code': "add('after', new THREE.Mesh(new THREE.SphereGeometry(S.n)), 'After');"},
+                 {'code': 'this is not javascript'}]
+        layers = [json.dumps(l) for l in steps]
+        got = run_page(self, page, 'scene3d', f"""
+const L = {json.dumps(layers)}, t0 = performance.now();
+for (let i = 1; i <= L.length; i++) scene3d.show(L.slice(0, i), false);
+await scene3d.idle();
+let net = 'blocked'; try {{ await fetch('https://example.com/'); net = 'open'; }} catch (e) {{}}
+return {{parts: scene3d.parts(), names: scene3d.labels().map(l => l.text), secs: (performance.now() - t0) / 1000, net}};""")
+        self.assertEqual(got['parts'], ['probe', 'after'])   # the loop and the bad step drew nothing; the steps after them still did
+        self.assertEqual(got['names'][0], 'undefined/undefined/undefined/function')   # no page, no app bridge in the sandbox
+        self.assertLess(got['secs'], 20)   # the loop was stopped, not waited out
+        self.assertEqual(got['net'], 'blocked')   # the card page itself loads nothing from the web either
+
+    def test_names_never_overlap_while_the_model_turns(self):
+        page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
+        code = ("const m = c => new THREE.MeshStandardMaterial({color: c, roughness: 0.5});"
+                "add('block', new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 3, 40, 1, true), m('#9aa3ad')), 'Cylinder block');"
+                "const pis = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 0.9, 40), m('#c8ccd2')); pis.position.y = 0.6; add('piston', pis, 'Piston');"
+                "const rod = new THREE.Mesh(new THREE.BoxGeometry(0.25, 2.2, 0.25), m('#6b7280')); rod.position.y = -0.8; add('rod', rod, 'Connecting rod');"
+                "const crank = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.1, 0.4, 40), m('#374151')); crank.rotation.x = Math.PI / 2; crank.position.y = -2.2; add('crank', crank, 'Crankshaft');"
+                "const head = new THREE.Mesh(new THREE.BoxGeometry(3.2, 0.5, 3.2), m('#d1d5db')); head.position.y = 1.75; add('head', head, 'Cylinder head');"
+                "const plug = new THREE.Mesh(new THREE.CylinderGeometry(0.12, 0.12, 0.8, 16), m('#f5f5f4')); plug.position.y = 2.3; add('plug', plug, 'Spark plug');"
+                "for (const [id, x, n] of [['iv', -0.6, 'Intake valve'], ['ev', 0.6, 'Exhaust valve']]) { const v = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 0.9, 12), m('#9ca3af')); v.position.set(x, 2.2, 0); add(id, v, n); }"
+                "const pipe = new THREE.Mesh(new THREE.TorusGeometry(0.8, 0.18, 12, 32, Math.PI / 2), m('#78716c')); pipe.position.set(1.2, 2, 0); add('exhaust', pipe, 'Exhaust port');")
+        layers = [json.dumps({'title': 'Engine', 'code': code})]
+        got = run_page(self, page, 'scene3d', f"""
+scene3d.show({json.dumps(layers)}, false); await scene3d.idle(); scene3d.settle(); scene3d.advance(1);
+const ov = (a, b) => a[0] < b[0] + b[2] - 1 && b[0] < a[0] + a[2] - 1 && a[1] < b[1] + b[3] - 1 && b[1] < a[1] + a[3] - 1;
+const bad = [], names = new Set();
+// The model's own code draws in a worker: sync() waits for it to draw this camera and say where each part is.
+await scene3d.sync(); scene3d.advance(1); await scene3d.sync();
+for (let f = 0; f < 240; f++) {{
+  scene3d.look(0.5 + f * 0.0262, 1.2 + 0.35 * Math.sin(f / 30)); await scene3d.sync(); scene3d.advance(1 / 30);
+  const sh = scene3d.labels().filter(l => l.text && l.shown), m = scene3d.modelRect();
+  for (const l of sh) names.add(l.text);
+  for (let i = 0; i < sh.length; i++) {{
+    for (let j = i + 1; j < sh.length; j++) if (ov(sh[i].box, sh[j].box)) bad.push(f + ' ' + sh[i].text + ' / ' + sh[j].text);
+    if (ov(sh[i].box, m)) bad.push(f + ' on the model: ' + sh[i].text);
+  }}
+}}
+await scene3d.sync(); scene3d.advance(3); await scene3d.sync(); scene3d.advance(0.1);
+const lines = [...document.querySelectorAll('#leads line')].map(l => ['x1', 'y1', 'x2', 'y2'].map(k => +l.getAttribute(k)));
+const d = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+let crossed = 0;
+for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {{
+  const [p, q] = [lines[i], lines[j]], P1 = p.slice(0, 2), P2 = p.slice(2), Q1 = q.slice(0, 2), Q2 = q.slice(2);
+  if (d(P1, P2, Q1) * d(P1, P2, Q2) < 0 && d(Q1, Q2, P1) * d(Q1, Q2, P2) < 0) crossed++;
+}}
+return {{bad: bad.slice(0, 5), names: [...names].sort(), shown: scene3d.labels().filter(l => l.shown).length, crossed}};""")
+        self.assertEqual(got['bad'], [])   # every frame of a full turn: no name on another or on the model
+        self.assertEqual(len(got['names']), 9)
+        self.assertEqual(got['shown'], 9)   # at rest, every name is out
+        self.assertEqual(got['crossed'], 0)   # and no two leader lines cross
+
 class BesideTests(unittest.TestCase):
     """[DRAW:beside …]: the card sits next to its subject, never over it, and stays on the display."""
     DISPLAY = [0, 0, 1728, 1117]
@@ -677,3 +805,208 @@ class BesideTests(unittest.TestCase):
         self.assertIn('var keepOut: [[Double]]?', swift)
         self.assertIn('(r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)', swift)
         self.assertIn('cardShown?(card != nil || r.teaching)', swift)
+
+
+ENGINE_JS = (ROOT / 'tests/piston_engine.js').read_text()   # a model-written freeform engine
+
+
+def png_pixels(data):
+    """Rows of an 8-bit RGB or RGBA PNG (what WebKit's canvas writes), without a PNG library: (width, height, channels, rows)."""
+    import struct, zlib
+    assert data[:8] == b'\x89PNG\r\n\x1a\n'
+    pos, idat = 8, b''
+    while pos < len(data):
+        n, kind = struct.unpack('>I4s', data[pos:pos + 8]); body = data[pos + 8:pos + 8 + n]; pos += 12 + n
+        if kind == b'IHDR':
+            w, h, depth, color = struct.unpack('>IIBB', body[:10]); assert depth == 8 and color in (2, 6); ch = 4 if color == 6 else 3
+        elif kind == b'IDAT': idat += body
+    raw, rows, prev, stride = zlib.decompress(idat), [], bytearray(w * ch), w * ch
+
+    def paeth(a, b, c):
+        p = a + b - c; pa, pb, pc = abs(p - a), abs(p - b), abs(p - c)
+        return a if pa <= pb and pa <= pc else b if pb <= pc else c
+    for y in range(h):
+        f, line = raw[y * (stride + 1)], bytearray(raw[y * (stride + 1) + 1:(y + 1) * (stride + 1)])
+        for i in range(stride):
+            a = line[i - ch] if i >= ch else 0; b = prev[i]; c = prev[i - ch] if i >= ch else 0
+            line[i] = (line[i] + (0, a, b, (a + b) // 2, paeth(a, b, c))[f]) % 256
+        rows.append(bytes(line)); prev = line
+    return w, h, ch, rows
+
+
+def run_page_posts(test, page, script):
+    """run_page, with the page's posts too: (result, posts)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, binary, html = Path(tmp, 'h.swift'), Path(tmp, 'h'), Path(tmp, 'page.html')
+        src.write_text(HARNESS.replace('width: 600, height: 380', 'width: 900, height: 570')); html.write_text(page)
+        built = subprocess.run(['swiftc', str(src), '-o', str(binary)], capture_output=True, text=True)
+        test.assertEqual(built.returncode, 0, built.stderr)
+        run = subprocess.run([str(binary), str(html), script, str(Path(tmp, 'shot.png'))], capture_output=True, text=True, timeout=60)
+    test.assertEqual(run.returncode, 0, run.stdout + run.stderr)
+    got = json.loads(run.stdout.strip().splitlines()[-1])
+    test.assertEqual([p for p in got['posts'] if isinstance(p, str) and p.startswith('error')], [])
+    return got['result'], got['posts']
+
+
+@unittest.skipUnless(sys.platform == 'darwin', 'macOS WebKit page check')
+class FreeformPageTests(unittest.TestCase):
+    """The model's own three.js is drawn exactly as written: its cutaway, materials and motion reach the screen."""
+    def page(self):
+        return (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
+
+    def test_a_cutaway_engine_keeps_its_own_look_moves_and_is_named(self):
+        layers = [json.dumps({'title': 'Piston engine', 'code': ENGINE_JS})]
+        got, posts = run_page_posts(self, self.page(), f"""
+scene3d.show({json.dumps(layers)}, false); await scene3d.idle(); scene3d.settle();
+await scene3d.sync(); scene3d.advance(1); await scene3d.sync(); scene3d.advance(0.2);
+const a = scene3d.spots().find(s => s.id === 'piston');
+let b = a, drift = 0;
+for (let i = 0; i < 400 && Math.abs(b.box[1] - a.box[1]) < 3; i++) {{ await scene3d.sync(); b = scene3d.spots().find(s => s.id === 'piston'); drift = Math.max(drift, Math.hypot(b.x - a.x, b.y - a.y)); }}
+for (const t0 = performance.now(); performance.now() - t0 < 2500;) await scene3d.sync();   // the second look's picture is taken once it has grown in
+return {{free: scene3d.free(), parts: scene3d.parts(), names: scene3d.labels().filter(l => l.shown).map(l => l.text).sort(), moved: Math.abs(b.box[1] - a.box[1]), drift}};""")
+        shots = [p for p in posts if isinstance(p, dict) and p.get('kind') == 'built']
+        self.assertTrue(got['free'])
+        self.assertEqual(got['parts'], ['block', 'intake', 'exhaust', 'plug', 'flash', 'intakeValve', 'exhaustValve', 'camIn', 'camEx', 'piston', 'rod', 'crank'])
+        self.assertEqual(got['names'], sorted(['Cylinder block', 'Air intake', 'Exhaust', 'Spark plug', 'Intake valve', 'Exhaust valve', 'Camshaft',
+                                               'Piston', 'Connecting rod', 'Crankshaft']))   # every named part, none unnamed ("flash")
+        self.assertGreaterEqual(got['moved'], 3)   # onFrame runs the engine: the piston travels
+        self.assertLess(got['drift'], 6)   # but its name's dot stays put, so the name never hops (10:42 Dec 13: names jumping with the blood)
+        self.assertEqual(len(shots), 1)   # one picture, for the one titled step
+        shot = shots[0]
+        self.assertEqual(shot['title'], 'Piston engine')
+        self.assertEqual(shot['key'], atticus.scene_code_key(ENGINE_JS))   # the page and atticus.py name the step alike
+        w, h, ch, rows = png_pixels(base64.b64decode(shot['shot'].split(',', 1)[1]))
+        red = sum(1 for row in rows[::4] for i in range(0, len(row), ch * 4)
+                  if abs(row[i] - 0xa8) < 18 and abs(row[i + 1] - 0x50) < 18 and abs(row[i + 2] - 0x3f) < 18)
+        self.assertGreater(red, 150)   # the red cut faces: clipping planes and a BackSide material survived, as written
+
+    def test_a_fixed_step_takes_the_place_of_the_one_it_fixes_and_errors_are_reported(self):
+        box = "add('box', new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({color: 0x3366ff})), 'Box');"
+        ball = "add('ball', new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshStandardMaterial({color: 0xff6633})), 'Ball');"
+        first, later = json.dumps({'title': 'Toy', 'code': box}), json.dumps({'focus': 'box'})
+        redo = json.dumps({'redo': atticus.scene_code_key(box), 'code': ball})
+        broken = json.dumps({'title': 'Broken', 'code': "add('x', 42, 'X');"})
+        got = run_page(self, self.page(), 'scene3d', f"""
+scene3d.show([{json.dumps(first)}, {json.dumps(later)}], false); await scene3d.idle(); const before = scene3d.parts();
+scene3d.show([{json.dumps(first)}, {json.dumps(redo)}, {json.dumps(later)}], false); await scene3d.idle(); const after = scene3d.parts();
+scene3d.show([{json.dumps(broken)}], false); await scene3d.idle();
+const builtIn = JSON.stringify({{title: 'Heart', parts: [{{id: 'h', shape: 'sphere', at: [0, 0, 0], size: [1], color: '#fecaca'}}]}});
+scene3d.show([builtIn], false); await scene3d.idle();
+return {{before, after, classic: [scene3d.free(), scene3d.parts()]}};""")
+        self.assertEqual(got['before'], ['box'])
+        self.assertEqual(got['after'], ['ball'])   # the second look's code, in the first step's place; the later step still applies
+        self.assertEqual(got['classic'], [False, ['h']])   # a built-in figure keeps the page's own drawing
+
+
+class SecondLookTests(unittest.TestCase):
+    """A new model is written by Opus on its own (scene_build) while the answer talks; after the answer, a second look may fix it."""
+    def setUp(self):
+        self.dir = scratch_dir(self)
+        for p in (patch.object(atticus, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
+                  patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'})):
+            p.start(); self.addCleanup(p.stop)
+
+    def test_the_code_key_counts_like_javascript(self):
+        self.assertEqual(atticus.scene_code_key('abc'), '3:abc')
+        self.assertEqual(atticus.scene_code_key('🔥' + 'x' * 100), '102:🔥' + 'x' * 78)   # an emoji is two UTF-16 units, as in the page
+
+    def test_a_new_model_is_built_apart_and_its_explanation_waits_for_it(self):
+        import threading
+        brief = 'anatomical heart from the front: ventricles lv rv, atria la ra, aorta'
+        tag = '[DRAW:3d ' + json.dumps({'title': 'Human heart', 'build': brief}) + ']'
+        reply = tag + ' The heart is a pump. It never rests. [DRAW:3d {"focus":"lv"}] The left ventricle pushes blood out.'
+        go, said = threading.Event(), []
+        code = "add('lv', new THREE.Mesh(new THREE.SphereGeometry(1)), 'Left ventricle'); onFrame(t => {});"
+        def build(title, b): go.wait(5); return code
+        with patch.object(atticus, 'scene_build', side_effect=build) as builder, patch.object(atticus, 'scene_fix_on', return_value=True), \
+             patch.object(atticus, 'start_scene_fix') as fix, patch.object(atticus, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
+            inline = atticus.InlineDrawing()
+            text, events = inline.feed(reply)
+            self.assertIn('It never rests.', text)   # the intro is spoken while it builds
+            self.assertNotIn('left ventricle', text)   # what explains the model waits for it
+            self.assertEqual(len(events), 1)
+            first = [json.loads(s['text']) for s in events[0][1]['steps'][0]['shapes']]
+            self.assertEqual(first, [{'title': 'Human heart', 'build': brief}])   # the card shows "building"
+            go.set(); inline.wait_build(5)
+            builder.assert_called_once_with('Human heart', brief)
+            self.assertEqual(len(said), 1)   # the built model goes up by itself
+            shapes = [json.loads(s['text']) for s in said[0]['steps'][0]['shapes']]
+            self.assertEqual(shapes[1], {'redo': atticus.scene_code_key(brief), 'code': code})
+            text, events = inline.feed(reply, final=True)
+            self.assertIn('left ventricle', text)   # and now the explanation goes on
+            self.assertEqual(len(events[-1][1]['steps']), 2)
+            fix.assert_called_once_with('Human heart', code)   # the second look, after the answer, in its own process
+        self.assertIn('lv (Left ventricle)', atticus.card_note())   # a follow-up builds on the built model
+
+    def test_a_model_that_could_not_be_built_says_so_and_the_answer_goes_on(self):
+        tag = '[DRAW:3d {"title":"Brain","build":"a brain"}]'
+        with patch.object(atticus, 'scene_build', return_value=None), patch.object(atticus, 'say') as say:
+            inline = atticus.InlineDrawing()
+            inline.feed(tag + ' The brain has two halves. [DRAW:3d {"focus":"cortex"}] The cortex folds.')
+            inline.wait_build(5)
+            shapes = [json.loads(s['text']) for s in json.loads(say.call_args[0][1])['steps'][0]['shapes']]
+            self.assertEqual(shapes[1], {'redo': atticus.scene_code_key('a brain'), 'failed': True})
+            self.assertIn('The cortex folds.', inline.feed(tag + ' The brain has two halves. [DRAW:3d {"focus":"cortex"}] The cortex folds.', final=True)[0])
+        self.assertIn('could not be built', atticus.card_note())
+
+    def test_only_a_titled_new_model_gets_a_builder(self):
+        self.assertNotIn('build', atticus.scene3d('3d {"build":"x"}') or {})   # a later step can't start a new model
+        self.assertEqual(atticus.scene3d('3d {"title":"T","build":"' + 'x ' * 4000 + '"}')['build'], ('x ' * 1500).strip()[:atticus.SCENE_BRIEF_MAX])
+
+    def test_the_second_look_runs_after_the_answer_and_leaves_its_fix_for_the_app(self):
+        code = "add('box', new THREE.Mesh(new THREE.BoxGeometry(1,1,1)), 'Box');"
+        fixed = code.replace('BoxGeometry(1,1,1)', 'BoxGeometry(2,1,1)')
+        with patch.object(atticus.subprocess, 'Popen') as popen:
+            atticus.start_scene_fix('Toy', code)
+        args = popen.call_args[0][0]
+        self.assertEqual(args[2:4], ['--scene-fix', args[3]]); self.assertTrue(popen.call_args[1]['start_new_session'])
+        atticus.save_card([{'title': 'Toy', 'code': code}], [])
+        with patch.object(atticus, 'scene_built', return_value={'shot': '/x.png'}), patch.object(atticus, 'scene_fix', return_value=fixed):
+            atticus.scene_fix_job(args[3])
+        self.assertFalse(os.path.exists(args[3]))
+        got = json.loads((self.dir / atticus.SCENE_FIX).read_text())
+        self.assertEqual((got['key'], got['code']), (atticus.scene_code_key(code), fixed))
+        self.assertEqual(atticus.last_card()['layers'][0]['code'], fixed)   # a follow-up builds on the fixed model
+
+    def test_an_answer_that_claims_a_drawing_it_lacks_takes_the_old_card_down(self):   # 10:43 Dec 13: the eye answer left the heart up
+        atticus.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
+        inline = atticus.InlineDrawing(); inline.feed("Here's a 3D cutaway of the eye.", final=True)
+        self.assertTrue(inline.claims_unshown("Here's a 3D cutaway of the eye."))
+        self.assertEqual(atticus.last_card()['layers'], [])
+        self.assertIn('had no drawing tag', atticus.card_note())
+        atticus.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
+        self.assertFalse(atticus.InlineDrawing().claims_unshown('The left ventricle has the thickest wall.'))   # a plain follow-up keeps it
+
+    def test_the_fix_call_sends_the_picture_and_reads_back_only_code(self):
+        shot = self.dir / 'shot.png'; shot.write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 64)
+        code = "add('box', new THREE.Mesh(new THREE.BoxGeometry(1,1,1)), 'Box');"
+        sent = {}
+
+        class Fake:
+            def __init__(self, args, **k): sent['args'] = args; self.reply = ''
+            def communicate(self, data, timeout=None):
+                sent['data'] = json.loads(data)
+                return json.dumps({'type': 'result', 'result': Fake.answer}) + '\n', ''
+        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus.subprocess, 'Popen', Fake):
+            Fake.answer = 'Here:\n```js\n' + code.replace('BoxGeometry(1,1,1)', 'BoxGeometry(2,1,1)') + '\n```'
+            self.assertIn('BoxGeometry(2,1,1)', atticus.scene_fix('Toy', code, shot=str(shot)))
+            content = sent['data']['message']['content']
+            self.assertEqual([c['type'] for c in content], ['image', 'text'])
+            self.assertIn('--tools', sent['args']); self.assertEqual(sent['args'][sent['args'].index('--tools') + 1], '')   # it can only answer
+            Fake.answer = 'OK'
+            self.assertIsNone(atticus.scene_fix('Toy', code, shot=str(shot)))   # right as it is
+            Fake.answer = '```js\nconst x = 1;\n```'
+            self.assertIsNone(atticus.scene_fix('Toy', code, shot=str(shot)))   # code that adds nothing is not a fix
+            Fake.answer = '```js\n' + code + '\n```'
+            self.assertIsNone(atticus.scene_fix('Toy', code, error='TypeError: x'))   # the same code again is not a fix
+            self.assertEqual([c['type'] for c in sent['data']['message']['content']], ['text'])   # an error needs no picture
+
+    def test_the_app_writes_what_the_card_built(self):
+        swift = (ROOT / 'Atticus.swift').read_text()
+        self.assertIn('body["kind"] as? String == "built"', swift)
+        record = swift[swift.index('static func recordBuilt('):swift.index('func run(_ js: String)', swift.index('static func recordBuilt('))]
+        self.assertIn('data:image/png;base64,', record)   # only a PNG is written
+        self.assertIn('[0x89, 0x50, 0x4E, 0x47]', record)
+        self.assertIn('"/scene3d-built.json"', swift); self.assertIn(atticus.SCENE_BUILT, swift)
+        self.assertIn('"/" + "scene3d-fix.json"'.replace('"/" + "', '"/'), swift); self.assertIn('scene3d.fix(', swift)
+        self.assertIn('scene3d.show(...\\(args)); void 0', swift)
