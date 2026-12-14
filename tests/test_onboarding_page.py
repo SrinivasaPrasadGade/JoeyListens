@@ -152,7 +152,7 @@ return {waiting,text,buttons,cleared:!document.querySelector('.permission')};
         for width, height in ((640, 612), (480, 420), (360, 320)):
             with self.subTest(size=(width, height)):
                 measured = json.loads(self.run_page(self.page, width, height, EVERY_PAGE)['result'])
-                self.assertEqual([page['id'] for page in measured['rows']], ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done'])
+                self.assertEqual([page['id'] for page in measured['rows']], ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done'])
                 for page in measured['rows']:
                     self.assertTrue(page['horizontal'], f"{page['id']} overflows horizontally at {width}×{height}")
                     self.assertGreater(page['actions'], 0, f"{page['id']} has no action")

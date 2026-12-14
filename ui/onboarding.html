@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- JoeyListens first-run window, ten steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, show me how, Meeting Copilot, improve and all set.
+<!-- JoeyListens first-run window, eleven steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, voice (a natural voice and Conversation mode), show me how, Meeting Copilot, improve and all set.
      JoeyListens.swift loads this (orbs.js goes in place of the marker), calls ob.set({...}) every second with which permissions are on, mirrors the box's
      calls into ob.app(call, arg), and gets {do:'grant', id} / {do:'provider', ...} / {do:'task', task, outcome} / {do:'done'} back. -->
 <style>
@@ -434,6 +434,17 @@
   <textarea class="fld r" id="dictate-field" aria-label="Dictation practice" placeholder="Try dictating here" style="max-width:480px;height:140px;padding:12px;margin-top:12px;resize:none"></textarea>
 </section>
 
+<section class="page" id="voice">
+  <h2 class="r">Voice</h2>
+  <p class="sub r">A natural voice instead of a robotic one, and a chat that stays open.</p>
+  <div class="list r">
+    <div class="opt" id="vo-nat" style="cursor:default"><div class="txt"><b>Natural voice</b><span id="vo-text">Lifelike, runs on this Mac. About 340 MB.</span></div>
+      <button class="btn" id="vo-hear" hidden>Hear It</button><button class="btn" id="vo-get">Download</button></div>
+    <button class="opt" id="vo-conv" role="switch" aria-checked="true"><span class="dot"></span><div class="txt"><b>Conversation mode</b><span>The chat stays open between answers. Hold the shortcut to reply.</span></div></button>
+  </div>
+  <p class="note r">Both are in Settings → Voice &amp; Sound, and you can change them anytime.</p>
+</section>
+
 <section class="page" id="show">
   <h2 class="r">Show me how</h2>
   <p class="sub r">Hold the shortcut, circle something with your mouse, and ask.</p>
@@ -561,7 +572,7 @@
 <script type="module">
   const $ = id => document.getElementById(id);
   const post = m => window.webkit?.messageHandlers.ob.postMessage(m);
-  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done'];
+  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done'];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let practice = null;
   let cur = '', orbWake = null, ahead = 0, arrivedReady = false, askedLocal = false, ideaTimer = 0, ideaAt = 0;
@@ -629,11 +640,14 @@
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key) || !e.target.matches('.mc')) return;
     e.preventDefault(); const other = [...document.querySelectorAll('.mc')].find(c => c !== e.target); other.click(); other.focus();
   };
+  $('vo-get').onclick = () => post({ do: 'kokoroInstall' });
+  $('vo-hear').onclick = () => post({ do: 'testVoice' });
+  $('vo-conv').onclick = () => { const on = $('vo-conv').getAttribute('aria-checked') !== 'true'; $('vo-conv').setAttribute('aria-checked', String(on)); post({ do: 'set', k: 'conversation', v: String(on) }); };
   $('feedback-link').onclick = () => post({ do: 'feedback' });   // Settings → Report feedback, over this window
 
   // Back and Continue: Continue is the main button once the step's job is done; until then it says you can come back to it.
   const paint = () => {
-    const done = cur === 'try' ? tried : ['model', 'dictate', 'show', 'meeting', 'improve', 'done'].includes(cur) || ready(cur);
+    const done = cur === 'try' ? tried : ['model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done'].includes(cur) || ready(cur);
     $('later').hidden = cur !== 'improve';
     $('next').textContent = cur === 'improve' ? 'Help Improve' : cur === 'done' ? doneNext : done ? 'Continue' : cur === 'try' ? 'Try It Later' : 'Skip for Now';
     $('next').classList.toggle('quiet', !done);
@@ -647,6 +661,7 @@
   // Permissions: icon color + glyph, why it's needed.
   const P = [
     ['ax', 'Accessibility', 'Moves windows and clicks buttons for you.', 'rgb(var(--blue-rgb))', '<circle cx="12" cy="4.5" r="1.6"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5M12 14.5l-3 6M12 14.5l3 6"/>'],
+    ['input', 'Input Monitoring', 'Hears your shortcut key, such as ⌥ or fn, in any app.', 'rgb(var(--green-rgb))', '<rect x="3" y="7" width="18" height="10" rx="2"/><path d="M7 11h.01M11 11h.01M15 11h.01M8 14h8"/>'],
     ['mic', 'Microphone', 'Hears you while you hold the shortcut.', 'rgb(var(--orange-rgb))', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'],
     ['speech', 'Speech Recognition', 'Turns your words into text.', 'rgb(var(--gray-56-rgb))', '<path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/>'],
     ['screen', 'Screen & System Audio Recording', 'Lets JoeyListens see your screen.', 'rgb(var(--purple-rgb))', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'],
@@ -839,6 +854,13 @@
         $('local-offer').hidden = true; paintProv();
         $('srv-note').textContent = `Found ${found.models.length} model${found.models.length === 1 ? '' : 's'}. Screen tasks need one that can see images.`;
       };
+    },
+    voice(v) {   // the natural voice's install, and Conversation mode
+      const k = v.kokoro, ready = !!k.ready, busy = !!k.installing;
+      $('vo-get').hidden = ready; $('vo-hear').hidden = !ready;
+      $('vo-get').disabled = busy; $('vo-get').textContent = busy ? 'Downloading…' : k.error ? 'Try Again' : 'Download';
+      $('vo-text').textContent = busy ? k.phase || 'Downloading…' : k.error ? k.error : ready ? 'Installed. Joey will use it to read answers.' : 'Lifelike, runs on this Mac. About 340 MB.';
+      $('vo-conv').setAttribute('aria-checked', String(!!v.conversation));
     },
     server(s) { saved = { apiBase: s.apiBase || '', apiModel: s.apiModel || '' }; },
     prefs(p) {

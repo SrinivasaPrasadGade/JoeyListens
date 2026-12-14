@@ -208,7 +208,7 @@ enum Prefs {
     static let path = (ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] ?? NSString(string: "~/.config/joeylistens").expandingTildeInPath) + "/settings.json"
     static let defaults: [String: Any] = ["hotkeyCode": 49, "hotkeyMods": controlKey | optionKey, "hotkeyLabel": "⌃⌥Space", "login": true, "paused": false, "corner": "top-left", "linger": "normal",
         "soundStart": "Pop", "soundRelease": "Bottle", "soundDone": "Glass", "soundStop": "Tink", "volume": 0.16, "client": "claude", "model": "haiku", "instant": true,
-        "wakeWord": false, "conversation": false, "wakeWordName": "Joey", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
+        "wakeWord": false, "conversation": true, "wakeWordName": "Joey", "microphone": "automatic", "quietAudio": false, "quietLevel": 0.18, "agentModel": "sonnet", "drawModel": "sonnet", "codexModel": "", "codexDrawModel": "", "agentUserTools": true, "fixSetup": false,
         "modelSuggestions": true,
         "meetingStyle": "Direct", "meetingCustom": "", "meetingStyles": [
             ["name": "Direct", "text": "Lead with the answer in plain words. No hedging or filler."],
@@ -944,13 +944,13 @@ final class KokoroVoice: @unchecked Sendable {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in self?.stop() }
     }
     func status() -> [String: Any] {
-        lock.withLock { ["ready": Self.ready, "installing": installing, "phase": phase, "error": error ?? NSNull(), "uv": Self.uvPath() != nil, "voices": Self.voices] }
+        lock.withLock { ["ready": Self.ready, "installing": installing, "phase": phase, "error": error ?? NSNull(), "uv": true, "voices": Self.voices] }
     }
 
     // One bash run: uv makes the venv and installs kokoro-onnx, then the model files download to .part and are checked
     // by sha256 before they move into place. .ready is written last, so a half install never looks installed.
     func install(changed: @escaping @Sendable () -> Void) {
-        guard let uv = Self.uvPath() else { lock.withLock { error = "Needs uv. Run brew install uv, then try again." }; changed(); return }
+        let uv = Self.uvPath() ?? ""   // none on this Mac: the script below fetches uv's own single-file build into the voice folder, so no Homebrew is needed
         lock.lock()
         guard !installing else { lock.unlock(); return }
         installing = true; error = nil; phase = "Getting ready…"
@@ -960,10 +960,22 @@ final class KokoroVoice: @unchecked Sendable {
         let script = """
         set -e
         mkdir -p "$K"; cd "$K"; rm -f .ready
+        sum() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
+        if [ -z "$UV" ]; then
+          UV="$K/uv/uv"
+          if [ ! -x "$UV" ]; then
+            echo "Getting the installer…"
+            arch=$([ "$(uname -m)" = arm64 ] && echo aarch64 || echo x86_64)
+            name="uv-$arch-apple-darwin.tar.gz"; url="https://github.com/astral-sh/uv/releases/latest/download/$name"
+            rm -rf "$K/uv"; mkdir -p "$K/uv"
+            { curl -fsSL --retry 2 -o "$K/uv/$name" "$url" && curl -fsSL --retry 2 -o "$K/uv/$name.sha256" "$url.sha256"; } || { echo "!Download failed. Check your connection and try again."; exit 1; }
+            [ "$(sum "$K/uv/$name")" = "$(cut -d' ' -f1 < "$K/uv/$name.sha256")" ] || { echo "!The download didn’t match. Try again."; exit 1; }
+            tar -xzf "$K/uv/$name" --strip-components=1 -C "$K/uv" && [ -x "$UV" ] || { echo "!Couldn’t set up the installer. Try again."; exit 1; }
+          fi
+        fi
         echo "Installing the voice engine…"
         "$UV" venv -q --clear --python 3.12 venv
         VIRTUAL_ENV="$K/venv" "$UV" pip install -q "$PKG"
-        sum() { shasum -a 256 "$1" 2>/dev/null | cut -d' ' -f1; }
         get() {
           [ "$(sum "$1")" = "$2" ] && return 0
           curl -fsSL --retry 2 -o "$1.part" "$BASE$1" || { echo "!Download failed. Check your connection and try again."; exit 1; }
@@ -8730,6 +8742,12 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         }
     }
 
+    // The voice step: whether the natural voice (Kokoro) is installed or installing, and Conversation mode.
+    func pushVoice() {
+        var k = KokoroVoice.shared.status(); k["voices"] = nil
+        call("ob.voice", ["kokoro": k, "conversation": Prefs.bool("conversation"), "voice": Prefs.str("voice")])
+    }
+
     // Which permissions are on, sent to the page every second (System Settings changes them behind our back).
     func push() {
         DispatchQueue.global().async { [weak self] in
@@ -8741,13 +8759,14 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
                 self?.call("ob.prefs", ["hotkeyLabel": Prefs.str("hotkeyLabel"), "dictateHotkeyLabel": Prefs.str("dictateHotkeyLabel"), "dictateHotkeyTaken": !dictateHotkeyRegistered, "paused": Prefs.bool("paused"), "globeTaken": globeKeyTaken(),
                                             "model": Prefs.str("model"), "agentModel": Prefs.str("agentModel"), "routing": Prefs.str("routing")])
                 self?.call("ob.server", ["apiBase": Prefs.str("apiBase"), "apiModel": Prefs.str("apiModel")])
+                self?.pushVoice()
             }
         }
     }
 
     static func perms() -> [String: Bool] {
         ["mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "speech": SFSpeechRecognizer.authorizationStatus() == .authorized,
-         "ax": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(), "auto": Apps.statuses(["com.apple.systemevents"])["com.apple.systemevents"] == "allowed",
+         "ax": AXIsProcessTrusted(), "input": CGPreflightListenEventAccess(), "screen": CGPreflightScreenCaptureAccess(), "auto": Apps.statuses(["com.apple.systemevents"])["com.apple.systemevents"] == "allowed",
          "calendar": EKEventStore.authorizationStatus(for: .event) == .fullAccess, "tools": Prefs.bool("agentUserTools"),
          "chrome": Prefs.bool("pageJS") || NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") == nil]   // no Chrome: nothing to turn on   // a live check fails while System Events is quit, so fall back to what was granted
     }
@@ -8819,7 +8838,7 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
     func help(_ p: String, point label: String = Onboarding.name) {
         permissionHelp.show(drag: ["Accessibility", "ScreenCapture"].contains(p), listed: prompted.contains(p), target: label == Onboarding.name ? "JoeyListens" : "\(label) under JoeyListens") {
             if p == "Automation", label != Onboarding.name { return Onboarding.granted("automation", app: label) }
-            let key = ["Accessibility": "ax", "ScreenCapture": "screen", "Microphone": "mic", "SpeechRecognition": "speech", "Calendars": "calendar", "Automation": "auto"][p] ?? ""
+            let key = ["Accessibility": "ax", "ListenEvent": "input", "ScreenCapture": "screen", "Microphone": "mic", "SpeechRecognition": "speech", "Calendars": "calendar", "Automation": "auto"][p] ?? ""
             return Onboarding.perms()[key] == true
         }
     }
@@ -9014,9 +9033,18 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         if b["do"] == "localServers" { return detectLocalServers { [weak self] found in self?.call("ob.local", found) } }
         if b["do"] == "set" {
             if b["k"] == "improve" { JoeyListens.settings.apply("improve", b["v"] == "true"); JoeyListens.settings.push(); push() }
+            if b["k"] == "conversation" { JoeyListens.settings.apply("conversation", b["v"] == "true"); JoeyListens.settings.push(); pushVoice() }   // Settings' Conversation mode
             if b["k"] == "model", let v = b["v"], ["sonnet", "opus"].contains(v) { JoeyListens.settings.apply("model", v); JoeyListens.settings.push(); push() }   // Settings' Work model
             return
         }
+        if b["do"] == "kokoroInstall" {   // the voice step's download: the same install as Settings → Voice & Sound → Natural voices
+            KokoroVoice.shared.install { [weak self] in Task { @MainActor in
+                if KokoroVoice.ready, Prefs.str("voice").isEmpty { JoeyListens.settings.apply("voice", "kokoro:af_heart"); JoeyListens.settings.push() }   // just installed: it is the voice, as in Settings
+                self?.pushVoice()
+            } }
+            return pushVoice()
+        }
+        if b["do"] == "testVoice" { app.shush(); app.speechMuted = false; app.streamSpeech("Hi, I’m Joey. This is how I sound.", final: true, preview: true); return }
         if b["do"] == "dictationFocus" { dictationFocus = b["v"] == "true"; return }
         if b["do"] == "grant", let need = ["ax": "accessibility", "screen": "screen", "auto": "automation"][b["id"] ?? ""] {
             request(need, app: need == "automation" ? "System Events" : "", settingsOnRefusal: true, current: { [weak self] in self?.win != nil }) { _ in }; return
@@ -9047,6 +9075,16 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "ax":
             if UserDefaults.standard.bool(forKey: "askedAX") { note(AXIsProcessTrusted() ? "already on" : "System Settings (asked before)"); if !AXIsProcessTrusted() { settings("Accessibility", why: "askedAX set") } }
             else { note("macOS prompt"); UserDefaults.standard.set(true, forKey: "askedAX"); prompted.insert("Accessibility"); if !AXIsProcessTrustedWithOptions([kAXTrustedCheckOptionPrompt.takeUnretainedValue(): true] as CFDictionary) { help("Accessibility") } }
+        case "input":   // Input Monitoring: lone-key shortcuts (⌥, fn) are read by a global key listener, which macOS gates behind it
+            if CGPreflightListenEventAccess() { note("already on"); if let done { done(true) } }
+            else if UserDefaults.standard.bool(forKey: "askedInput") { note(done != nil ? "status only" : "System Settings (asked before)"); if let done { done(false) } else { settings("ListenEvent", why: "askedInput set") } }
+            else {
+                note("macOS prompt"); UserDefaults.standard.set(true, forKey: "askedInput"); prompted.insert("ListenEvent")
+                DispatchQueue.global().async {
+                    let ok = CGRequestListenEventAccess()
+                    DispatchQueue.main.async { if let done { done(ok) } else if !ok { self.help("ListenEvent") } }
+                }
+            }
         case "claude":
             fixPlan()
         case "connectors": NSWorkspace.shared.open(URL(string: "https://claude.ai/settings/connectors")!)

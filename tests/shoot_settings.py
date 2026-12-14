@@ -58,7 +58,7 @@ SCENES = [
     ('settings-feedback', "st.tab('feedback');up()"),
 ]
 SCENES = [(n, js.replace('MEETINGS_JSON', json.dumps(MEETINGS)).replace('APPS_JSON', json.dumps(APPS))) for n, js in SCENES]
-SETUP_PAGES = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done']   # setup's steps after the permissions, in order
+SETUP_PAGES = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done']   # setup's steps after the permissions, in order
 
 # By window ID: a stray system prompt in the VM cannot cover the shot.
 SNAP = r'''func snap(_ name:String,_ w:NSWindow){w.sharingType = .readOnly;let p=Process();p.executableURL=URL(fileURLWithPath:"/usr/sbin/screencapture");p.arguments=["-x","-o","-l\(w.windowNumber)",out+"/"+name+".png"];try! p.run();p.waitUntilExit();print("shot \(name)")}

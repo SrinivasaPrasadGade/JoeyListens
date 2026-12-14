@@ -30,7 +30,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('if relaunch { relaunchSoon() }', finish)
 
     def test_setup_order_and_optional_consent(self):
-        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done']   # the first task right after the AI and Mac access
+        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done']   # the first task right after the AI and Mac access
         self.assertEqual(re.findall(r'<section class="page" id="(\w+)"', self.page), order)
         self.assertIn('const pages = ' + repr(order).replace('"', "'") + ';', self.page)
         self.assertNotIn('data-k="improve"', self.page)
