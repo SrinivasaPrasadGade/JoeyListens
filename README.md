@@ -1,6 +1,6 @@
-# HeyJoey website
+# JoeyListens website
 
-The one-page landing site for HeyJoey, in the One-Bit Desktop look: black, white and one grey, VT323 pixel type, square windows and hard shadows. It is plain HTML, CSS and JavaScript with no build step.
+The one-page landing site for JoeyListens, in the One-Bit Desktop look: black, white and one grey, VT323 pixel type, square windows and hard shadows. It is plain HTML, CSS and JavaScript with no build step.
 
 ## Run it
 
@@ -47,6 +47,6 @@ It runs on any static host. For GitHub Pages, set Pages to deploy from this `web
 
 ## Credits
 
-- HeyJoey is built on Atticus (MIT).
+- JoeyListens is built on Atticus (MIT).
 - VT323 by Peter Hull, SIL Open Font License (`licenses/VT323-OFL.txt`).
 - Lenis smooth scroll, MIT (`licenses/lenis-MIT.txt`).

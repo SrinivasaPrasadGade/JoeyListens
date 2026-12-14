@@ -1,4 +1,4 @@
-/* HeyJoey landing page. No framework: one scroll loop drives every scene from a 0..1 progress value.
+/* JoeyListens landing page. No framework: one scroll loop drives every scene from a 0..1 progress value.
    Joey's face is the same 5x5 pixel eyes the notch uses, so the page and the app share one character. */
 (() => {
   'use strict';
