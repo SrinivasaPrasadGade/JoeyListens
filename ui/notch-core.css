@@ -7,13 +7,19 @@
   --lift: 4px; --top: 4px; --band: 32px; --gap: 0px;
   --font: 'VT323', ui-monospace, 'SF Mono', Menlo, monospace;
   --step: 120ms steps(3,end);
+  --fs: 20px; --fs-ans: 20px; --fs-sm: 17px;
   color-scheme: dark;
 }
+:root[data-text="a+"] { --fs: 22px; --fs-ans: 23px; --fs-sm: 19px; }   /* the app's A / A+ / A++ */
+:root[data-text="a++"] { --fs: 25px; --fs-ans: 27px; --fs-sm: 21px; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; }
-body { font: 20px/1.05 var(--font); color: var(--ink); -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed;
+body { font: var(--fs)/1.05 var(--font); color: var(--ink); -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed;
   -webkit-user-select: none; user-select: none; cursor: default; letter-spacing: .2px; }
 ::selection { background: var(--ink); color: var(--void); }
+/* tokens.css styles the app's paper windows; on the black its 14px scrollbars and thick focus ring would be wrong. */
+::-webkit-scrollbar { width: 5px; height: 5px; } ::-webkit-scrollbar-track { background: transparent; border: 0; } ::-webkit-scrollbar-thumb { background: var(--ink); border: 0; }
+:focus-visible { outline: none !important; } input:focus, input:focus-visible { outline: none !important; }
 #root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
 [data-island], [data-paper] { pointer-events: auto; }
 [data-island] { position: absolute; top: var(--lift); left: 50%; transform: translateX(-50%); }
@@ -28,7 +34,7 @@ body { font: 20px/1.05 var(--font); color: var(--ink); -webkit-font-smoothing: n
 .key.main { background: var(--ink); color: var(--void); box-shadow: 2px 2px 0 var(--dim); }
 .key.main.hover { background: var(--void); color: var(--ink); }
 .key .n { opacity: .7; }
-.key.sm { min-height: 20px; padding: 0 6px; font-size: 17px; }
+.key.sm { min-height: 20px; padding: 0 6px; font-size: var(--fs-sm); }
 a.link, .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .link.hover { background: var(--ink); color: var(--void); text-decoration: none; }
 
@@ -46,7 +52,7 @@ a.link, .link { color: var(--ink); text-decoration: underline; text-underline-of
 .scroll::-webkit-scrollbar-thumb { background: var(--ink); }
 
 .rule { border-top: 1px dashed var(--rule); }
-.answer { white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; cursor: text; }
+.answer { font-size: var(--fs-ans); line-height: 1.08; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; cursor: text; }
 .answer code, .answer .code { background: var(--ink); color: var(--void); padding: 0 3px; }
 
 /* Paper: the white sheet a direction hangs below the black (Joey's bubble, a slip). Hard shadow, no blur. */
@@ -57,6 +63,9 @@ a.link, .link { color: var(--ink); text-decoration: underline; text-underline-of
 .paper .field { border-color: var(--paper-ink); }
 .paper .field input { color: var(--paper-ink); caret-color: var(--paper-ink); }
 .paper .field .pr, .paper .field input::placeholder { color: var(--paper-dim); }   /* on paper the white-ink prompt and hint vanished */
+.paper ::selection, .paper::selection { background: var(--paper-ink); color: var(--paper); }
+.paper .scroll::-webkit-scrollbar-thumb { background: var(--paper-ink); } .paper .scroll::-webkit-scrollbar-track { border-left-color: var(--paper-dim); }
+.paper .answer code, .paper .answer .code { background: var(--paper-ink); color: var(--paper); }
 
 /* Pixel marks: blink, march, bar meter. Two or three hard steps, never a smooth fade. */
 @keyframes blink { 50% { opacity: 0; } }

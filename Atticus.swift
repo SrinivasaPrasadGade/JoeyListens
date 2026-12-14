@@ -16,6 +16,7 @@ import EventKit
 import CoreAudio
 import AudioToolbox
 import NaturalLanguage
+import Network
 
 let dir = ProcessInfo.processInfo.environment["ATTICUS_RESOURCES_DIR"] ?? Bundle.main.resourcePath!   // build.sh copies atticus.py and ui/ in here
 
@@ -195,7 +196,7 @@ enum Prefs {
             ["name": "Technical", "text": "Precise terms, numbers and how it works. Name the tradeoff."],
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
-        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
+        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchPins": [Any](), "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196]   // say's words a minute; its own 175 dragged through spoken steps
@@ -3866,9 +3867,28 @@ final class NotchPanel: NSPanel {   // reaches past the top edge: the island's t
 
 // The island's face: one page (ui/notch.html) drawn over the black, in One-Bit (VT323, black and white, no colour).
 // A click lands on the first try (Atticus never comes to the front); files dropped on it go to the page, when the direction takes them.
+// A Shelf file dragged out of the notch is a copy for the app it lands in; inside Atticus it goes nowhere.
+final class NotchDragSource: NSObject, NSDraggingSource {
+    func draggingSession(_ session: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation { context == .outsideApplication ? .copy : [] }
+}
 final class NotchFace: WKWebView {
     var onFiles: (([String]) -> Void)?, onDrag: ((Bool) -> Void)?
+    let source = NotchDragSource()
+    var armed = "", armedAt = NSPoint.zero, dragOut: (() -> Void)?   // a file the page says is under the pointer (the Drawer's Shelf): a drag takes it out
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { armedAt = event.locationInWindow; super.mouseDown(with: event) }
+    override func mouseDragged(with event: NSEvent) {
+        let p = event.locationInWindow
+        guard !armed.isEmpty, hypot(p.x - armedAt.x, p.y - armedAt.y) > 4, FileManager.default.fileExists(atPath: armed) else { super.mouseDragged(with: event); return }
+        let url = URL(fileURLWithPath: armed) as NSURL; armed = ""
+        let item = NSDraggingItem(pasteboardWriter: url)
+        let icon = NSWorkspace.shared.icon(forFile: url.path ?? ""); icon.size = NSSize(width: 48, height: 48)
+        let at = convert(event.locationInWindow, from: nil)
+        item.setDraggingFrame(NSRect(x: at.x - 24, y: at.y - 24, width: 48, height: 48), contents: icon)
+        beginDraggingSession(with: [item], event: event, source: source)
+        dragOut?()
+    }
+    override func mouseUp(with event: NSEvent) { armed = ""; super.mouseUp(with: event) }
     override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
         guard onFiles != nil else { return [] }   // never WebKit's own drop: it would open the file in the notch
         onDrag?(true); return .copy
@@ -3968,6 +3988,11 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     private var ready = false, animateNext = false, window = NSRect.zero, maxW: CGFloat = 640, maxH: CGFloat = 400
     private var lastSize: [Double] = [], pointerAt = CGPoint(x: -1, y: -1), pointerQueued = false, flashes: [String] = []
     private var hotkeys: [EventHotKeyRef] = []
+    // What the page draws beyond the box's own status: kept here, pushed when one changes (see sense()).
+    private var online = true, retryAsk = "", lastAsk = "", fullScreen = false, notchScreen = NSRect.zero
+    private var front: [String: String] = [:], permKind = "", tip: [String: Any] = [:], chatID = "", senseKey = ""
+    private let path = NWPathMonitor()
+    private var senseTimer: Timer?
     override init() {
         super.init()
         let config = WKWebViewConfiguration()
@@ -3986,7 +4011,9 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         }
         loadFace()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
-            guard let self, panel.isVisible else { return }
+            guard let self else { return }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in self?.sense() }   // into or out of a full-screen app
+            guard panel.isVisible else { return }
             panel.orderFrontRegardless(); layout(animate: false)   // a swipe into a full-screen app: the notch's words go with them
         }
         NotificationCenter.default.addObserver(forName: NSWindow.didResignKeyNotification, object: panel, queue: .main) { [weak self] _ in
@@ -3996,6 +4023,17 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         NotificationCenter.default.addObserver(forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main) { [weak self] _ in
             self?.layout(animate: false)   // a display plugged in or out: the notch's size and place come from the new one
         }
+        NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.didActivateApplicationNotification, object: nil, queue: .main) { [weak self] n in
+            guard let self, let a = n.userInfo?[NSWorkspace.applicationUserInfoKey] as? NSRunningApplication, a.processIdentifier != getpid() else { return }
+            front = ["name": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? ""]
+            sense(); DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) { [weak self] in self?.sense() }   // a window going full screen animates first
+        }
+        if let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != getpid() { front = ["name": a.localizedName ?? "", "bundle": a.bundleIdentifier ?? ""] }
+        path.pathUpdateHandler = { [weak self] p in
+            DispatchQueue.main.async { self?.connection(p.status == .satisfied) }
+        }
+        path.start(queue: DispatchQueue.global(qos: .utility))
+        senseTimer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in self?.sense() }
         let moved: (NSEvent) -> Void = { [weak self] _ in self?.pointerMoved() }
         NSEvent.addGlobalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged], handler: moved)
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
@@ -4004,6 +4042,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         DispatchQueue.main.async { [weak self] in
             app.panel.held = { Prefs.str("corner") == "notch" }   // no chat box: the notch is the box, cards and typing included
             self?.registerKeys(); self?.layout(animate: false)
+            PinBoard.shared.restore()   // notes pinned before the last quit
         }
     }
     func loadFace() {
@@ -4033,6 +4072,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             endTyping()
             guard !t.isEmpty else { return }
             if app.busy || app.engine.isRunning { callJS(view.face, "notch.flash", ["busy"]); return }   // typed() would drop it: say so rather than lose it
+            lastAsk = t; retryAsk = ""
             app.typed(t)
         case "typing": if b["on"] as? Bool == true { startTyping() } else { endTyping() }
         case "copy":
@@ -4047,15 +4087,43 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         case "tap": tap(.generic)
         case "agentSeen": if let id = b["id"] as? String, agentsUI.rows[id]?["status"] as? String == "done" { agentsUI.send(["action": "seen", "id": id]); agentsUI.rows[id]?["seenAt"] = Date().timeIntervalSince1970; push(animate: true) }
         case "pref":   // a direction's own setting changed from the notch itself (a quiet switch, a sleeping toggle)
-            if let k = b["k"] as? String, k.hasPrefix("notch"), let v = b["v"] { Prefs.set(k, v); push(animate: true); settings.push() }
+            if let k = b["k"] as? String, k.hasPrefix("notch"), k != "notchPins", let v = b["v"] { Prefs.set(k, v); push(animate: true); settings.push() }
+        case "move":   // the running ask goes on as a background agent (the box's ⌃⌥↩): it keeps working in Agents
+            guard app.busy, !app.agentMoveFile.isEmpty else { flash("cantMove"); return }
+            tap(.levelChange); app.moveToAgent(); flash("moved")
+        case "showHow":   // the permission's own pane, with Atticus's switch pointed at (setup's helper)
+            let pane = ["mic": "Microphone", "speech": "SpeechRecognition", "ax": "Accessibility", "screen": "ScreenCapture"][b["k"] as? String ?? ""] ?? ""
+            guard !pane.isEmpty else { return }
+            tap(.levelChange); onboarding.settings(pane, why: "notch")
+        case "draw":   // the drawing's own steps: Back, Next, Done
+            switch b["d"] as? String ?? "" {
+            case "next": app.drawing.next()
+            case "back": app.drawing.back()
+            case "clear": app.drawing.clear()
+            default: break
+            }
+            sense()
+        case "pin":   // a slip or bubble stays on the desktop as a paper note
+            let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !t.isEmpty else { return }
+            tap(.alignment); PinBoard.shared.add(title: b["title"] as? String ?? "", text: t); flash("pinned")
+        case "hello":   // the first-run hello, said aloud once, in the voice the box uses
+            let t = b["text"] as? String ?? ""
+            guard Prefs.bool("notchHello"), !t.isEmpty, !app.busy, !app.engine.isRunning, app.voice == nil else { return }
+            app.streamSpeech(t, final: true, preview: true)
+        case "dragArm": view.face.armed = b["path"] as? String ?? ""   // the Shelf: only its own files (checked by the page's list and the file existing)
+        case "meetingAsk": if meeting.running { meeting.answerNow() }   // ⌘↩ in the meeting: "What should I say?"
+        case "retryCancel": retryAsk = ""; push(animate: true)
         default: break
         }
     }
     func open(_ what: String, id: String) {
         switch what {
-        case "chats":
-            Prefs.set("agentTab", "chats"); agentsUI.openView()
+        case "chats":   // the chat this answer belongs to (or the one they picked), open in Chats, ready to continue
+            let chat = id.isEmpty ? NotchIsland.chat(for: shownAnswer ?? detail) : id
+            Prefs.set("agentTab", "chats"); agentsUI.openView(chat)
             agentsUI.js("view", "prefs", ["dismissed": Array(agentsUI.dismissed), "stack": Prefs.str("agentStack"), "tab": "chats"])
+            if !chat.isEmpty { agentsUI.js("view", "select", chat) }
         case "agents": agentsUI.openView()
         case "agent": agentsUI.openView(id)
         case "settings": settings.open(tab: "box")
@@ -4063,6 +4131,17 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         default: return
         }
         if mode == .done || mode == .peek { collapse() }
+    }
+    // The saved chat an answer belongs to: the newest whose last answer is these words, else the newest chat.
+    static func chat(for answer: String) -> String {
+        let path = (ProcessInfo.processInfo.environment["ATTICUS_DIR"] ?? NSString(string: "~/.config/atticus").expandingTildeInPath) + "/chats.json"
+        guard let data = FileManager.default.contents(atPath: path), let chats = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], !chats.isEmpty else { return "" }
+        let words = answer.trimmingCharacters(in: .whitespacesAndNewlines)
+        let match = chats.first { c in
+            let a = ((c["turns"] as? [[String: Any]])?.last?["a"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return !words.isEmpty && !a.isEmpty && (a == words || a.hasPrefix(String(words.prefix(80))))
+        }
+        return "\((match ?? chats[0])["id"] ?? "")"
     }
     // Saved chats, newest first, for the notch's history: a title and the last turn of each (chats.json, as atticus.py writes it).
     static func history() -> [[String: Any]] {
@@ -4279,7 +4358,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     func layout(animate: Bool) {
         let screen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) } ?? NSScreen.main
         guard let screen else { return }
-        let g = NotchGeometry.of(screen); geometry = g
+        let g = NotchGeometry.of(screen); geometry = g; notchScreen = screen.frame
         let lift = NotchIsland.lift
         maxW = min(720, (screen.frame.width - 40).rounded()); maxH = (min(screen.visibleFrame.height * 0.62, 640) + g.band + lift).rounded()
         let frame = NSRect(x: (g.centerX - maxW / 2).rounded(), y: (g.top + lift - maxH).rounded(), width: maxW, height: maxH)
@@ -4304,8 +4383,12 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             ["id": "\(r["id"] ?? "")", "title": "\(r["title"] ?? r["name"] ?? "Agent")", "status": "\(r["status"] ?? "")",
              "step": "\(r["step"] ?? "")", "question": "\(r["question"] ?? "")", "seen": r["seenAt"] != nil]
         }
-        s["meeting"] = ["on": meeting.running, "since": meeting.began.timeIntervalSince1970]
-        s["prefs"] = Prefs.d.filter { $0.key.hasPrefix("notch") && JSONSerialization.isValidJSONObject([$0.value]) }
+        s["meeting"] = ["on": meeting.running, "since": meeting.began.timeIntervalSince1970,
+                        "line": meeting.running ? String((meeting.transcript.last?["text"] as? String ?? "").suffix(200)) : "", "tip": meeting.running ? tip : [:]]
+        s["prefs"] = Prefs.d.filter { $0.key.hasPrefix("notch") && $0.key != "notchPins" && JSONSerialization.isValidJSONObject([$0.value]) }
+        for (k, v) in senses() { s[k] = v }
+        s["textSize"] = Prefs.str("textSize").isEmpty ? "a" : Prefs.str("textSize")
+        s["online"] = online; s["retry"] = !retryAsk.isEmpty; s["asked"] = lastAsk; s["permKind"] = permKind; s["pins"] = PinBoard.shared.notes.count
         callJS(view.face, "notch.state", [s])
     }
     // The page's measure: the island's visible width and height (from the screen's top), and any paper below it, in page pixels.
@@ -4347,7 +4430,13 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         switch call {
         case "listen": if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
         case "words", "heard": if [.listening, .dictating].contains(mode), let s { setDetail(s) }
-        case "think", "thinking": if mode != .speaking { set(.thinking, detail: detail) }
+        case "think", "thinking":
+            if [.listening, .dictating].contains(mode), !detail.isEmpty { lastAsk = detail; retryAsk = "" }   // the spoken ask, for Ask again
+            if mode != .speaking { set(.thinking, detail: detail) }
+        case "msg":   // the ask ended without an answer: say why, in the notch too (setup and feedback are the box's own cues)
+            guard let s, !s.isEmpty, !["setup", "feedback", "improve"].contains(s), [.thinking, .working, .listening].contains(mode) else { return }
+            if !online, !lastAsk.isEmpty { retryAsk = lastAsk }   // offline: sent again when the connection is back
+            detail = s; finish(.failed, nil, after: notchFoldsOnMoveOn ? 30 : 8)
         case "line":
             guard let s else { return }
             if s.hasPrefix("… ") && mode == .hidden { return }   // a late stream after the notch folded away
@@ -4374,12 +4463,17 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             let labels = (j["options"] as? [[String: Any]] ?? []).map { $0["label"] as? String ?? "" }   // every option: none is hidden behind a fourth
             offer(j["q"] as? String ?? "Which one?", ["None of these"] + labels, kind: "pick") { i in app.answerCard(i == 0 ? "" : String(i - 1)) }
         case "permission":
-            if let s, !s.isEmpty { offer(s, ["Open Settings"], kind: "permission", card: false) { _ in let action = app.voicePermissionAction; app.voicePermissionAction = nil; action?() } }
+            if let s, !s.isEmpty {
+                permKind = NotchIsland.permission(in: s)
+                offer(s, ["Open Settings"], kind: "permission", card: false) { _ in let action = app.voicePermissionAction; app.voicePermissionAction = nil; action?() }
+            }
             else if mode == .needsYou { clearButtons(); collapse() }
         case "drawing": if arg as? Bool == true, mode != .speaking { set(.working, "Drawing…") }
         case "dictate": if arg as? Bool == true { set(.dictating) } else if mode == .dictating { collapse() }
         case "dictated": finish(.done, "Typed", after: 1.2)
-        case "error": finish(.failed, nil, after: notchFoldsOnMoveOn ? 8 : 3)
+        case "error":
+            if !online, !lastAsk.isEmpty { retryAsk = lastAsk }
+            finish(.failed, nil, after: notchFoldsOnMoveOn ? 8 : 3)
         case "stopped": collapse()
         case "finished": if mode == .thinking || mode == .working { finish(.done, nil, after: 3) }
         case "visible": if arg as? Bool == false, mode != .speaking { collapse() }
@@ -4389,12 +4483,156 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         }
     }
     var readingTime: Double { max(4, min(20, Double(detail.count) / 14)) }
+    // MARK: What the notch senses beyond the box: permissions, full screen, the app in front, where the work is, the drawing
+    static func permission(in text: String) -> String {
+        let t = text.lowercased()
+        if t.contains("accessibility") || t.contains("type for you") { return "ax" }
+        if t.contains("screen recording") || t.contains("screen capture") { return "screen" }
+        if t.contains("speech") { return "speech" }
+        if t.contains("microphone") || t.contains("voice") || t.contains("listen") { return "mic" }
+        return ""
+    }
+    static func perms() -> [String: Bool] {
+        ["mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "speech": SFSpeechRecognizer.authorizationStatus() == .authorized,
+         "ax": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess()]
+    }
+    // A window of the app in front fills the notch's display: a film, a game or a slideshow is full screen.
+    func isFullScreen() -> Bool {
+        guard let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != getpid(), notchScreen.width > 0,
+              let primary = NSScreen.screens.first?.frame else { return false }
+        let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+        return infos.contains { info in
+            guard (info[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == a.processIdentifier, (info[kCGWindowLayer as String] as? Int) == 0,
+                  let d = info[kCGWindowBounds as String] as? NSDictionary, let b = CGRect(dictionaryRepresentation: d) else { return false }
+            let r = NSRect(x: b.minX, y: primary.maxY - b.maxY, width: b.width, height: b.height)   // Quartz (top-left) to Cocoa
+            return abs(r.minX - notchScreen.minX) < 2 && abs(r.minY - notchScreen.minY) < 2 && abs(r.width - notchScreen.width) < 2 && abs(r.height - notchScreen.height) < 2
+        }
+    }
+    // Where the work is, as a direction from the notch (-1…1 across, 0…1 down): the drawing's marks, else the front app's window.
+    func look() -> [Double] {
+        guard let g = geometry, let primary = NSScreen.screens.first?.frame else { return [0, 0] }
+        var target: CGRect?   // Quartz: top-left origin
+        if app.drawing.active { target = app.drawing.focus ?? app.drawing.target?.bounds }
+        if target == nil, [.thinking, .working].contains(mode), let a = NSWorkspace.shared.frontmostApplication, a.processIdentifier != getpid() {
+            let infos = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            target = infos.lazy.filter { ($0[kCGWindowOwnerPID as String] as? NSNumber)?.int32Value == a.processIdentifier && ($0[kCGWindowLayer as String] as? Int) == 0 }
+                .compactMap { ($0[kCGWindowBounds as String] as? NSDictionary).flatMap { CGRect(dictionaryRepresentation: $0) } }
+                .first { $0.width > 120 && $0.height > 80 }
+        }
+        guard let t = target else { return [0, 0] }
+        let top = primary.maxY - g.top   // the notch's top edge in Quartz
+        let w = max(400, notchScreen.width / 2), h = max(300, notchScreen.height)
+        let x = max(-1, min(1, (t.midX - g.centerX) / w)), y = max(0, min(1, (t.midY - top) / h))
+        return [Double((x * 100).rounded() / 100), Double((y * 100).rounded() / 100)]
+    }
+    func senses() -> [String: Any] {
+        var d: [String: Any] = ["perms": NotchIsland.perms(), "fullScreen": fullScreen, "front": front, "movable": app.busy && !app.agentMoveFile.isEmpty, "look": look()]
+        if let r = app.drawing.request, r.steps.indices.contains(app.drawing.index) {
+            d["draw"] = ["step": app.drawing.index + 1, "of": r.steps.count, "say": String((r.steps[app.drawing.index].say ?? "").prefix(160)), "waiting": app.drawing.waiting]
+        } else { d["draw"] = NSNull() }
+        return d
+    }
+    // Once a second (and on a Space or app change): anything the page shows that changed is pushed, nothing else.
+    func sense() {
+        guard enabled, ready else { return }
+        fullScreen = Prefs.bool("notchHideFullScreen") && isFullScreen()
+        let now = senses()
+        let key = (try? JSONSerialization.data(withJSONObject: now, options: [.sortedKeys])).map { String(decoding: $0, as: UTF8.self) } ?? ""
+        guard key != senseKey else { return }
+        senseKey = key; push(animate: true)
+    }
+    func connection(_ up: Bool) {
+        guard up != online else { return }
+        online = up
+        if up, !retryAsk.isEmpty, !app.busy, !app.engine.isRunning, enabled {   // back online: the ask that failed offline goes again, once
+            let t = retryAsk; retryAsk = ""
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
+                guard let self, !app.busy, !app.engine.isRunning else { return }
+                lastAsk = t; flash("resent"); app.typed(t)
+            }
+        }
+        push(animate: true)
+    }
+    func meetingTip(_ question: String, _ lines: [String]) {
+        guard !lines.isEmpty else { return }
+        tip = ["q": String(question.prefix(200)), "lines": lines.map { String($0.prefix(300)) }, "at": Date().timeIntervalSince1970]
+        push(animate: true)
+    }
     func speaking(_ on: Bool) {
         if on { if mode != .speaking { set(.speaking, nil, detail: mode == .hidden ? "" : detail) } }   // a voice after the notch folded: no old answer comes back
         else if mode == .speaking { finish(.done, nil, after: notchFoldsOnMoveOn ? 180 : max(3, readingTime / 2)) }
     }
 }
 
+
+// Notes pinned from the notch (a Quiet Wings slip, a Joey's Home bubble): small paper windows in the app's One-Bit look, kept
+// across launches in settings.json (notchPins). They sit with the other windows, not over them; the menu brings them forward.
+final class PinBoard: NSObject, WKScriptMessageHandler, NSWindowDelegate {
+    static let shared = PinBoard()
+    private(set) var notes: [[String: Any]] = []
+    private var windows: [String: (NSPanel, WKWebView)] = [:]
+    func restore() {
+        notes = (Prefs.d["notchPins"] as? [[String: Any]] ?? []).filter { $0["id"] is String && $0["text"] is String }
+        notes.forEach { open($0, front: false) }
+    }
+    func add(title: String, text: String) {
+        let id = UUID().uuidString
+        var note: [String: Any] = ["id": id, "title": String(title.prefix(60)), "text": String(text.prefix(4000)), "at": Date().timeIntervalSince1970]
+        let screen = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let offset = CGFloat(notes.count % 6) * 26
+        note["frame"] = [Double(screen.maxX - 360 - offset), Double(screen.maxY - 300 - offset), 320, 240]
+        notes.append(note); save(); open(note, front: true)
+    }
+    func front() { windows.values.forEach { $0.0.orderFrontRegardless() } }
+    private func save() { Prefs.set("notchPins", notes) }
+    private func open(_ note: [String: Any], front: Bool) {
+        guard let id = note["id"] as? String, windows[id] == nil else { return }
+        let f = (note["frame"] as? [Double]).flatMap { $0.count == 4 ? NSRect(x: $0[0], y: $0[1], width: $0[2], height: $0[3]) : nil } ?? NSRect(x: 200, y: 200, width: 320, height: 240)
+        let w = NSPanel(contentRect: f, styleMask: [.titled, .closable, .resizable, .fullSizeContentView, .nonactivatingPanel], backing: .buffered, defer: false)
+        applySharing(w)
+        w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = note["title"] as? String ?? "Note"
+        w.isReleasedWhenClosed = false; w.hidesOnDeactivate = false; w.delegate = self; w.minSize = NSSize(width: 220, height: 140)
+        w.collectionBehavior = [.canJoinAllSpaces]; w.isFloatingPanel = false; w.level = .normal
+        hideTrafficLights(w)
+        let bg = PaperView(frame: w.contentRect(forFrameRect: w.frame))
+        let cfg = WKWebViewConfiguration(); cfg.userContentController.add(self, name: "pin")
+        let web = WKWebView(frame: bg.bounds, configuration: cfg)
+        web.autoresizingMask = [.width, .height]; web.setValue(false, forKey: "drawsBackground")
+        let bar = TitleBar(frame: NSRect(x: 0, y: bg.bounds.height - 22, width: bg.bounds.width, height: 22)); bar.autoresizingMask = [.width, .minYMargin]
+        bg.addSubview(web); bg.addSubview(bar); w.contentView = bg
+        loadPage(web, "pin.html")
+        windows[id] = (w, web)
+        if front { w.orderFrontRegardless() } else { w.orderBack(nil) }
+    }
+    private func id(of web: WKWebView?) -> String? { windows.first { $0.value.1 === web }?.key }
+    private func id(of window: NSWindow) -> String? { windows.first { $0.value.0 === window }?.key }
+    func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let b = message.body as? [String: Any], let id = id(of: message.webView), let note = notes.first(where: { $0["id"] as? String == id }) else { return }
+        switch b["a"] as? String ?? "" {
+        case "ready":
+            var shown = note; shown.removeValue(forKey: "frame"); shown["textSize"] = Prefs.str("textSize").isEmpty ? "a" : Prefs.str("textSize")
+            callJS(windows[id]?.1, "pin.show", [shown])
+        case "copy":
+            NSPasteboard.general.clearContents(); NSPasteboard.general.setString(note["text"] as? String ?? "", forType: .string)
+        case "remove": windows[id]?.0.performClose(nil)
+        default: break
+        }
+    }
+    func windowShouldClose(_ sender: NSWindow) -> Bool {   // the close box, Remove, esc and ⌘W all take the note away
+        guard let id = id(of: sender) else { return true }
+        windows[id]?.1.configuration.userContentController.removeScriptMessageHandler(forName: "pin")
+        windows.removeValue(forKey: id); notes.removeAll { $0["id"] as? String == id }; save()
+        sender.orderOut(nil)
+        if Prefs.bool("notch") { app.notch.push(animate: false) }
+        return true
+    }
+    func windowDidMove(_ n: Notification) { remember(n) }
+    func windowDidEndLiveResize(_ n: Notification) { remember(n) }
+    private func remember(_ n: Notification) {
+        guard let w = n.object as? NSWindow, let id = id(of: w), let i = notes.firstIndex(where: { $0["id"] as? String == id }) else { return }
+        notes[i]["frame"] = [Double(w.frame.minX), Double(w.frame.minY), Double(w.frame.width), Double(w.frame.height)]; save()
+    }
+}
 
 // Mini screen: local window-only buffers stay in a native layer, underneath the transparent web controls.
 final class PassView: NSView { override func hitTest(_ point: NSPoint) -> NSView? { nil } }   // shows, never takes the click
@@ -9413,6 +9651,10 @@ final class MenuBar: NSObject, NSMenuDelegate {
         }
         if Prefs.bool("meeting") { add(m, meeting.running ? "Stop Meeting Copilot" : "Meeting Copilot…", #selector(toggleMeeting), "", meeting.running ? "stop.circle" : "record.circle") }
         add(m, Prefs.bool("paused") ? "Resume Atticus" : "Pause Atticus", #selector(pause), "", Prefs.bool("paused") ? "play.fill" : "pause.fill")
+        if Prefs.bool("notch") {   // the notch's own items: its preview, and its pinned notes
+            add(m, "Preview the Notch", #selector(notchPreview), "", "play.rectangle")
+            if !PinBoard.shared.notes.isEmpty { add(m, "Bring Pinned Notes Forward", #selector(notchPins), "", "pin") }
+        }
         m.addItem(.separator())
         add(m, "Settings…", #selector(openSettings), ",", "gearshape")
         let help = NSMenu(title: title("Help & Feedback"))
@@ -9454,6 +9696,8 @@ final class MenuBar: NSObject, NSMenuDelegate {
     @objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }   // the same box as the shortcut: its voice stops first, then it listens until a pause
     @objc func pause() { Prefs.set("paused", !Prefs.bool("paused")); if Prefs.bool("paused") { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; app.keepReady(after: 0); paint(); settings.push(); app.notch.prefsChanged() }
     @objc func openSettings() { settings.open() }
+    @objc func notchPreview() { app.notch.demo() }
+    @objc func notchPins() { PinBoard.shared.front() }
     @objc func dictationHistory() { settings.open(tab: "dictation") }
     @objc func pasteDictation() { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { app.pasteLastDictation() } }   // after the menu closes and focus returns
     @objc func openAgents() { agentsUI.openView() }
@@ -9996,7 +10240,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "speak" { app.unwarm(); if v as? Bool == false { app.shush() } }
         if k == "hideWhenSharing" { NSApp.windows.forEach(applySharing) }
         if k == "notch" { Prefs.d["corner"] = v as? Bool == false ? "top-left" : "notch"; if v as? Bool == false { app.notch.collapse() } }
-        if k.hasPrefix("notch") || k == "paused" || k == "wakeWordName" || k == "hotkeyLabel" { app.notch.prefsChanged() }
+        if k.hasPrefix("notch") || k == "paused" || k == "wakeWordName" || k == "hotkeyLabel" || k == "textSize" { app.notch.prefsChanged() }
         if k == "menuIcon" { bar.item.isVisible = v as? Bool == true }
         if k == "paused" { if v as? Bool == true { meeting.stop(paused: true); app.close(clear: false); agentsUI.stopAll() }; bar.paint() }
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
@@ -10969,6 +11213,7 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
         var reply = result; reply["id"] = id
         if result["kind"] as? String == "answer" {
             saveEvent(["kind": "answer", "question": answerQuestion, "lines": result["lines"] ?? [], "at": Date().timeIntervalSince1970])
+            app.notch.meetingTip(answerQuestion, result["lines"] as? [String] ?? [])   // the notch can whisper it too
         }
         js("answer", reply)
         answerTimes[id] = nil

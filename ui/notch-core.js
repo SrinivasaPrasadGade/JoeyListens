@@ -1,7 +1,12 @@
 // The notch's page runtime, shared by every direction (ui/notch.html sets window.NotchDirection).
 // Swift sends the state (notch.state); the direction draws it as HTML; this file measures what was drawn and posts its size,
 // and Swift springs the black island to that size. Swift → page: state, pointer, history, files, dragging, key, flash.
-// Page → Swift: {a: ready | size | press | click | talk | send | typing | copy | open | fold | stop | history | seen | pref}.
+// Page → Swift: {a: ready | size | press | click | talk | send | typing | copy | open | fold | stop | history | seen | pref
+//                  | move (the running ask to Agents) | showHow {k} (point at a permission switch) | draw {d: next | back | clear}
+//                  | pin {title, text} (a note on the desktop) | hello {text} (said aloud once) | dragArm {path} (a file the pointer can drag out)
+//                  | meetingAsk ("What should I say?") | retryCancel}.
+// Full screen: while a video or game fills the notch's screen (S.fullScreen), the notch keeps to its rest unless it is listening, needs you,
+// speaking, dictating, or you are typing or pointing at it. The direction never has to think about it.
 (() => {
   const post = m => { try { window.webkit.messageHandlers.notch.postMessage(m); } catch (e) { /* not in Atticus */ } };
   const root = () => document.getElementById('root');
@@ -53,14 +58,18 @@
     r.setProperty('--maxw', s.maxW + 'px'); r.setProperty('--maxh', s.maxH + 'px');
     document.body.classList.toggle('reduce', !!s.reduce);
     document.body.classList.toggle('pill', !s.hasNotch);
+    document.documentElement.dataset.text = s.textSize || 'a';   // the app's A / A+ / A++ (Settings) sizes the notch's words too
   }
+  const LOUD = ['listening', 'needsYou', 'speaking', 'dictating'];
+  const hushed = s => !!s.fullScreen && !LOUD.includes(s.mode) && !s.typing && !s.hover && !ui.dragging;
+  const REST = '<div data-island data-rest="1"></div>';
 
   // Draw, put the persistent fields in their slots, then measure and post the size (synchronously: a hidden window gets no frames).
   function render() {
     const d = dir(), r = root();
     if (!S || !d || !r) return;
     vars(S);
-    const next = d.render(S, api);
+    const next = hushed(S) ? REST : d.render(S, api);
     if (next !== html) {
       const keep = {}; r.querySelectorAll('.scroll[data-keep]').forEach(el => { keep[el.dataset.keep] = [el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight < 4]; });
       html = next; r.innerHTML = next;
@@ -111,7 +120,10 @@
       case 'copy': post({ a: 'copy', text: el.dataset.text != null ? el.dataset.text : (S ? S.detail : '') }); flash('copied'); break;
       case 'type': post({ a: 'typing', on: true }); break;
       case 'pref': post({ a: 'pref', k: el.dataset.k, v: el.dataset.v === 'true' ? true : el.dataset.v === 'false' ? false : el.dataset.v }); break;
-      case 'click': case 'talk': case 'fold': case 'stop': case 'history': case 'seen': post({ a: act }); break;
+      case 'click': case 'talk': case 'fold': case 'stop': case 'history': case 'seen': case 'move': case 'meetingAsk': case 'retryCancel': post({ a: act }); break;
+      case 'showHow': post({ a: 'showHow', k: el.dataset.k }); break;
+      case 'draw': post({ a: 'draw', d: el.dataset.d }); break;
+      case 'pin': post({ a: 'pin', title: el.dataset.title || (S ? S.label : ''), text: el.dataset.text != null ? el.dataset.text : (S ? S.detail : '') }); break;
       default:
         if (act.startsWith('ui:') && d && d.act) { d.act(act.slice(3), el, api); render(); }
     }
@@ -121,7 +133,10 @@
     if (e.target && e.target.tagName === 'INPUT') return;
     const d = dir(); if (d && d.keydown && d.keydown(e, null, api)) { e.preventDefault(); render(); }
   });
-  document.addEventListener('mousedown', e => { if (!e.target.closest('input, [data-act], .answer, .scroll')) e.preventDefault(); });   // no stray focus or text drag on the black
+  document.addEventListener('mousedown', e => {
+    const f = e.target.closest('[data-drag-path]'); post({ a: 'dragArm', path: f ? f.dataset.dragPath : '' });   // a Shelf file: Swift drags it out if the pointer moves
+    if (!e.target.closest('input, [data-act], .answer, .scroll')) e.preventDefault();
+  });   // no stray focus or text drag on the black
 
   let flashT = 0;
   function flash(kind) { ui.flash = kind; ui.flashAt = Date.now(); render(); clearTimeout(flashT); flashT = setTimeout(() => { ui.flash = ''; render(); }, 1600); }
@@ -134,6 +149,12 @@
     lines(s) { return String(s || '').split('\n'); },
     // the answer's own words, escaped, with `code` kept as an inverted run (the only formatting the black can carry)
     rich(s) { return esc(s).replace(/`([^`\n]{1,200})`/g, '<span class="code">$1</span>').replace(/\*\*([^*\n]{1,200})\*\*/g, '$1'); },
+    hushed() { return !!S && hushed(S); },
+    hello(text) { if (!ui.helloSaid) { ui.helloSaid = true; post({ a: 'hello', text }); } },   // the first hello, said aloud once per launch
+    // Where Joey looks: [x, y] from S.look (-1…1 across, 0…1 down), or straight ahead.
+    look() { const l = S && S.look; return Array.isArray(l) && l.length === 2 ? l : [0, .35]; },
+    // The permissions the notch can see, as rows: {k, name, ok}. Swift reads them every second, so a row ticks itself.
+    perms() { const p = (S && S.perms) || {}; return [['mic', 'Microphone'], ['speech', 'Speech'], ['ax', 'Accessibility'], ['screen', 'Screen Recording']].map(([k, name]) => ({ k, name, ok: p[k] === true })); },
     measureText(text, font) { pen = pen || document.createElement('canvas').getContext('2d'); pen.font = font || '20px VT323'; return pen.measureText(text).width; },
   };
   let pen = null;
