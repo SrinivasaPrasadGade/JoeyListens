@@ -271,7 +271,7 @@
   .status { display: flex; align-items: center; gap: 8px; }
   .dot { width: 8px; height: 8px; border-radius: 4px; background: var(--green); flex: none; }
   .dot.bad { background: rgb(var(--orange-rgb)); }
-  .wacts { display: flex; gap: 8px; flex: none; } #wtext.wait { animation: blink 1.4s ease-in-out infinite; }
+  .wacts { display: flex; gap: 8px; flex: none; } #wtext.wait, #eltext.wait { animation: blink 1.4s ease-in-out infinite; }
 
   [hidden]:not(.going) { display: none !important; }   /* .btn's all: unset would undo it; .going: still closing (expand() below) */
   .going { pointer-events: none; } .expanding { overflow: hidden; }
@@ -473,6 +473,12 @@
       <div class="row"><div class="t"><b>Voice</b><span>Premium voices sound best. <i class="info" title="Download more voices in System Settings → Accessibility → Spoken Content, then reopen JoeyListens.">i</i></span></div><select data-k="voice" aria-label="Voice"></select></div>
       <div class="row"><div class="t"><b>Voice speed</b></div><input type="range" min="120" max="300" step="4" data-k="voiceRate"><span class="val" id="ratev"></span></div>
       <div class="row"><div class="t"><b>Sound volume</b></div><input type="range" min="0" max="0.6" step="0.02" data-k="volume"><span class="val" id="volv"></span></div>
+    </div>
+    <h3>ElevenLabs</h3>
+    <div class="group" id="eleven">
+      <div class="row"><div class="t"><b>ElevenLabs voice</b><span id="eltext" role="status" aria-live="polite">Joey talks with your ElevenLabs voice. The Mac’s voice steps in if it can’t.</span></div><label class="sw"><input type="checkbox" data-k="elevenLabs"></label></div>
+      <div class="row"><div class="t"><b>API key</b><span id="elkeynote">Kept in your Mac’s Keychain. <i class="info" title="Make one at elevenlabs.io → Developers → API keys. It never goes in settings.json or the logs, and only ever goes to ElevenLabs.">i</i></span></div><input class="field" id="elkey" type="password" autocomplete="off" spellcheck="false" placeholder="Paste your key" aria-label="ElevenLabs API key"><button class="btn red" id="elremove" hidden>Remove</button></div>
+      <div class="row"><div class="t"><b>Voice</b><span>Your ElevenLabs voices. <i class="info" title="Add more voices to your account at elevenlabs.io, then press Reload.">i</i></span></div><select data-k="elevenVoice" aria-label="ElevenLabs voice"></select><button class="btn" id="elreload">Reload</button></div>
     </div>
   </section>
   <section id="box">
@@ -916,11 +922,15 @@
   });
   document.querySelectorAll('.info').forEach(i => { i.tabIndex = 0; i.setAttribute('role', 'img'); i.setAttribute('aria-label', i.title); });
 
-  document.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { set(s.dataset.k, s.value); if (s.dataset.k === 'voice') post({ do: 'testVoice' }); });
+  document.querySelectorAll('select[data-k]').forEach(s => s.onchange = () => { set(s.dataset.k, s.value); if (s.dataset.k === 'voice' || (s.dataset.k === 'elevenVoice' && P.elevenLabs)) post({ do: 'testVoice' }); });
   const wid = () => P.whisperModel || 'turbo';
   let K = null, VOICES = null;   // Kokoro status and the say voice list: the Voice menu repaints from both
   $('kinstall').onclick = () => post({ do: 'kokoroInstall' });
   $('kremove').onclick = () => post({ do: 'kokoroRemove' });
+  let E = null;   // st.elevenlabs: whether a key is saved, the account's voices, and what went wrong. The key itself never comes back.
+  $('elkey').onchange = () => { const key = $('elkey').value.trim(); $('elkey').value = ''; if (key) { post({ do: 'elevenKey', key }); $('eltext').textContent = 'Checking the key…'; } };
+  $('elremove').onclick = () => post({ do: 'elevenKeyRemove' });
+  $('elreload').onclick = () => post({ do: 'elevenReload' });
   $('winstall').onclick = () => post({ do: 'whisperInstall' });
   [['wdownload', 'whisperDownload'], ['wcancel', 'whisperCancel']].forEach(([b, d]) => $(b).onclick = () => post({ do: d, id: wid() }));
   document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => set(g.dataset.k, b.dataset.v)));
@@ -940,6 +950,22 @@
 
   const dim = (k, off) => { const r = document.querySelector(`[data-k=${k}]`).closest('.row'); r.classList.toggle('dim', off); r.inert = off; };   // greyed, not hidden: rows below stay put
   let W = null;   // last st.whisper status; the model select repaints from it with no round trip
+  function paintEleven() {
+    const s = E; if (!s) return;
+    const select = document.querySelector('[data-k="elevenVoice"]'), voices = s.voices || [];
+    const key = voices.map(v => v.id).join() + (voices.length ? '' : `|${!!s.hasKey}|${!!s.loading}`);
+    if (select.dataset.key !== key) {
+      select.dataset.key = key;
+      select.replaceChildren(...(voices.length ? voices.map(v => new Option(v.name, v.id)) : [new Option(s.hasKey ? (s.loading ? 'Loading voices…' : 'No voices') : 'Add your key first', '')]));
+    }
+    if (voices.some(v => v.id === P.elevenVoice)) select.value = P.elevenVoice;
+    select.disabled = !voices.length; $('elreload').disabled = !s.hasKey || !!s.loading;
+    $('elremove').hidden = !s.hasKey;
+    $('elkey').placeholder = s.hasKey ? 'Saved · paste a new one to replace it' : 'Paste your key';
+    $('eltext').textContent = s.error || (s.loading ? 'Loading your voices…' : !s.hasKey ? 'Joey talks with your ElevenLabs voice. Add your key below.'
+      : P.elevenLabs ? 'On. The Mac’s voice steps in if ElevenLabs can’t answer.' : 'Off. Joey uses the voice above.');
+    $('eltext').classList.toggle('wait', !!s.loading);
+  }
   function paintWhisper() {
     const m = W?.models?.find(m => m.id === wid()), dl = m?.progress != null, btn = !W || W.installing ? '' : dl ? 'wcancel' : !W.server ? 'winstall' : !m?.have ? 'wdownload' : '';
     const text = !W ? 'Checking…' : W.installing ? 'Installing whisper.cpp… You can keep using your Mac.' : dl ? `Downloading ${Math.round(m.progress * 100)}%…` : W.error || (!W.server ? 'Needs whisper.cpp.' : !m?.have ? 'Model not downloaded.' : 'Ready. Runs on this Mac.');
@@ -986,11 +1012,12 @@
     document.querySelectorAll('select').forEach(s => {
       const value = P[s.dataset.k];
       if (s.dataset.k === 'voice') { s.value = [...s.options].some(o => o.value === (value || '')) ? (value || '') : ''; return; }
+      if (s.dataset.k === 'elevenVoice') { if ([...s.options].some(o => o.value === value)) s.value = value; return; }
       s.value = s.dataset.k === 'microphone' && ![...s.options].some(o => o.value === value) ? 'automatic' : value;
       if (s.selectedIndex < 0 && /^codex/.test(s.dataset.k)) s.value = '';   // a model Codex no longer lists runs on the default, so show it
     });
     document.querySelectorAll('input[type=range]').forEach(r => r.value = P[r.dataset.k]);
-    document.querySelectorAll('[data-w]').forEach(r => r.hidden = P.speechModel !== 'whisper'); paintWhisper();
+    document.querySelectorAll('[data-w]').forEach(r => r.hidden = P.speechModel !== 'whisper'); paintWhisper(); paintEleven();
     $('volv').textContent = Math.round(P.volume / .6 * 100) + '%';
     $('ratev').textContent = (P.voiceRate / 175).toFixed(1) + '×';   // against say's own pace
     $('routingwhy').textContent = (codex ? {
@@ -1383,6 +1410,7 @@
       select.replaceChildren(new Option('Automatic (recommended)', 'automatic'), ...list.map(m => new Option(m.name, m.uid)));
       select.value = [...select.options].some(o => o.value === value) ? value : 'automatic';
     },
+    elevenlabs(s) { E = s; paintEleven(); },
     kokoro(s) {
       const was = K; K = s;
       $('kinstall').hidden = s.ready || s.installing; $('kremove').hidden = !s.ready;

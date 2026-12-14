@@ -71,6 +71,16 @@ JoeyListens can send Claude Code to a local server that implements the Anthropic
 
 Small local models are usually weaker at reliable tool use and following long screen context. Screen reading also needs a vision-capable model; text-only models can still use accessible window and page text.
 
+## ElevenLabs voice
+
+Joey can read answers aloud with an ElevenLabs voice instead of the Mac's own voice, on your own ElevenLabs account.
+
+1. Make an API key at elevenlabs.io → Developers → API keys.
+2. Open Settings → Voice & Sound → **ElevenLabs** and paste it into **API key**. JoeyListens stores it in your Mac's Keychain (it never goes in `settings.json` or the logs) and turns **ElevenLabs voice** on.
+3. Pick a voice under **Voice**, and press **Test voice** above to hear it. **Reload** picks up voices you add to your account later.
+
+Each sentence streams from ElevenLabs's Flash v2.5 model and starts playing as the first audio arrives. The Voice speed slider sets its pace (ElevenLabs allows 0.7× to 1.2×). If there's no key, the request fails, the key is refused or your credits run out, that sentence is said by the Mac's voice and Settings says why. Answers you have read aloud are sent to ElevenLabs as text; turn the switch off to keep speech on your Mac. The free ElevenLabs plan has a small monthly character allowance, so a chatty Joey uses it up quickly.
+
 ## Agents
 
 Ask for something big ("find me USB-C hubs") and JoeyListens hands it to a background agent. A chip shows up in the corner while you keep working. The box, the dictation pill, the chips and the done card show up on the display your mouse is on. Hover it to see the live steps and a mini screen of the work. To change course, just talk: "tell the hub agent to check HDMI too" steers the running agent instead of starting a new one. When it finishes, a card shows the result once you stop typing. During a meeting or screen share, you get a quiet notification instead. If an agent needs a permission or a connector, it asks on its chip, then carries on. Turn on agents and their connectors in Settings → Agents. Agents learn like the box does: a method that worked becomes a shortcut, and what you ask them to remember is saved, shown on the done card. An agent that is stuck shows **Needs you** with choices instead of Done.

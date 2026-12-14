@@ -219,7 +219,7 @@ enum Prefs {
         "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
-        "voiceRate": 196]   // say's words a minute; its own 175 dragged through spoken steps
+        "voiceRate": 196, "elevenLabs": false, "elevenVoice": ""]   // say's words a minute; its own 175 dragged through spoken steps
     static let retiredKeys = ["quietAudio", "quietLevel", "autoCopy", "askMe", "corner", "linger", "soundStart", "soundRelease", "soundDone", "soundStop",
         "instant", "live", "ahead", "aheadDelay", "learn", "selection", "guideSteps", "workIn", "openOn", "draftInsert",
         "meetingNudge", "meetingDetect", "meetingAuto", "fixSetup", "dictateLearn"]
@@ -892,6 +892,7 @@ let readAloudVoiceChoices: [[String: String]] = {
     return p.terminationStatus == 0 ? list : []
 }()
 func usableReadAloudVoice(_ words: String) -> String? {
+    if let eleven = ElevenLabsVoice.shared.voice { return "elevenlabs:" + eleven }   // on, with a key and a voice: streamed by ElevenLabsStream
     let chosen = Prefs.str("voice")
     if chosen.hasPrefix("kokoro:"), KokoroVoice.ready { return chosen }   // made by KokoroVoice, not say
     guard let names = installedSayVoices else { return nil }
@@ -1081,9 +1082,223 @@ final class KokoroVoice: @unchecked Sendable {
         idle = w; DispatchQueue.global().asyncAfter(deadline: .now() + 600, execute: w)
     }
 }
-// A Kokoro voice can't be spoken by `say`: its fallback and direct captions drop it and use the system voice.
+// ElevenLabs: Joey's answers in an ElevenLabs voice, with the person's own key (Settings → Voice & Sound → ElevenLabs).
+// The key lives in the login Keychain, never in settings.json, logs or the repo. Each sentence streams as raw 24 kHz PCM
+// and plays while it arrives, so the first word sounds about as soon as the first bytes land. No key, no voice picked,
+// a failed request or no credits left: that sentence is said by the Mac's own voice, and a refused key or an empty
+// balance rests ElevenLabs for a while so every sentence after it doesn't wait on the same refusal.
+import Security   // here, not at the top: tests compile slices of this file that include this block
+final class ElevenLabsVoice: @unchecked Sendable {
+    static let shared = ElevenLabsVoice()
+    static var api = "https://api.elevenlabs.io"   // tests can point it at a local server
+    static let model = "eleven_flash_v2_5"   // ElevenLabs's own pick for real-time speech: about 100 ms, half the credits of its other models
+    static let sampleRate = 24000.0   // pcm_24000: 16-bit little-endian mono, open to every plan (pcm_44100 needs Pro)
+    static let service = "com.joeylistens.elevenlabs", account = "api-key"
+
+    private let lock = NSLock()
+    private var cached: String??, voices: [[String: String]] = [], loading = false, error: String?, restUntil = Date.distantPast
+    var changed: (@Sendable () -> Void)?   // Settings repaints its ElevenLabs rows
+
+    // The voice to ask for, or nil: then read-aloud uses the Mac's voice (or a Kokoro voice) as before.
+    var voice: String? {
+        let id = Prefs.str("elevenVoice")
+        guard Prefs.bool("elevenLabs"), !id.isEmpty, key != nil else { return nil }
+        let resting = lock.withLock { Date() < restUntil }
+        return resting ? nil : id
+    }
+    var key: String? {
+        if let cached = lock.withLock({ cached }) { return cached }
+        let q: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: Self.account,
+                                kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne]
+        var out: CFTypeRef?
+        let found = SecItemCopyMatching(q as CFDictionary, &out) == errSecSuccess ? (out as? Data).flatMap { String(data: $0, encoding: .utf8) } : nil
+        let key = found?.isEmpty == false ? found : nil
+        lock.withLock { cached = .some(key) }
+        return key
+    }
+    // Saves (or, with "", removes) the key. A new key starts fresh: its voices load and any rest from the old key ends.
+    @discardableResult func setKey(_ new: String) -> Bool {
+        let key = new.trimmingCharacters(in: .whitespacesAndNewlines)
+        let match: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service, kSecAttrAccount as String: Self.account]
+        SecItemDelete(match as CFDictionary)
+        var ok = true
+        if !key.isEmpty {
+            var add = match; add[kSecValueData as String] = Data(key.utf8); add[kSecAttrLabel as String] = "JoeyListens ElevenLabs key"
+            ok = SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        }
+        lock.withLock { cached = .some(ok && !key.isEmpty ? key : nil); voices = []; error = ok ? nil : "Couldn’t save the key in your Keychain."; restUntil = .distantPast }
+        if ok && !key.isEmpty { loadVoices() } else { changed?() }
+        return ok
+    }
+    func status() -> [String: Any] {
+        let hasKey = key != nil
+        return lock.withLock { ["hasKey": hasKey, "voices": voices, "loading": loading, "error": error ?? NSNull(), "model": Self.model] }
+    }
+
+    // The account's voices (its own, saved and premade), for the Voice menu. The first one becomes the voice if none is picked yet.
+    func loadIfNeeded() { if key != nil, lock.withLock({ voices.isEmpty && !loading && error == nil }) { loadVoices() } }
+    func loadVoices() {
+        guard let key else { changed?(); return }
+        guard lock.withLock({ () -> Bool in defer { loading = true }; return !loading }) else { return }
+        changed?()
+        var r = URLRequest(url: URL(string: Self.api + "/v2/voices?page_size=100&include_total_count=false&sort=name&sort_direction=asc")!, timeoutInterval: 15)
+        r.setValue(key, forHTTPHeaderField: "xi-api-key")
+        URLSession.shared.dataTask(with: r) { [weak self] data, response, failure in
+            guard let self else { return }
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let list = (((data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any])?["voices"] as? [[String: Any]] ?? []).compactMap(Self.choice)
+            lock.withLock {
+                loading = false
+                if status == 200 { voices = list; error = list.isEmpty ? "This account has no voices yet. Add one at elevenlabs.io." : nil }
+                else { error = Self.explain(status: status, body: data ?? Data(), failure: failure).text }
+            }
+            DispatchQueue.main.async {   // no voice picked yet, or the picked one is gone: the first voice of the account
+                if status == 200, let first = list.first?["id"], !list.contains(where: { $0["id"] == Prefs.str("elevenVoice") }) { Prefs.set("elevenVoice", first) }
+                self.changed?()
+            }
+        }.resume()
+    }
+    static func choice(_ v: [String: Any]) -> [String: String]? {
+        guard let id = v["voice_id"] as? String, let name = v["name"] as? String else { return nil }
+        let labels = v["labels"] as? [String: Any] ?? [:]
+        let about = [labels["accent"], labels["gender"]].compactMap { ($0 as? String).map { $0.replacingOccurrences(of: "_", with: " ") } }.filter { !$0.isEmpty }.joined(separator: ", ")
+        return ["id": id, "name": about.isEmpty ? name : "\(name) · \(about)", "category": v["category"] as? String ?? ""]
+    }
+
+    // What went wrong, in words for Settings, and how long to leave ElevenLabs alone for it.
+    static func explain(status: Int, body: Data, failure: Error?) -> (text: String, rest: TimeInterval) {
+        let detail = ((try? JSONSerialization.jsonObject(with: body)) as? [String: Any])?["detail"]
+        let words = ((detail as? [String: Any]).map { d in ["status", "code", "type", "message"].compactMap { d[$0] as? String }.joined(separator: " ") } ?? (detail as? String) ?? "").lowercased()
+        if status == 0 { return ("Couldn’t reach ElevenLabs. Joey is using the Mac’s voice for now.", 30) }
+        if words.contains("quota") || words.contains("credit") || words.contains("character_limit") { return ("Your ElevenLabs credits have run out. Joey is using the Mac’s voice until they renew.", 15 * 60) }
+        if words.contains("paid_plan") || words.contains("payment") || status == 402 { return ("This voice needs a paid ElevenLabs plan. Pick another voice.", 10 * 60) }
+        if status == 401 || status == 403 || words.contains("api_key") { return ("ElevenLabs didn’t accept the key. Check it and paste it again.", .infinity) }
+        if status == 429 { return ("ElevenLabs is busy right now. Joey is using the Mac’s voice for a moment.", 20) }
+        if status == 404 || words.contains("voice_not_found") { return ("That voice isn’t on your ElevenLabs account anymore. Pick another one.", .infinity) }
+        return ("ElevenLabs answered with error \(status). Joey is using the Mac’s voice for now.", 60)
+    }
+    func failed(status: Int, body: Data, failure: Error?) {
+        let why = Self.explain(status: status, body: body, failure: failure)
+        lock.withLock { error = why.text; restUntil = why.rest.isInfinite ? .distantFuture : Date().addingTimeInterval(why.rest) }
+        changed?()
+    }
+    func worked() {
+        let had = lock.withLock { () -> Bool in defer { error = nil; restUntil = .distantPast }; return error != nil }
+        if had { changed?() }
+    }
+    func clearRest() { lock.withLock { error = nil; restUntil = .distantPast }; changed?() }   // a new voice, or ElevenLabs turned back on: try again
+    func retry() { clearRest(); loadVoices() }
+
+    func request(_ text: String, voice: String, speed: Double) -> URLRequest? {
+        guard let key, let id = voice.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
+              let url = URL(string: Self.api + "/v1/text-to-speech/\(id)/stream?output_format=pcm_24000") else { return nil }
+        var r = URLRequest(url: url, timeoutInterval: 20)
+        r.httpMethod = "POST"
+        r.setValue(key, forHTTPHeaderField: "xi-api-key"); r.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        // ElevenLabs takes speed 0.7–1.2; the voice speed slider's default (196 words a minute) is its natural pace
+        let body: [String: Any] = ["text": String(text.prefix(2000)), "model_id": Self.model, "voice_settings": ["speed": min(1.2, max(0.7, speed))]]
+        r.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        return r
+    }
+}
+
+// One sentence from ElevenLabs, played while it streams in. ready(true) comes with the first sound, ready(false) if none
+// came (the sentence is then said by the Mac's voice). Made ahead while the sentence before it plays: its audio waits
+// in buffers until play(). All its state changes on the main thread.
+final class ElevenLabsStream: NSObject, URLSessionDataDelegate, @unchecked Sendable {
+    static let format = AVAudioFormat(standardFormatWithSampleRate: ElevenLabsVoice.sampleRate, channels: 1)!
+    private let request: URLRequest
+    private var session: URLSession?, status = 0, errorBody = Data()   // status and errorBody: the session's own queue
+    private var ready: ((Bool) -> Void)?, finished: (() -> Void)?
+    private var odd: UInt8?, onset = false, lead: [Float] = [], pending: [AVAudioPCMBuffer] = [], heard = false, ended = false, cancelled = false
+    private var engine: AVAudioEngine?, node: AVAudioPlayerNode?, scheduled = 0
+
+    init?(_ text: String, voice: String, speed: Double) {
+        guard let r = ElevenLabsVoice.shared.request(text, voice: voice, speed: speed) else { return nil }
+        request = r
+        super.init()
+    }
+    func start(ready: @escaping (Bool) -> Void) {
+        self.ready = ready
+        let s = URLSession(configuration: .ephemeral, delegate: self, delegateQueue: nil)   // its own serial queue: bytes arrive in order
+        session = s; s.dataTask(with: request).resume()
+    }
+    func urlSession(_ s: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {   // no response handler: the default lets every byte through
+        status = (dataTask.response as? HTTPURLResponse)?.statusCode ?? 0
+        guard status == 200 else { if errorBody.count < 8192 { errorBody.append(data.prefix(8192 - errorBody.count)) }; return }
+        DispatchQueue.main.async { self.take(data) }
+    }
+    func urlSession(_ s: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
+        let status = (task.response as? HTTPURLResponse)?.statusCode ?? 0, body = errorBody
+        s.finishTasksAndInvalidate()   // a session holds its delegate until it's invalidated
+        DispatchQueue.main.async { self.end(status: status, body: body, error: error) }
+    }
+
+    // 16-bit little-endian samples in, float buffers out; the quiet before the first sound is dropped (all but its last 20 ms).
+    private func take(_ data: Data) {
+        guard !cancelled, !data.isEmpty else { return }
+        var bytes = [UInt8](data)
+        if let odd { bytes.insert(odd, at: 0); self.odd = nil }
+        if bytes.count % 2 == 1 { odd = bytes.removeLast() }
+        var samples = [Float](repeating: 0, count: bytes.count / 2)
+        for i in samples.indices {
+            let low = UInt16(bytes[2 * i]), high = UInt16(bytes[2 * i + 1]) << 8
+            samples[i] = Float(Int16(bitPattern: low | high)) / 32768
+        }
+        let keepBefore = Int(ElevenLabsVoice.sampleRate * 0.02)
+        if !onset {
+            guard let first = samples.firstIndex(where: { abs($0) > 0.01 }) else { lead = Array((lead + samples).suffix(keepBefore)); return }
+            let before: [Float] = Array((lead + Array(samples[..<first])).suffix(keepBefore))
+            samples = before + Array(samples[first...])
+            onset = true; lead = []
+        }
+        guard !samples.isEmpty, let b = AVAudioPCMBuffer(pcmFormat: Self.format, frameCapacity: AVAudioFrameCount(samples.count)), let out = b.floatChannelData?[0] else { return }
+        b.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { out.update(from: $0.baseAddress!, count: $0.count) }
+        if node != nil { schedule(b) } else { pending.append(b) }
+        if !heard { heard = true; let r = ready; ready = nil; r?(true) }
+    }
+    private func end(status: Int, body: Data, error: Error?) {
+        guard !cancelled else { return }
+        ended = true
+        if status == 200 && error == nil { ElevenLabsVoice.shared.worked() }
+        else if !heard { ElevenLabsVoice.shared.failed(status: status, body: body, failure: error) }   // cut off mid-sentence: what came still plays
+        if !heard { heard = true; let r = ready; ready = nil; r?(false); return }
+        finishIfDone()
+    }
+    // false: the sound output couldn't start; the sentence is then said by the Mac's voice.
+    func play(finished: @escaping () -> Void) -> Bool {
+        let e = AVAudioEngine(), n = AVAudioPlayerNode()
+        e.attach(n); e.connect(n, to: e.mainMixerNode, format: Self.format)
+        e.prepare()
+        do { try e.start() } catch { return false }
+        engine = e; node = n; self.finished = finished
+        let waiting = pending; pending = []
+        waiting.forEach(schedule)
+        n.play()
+        finishIfDone()
+        return true
+    }
+    private func schedule(_ b: AVAudioPCMBuffer) {
+        scheduled += 1
+        node?.scheduleBuffer(b, completionCallbackType: .dataPlayedBack) { [weak self] _ in
+            DispatchQueue.main.async { guard let self else { return }; self.scheduled -= 1; self.finishIfDone() }
+        }
+    }
+    private func finishIfDone() {
+        guard ended, scheduled <= 0, node != nil, let f = finished else { return }
+        finished = nil; stopSound(); f()
+    }
+    private func stopSound() { node?.stop(); engine?.stop(); node = nil; engine = nil }
+    func cancel() {
+        cancelled = true; ready = nil; finished = nil; pending = []
+        session?.invalidateAndCancel(); session = nil
+        stopSound()
+    }
+}
+// A Kokoro or ElevenLabs voice can't be spoken by `say`: its fallback and direct captions drop it and use the system voice.
 func plainSayArguments(_ arguments: [String]) -> [String] {
-    guard let i = arguments.firstIndex(of: "-v"), i + 1 < arguments.count, arguments[i + 1].hasPrefix("kokoro:") else { return arguments }
+    guard let i = arguments.firstIndex(of: "-v"), i + 1 < arguments.count, arguments[i + 1].hasPrefix("kokoro:") || arguments[i + 1].hasPrefix("elevenlabs:") else { return arguments }
     var plain = arguments; plain.removeSubrange(i...i + 1); return plain
 }
 
@@ -1096,16 +1311,22 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     let arguments: [String]
     private(set) var isRunning = true, playing = false
     private let file: URL
-    private var made: Bool?, channel: SpeechChannel?, output: ExtAudioFileRef?, poll: Timer?, maker: Process?, player: AVAudioPlayer?, fallback: Process?
+    private var made: Bool?, channel: SpeechChannel?, output: ExtAudioFileRef?, poll: Timer?, maker: Process?, player: AVAudioPlayer?, fallback: Process?, stream: ElevenLabsStream?
     private var started: (() -> Void)?, finished: (() -> Void)?
     init(_ arguments: [String]) {
         let words = arguments.last ?? "", options = Array(arguments.dropLast())
-        let kokoro = options.firstIndex(of: "-v").flatMap { $0 + 1 < options.count ? options[$0 + 1] : nil }.flatMap { $0.hasPrefix("kokoro:") ? String($0.dropFirst(7)) : nil }
+        let named = options.firstIndex(of: "-v").flatMap { $0 + 1 < options.count ? options[$0 + 1] : nil }
+        let kokoro = named.flatMap { $0.hasPrefix("kokoro:") ? String($0.dropFirst(7)) : nil }, eleven = named.flatMap { $0.hasPrefix("elevenlabs:") ? String($0.dropFirst(11)) : nil }
         self.arguments = arguments
         file = FileManager.default.temporaryDirectory.appendingPathComponent("joeylistens-voice-\(UUID().uuidString).\(kokoro == nil ? "caf" : "wav")")
         super.init()
         let rate = options.firstIndex(of: "-r").flatMap { $0 + 1 < options.count ? Double(options[$0 + 1]) : nil }
-        if let kokoro {   // say's 175 words a minute is Kokoro's speed 1
+        if let eleven {   // streamed, not made into a file; resting after a refusal (no credits, a bad key): the Mac's voice says it
+            if ElevenLabsVoice.shared.voice != nil, let s = ElevenLabsStream(words, voice: eleven, speed: (rate ?? 196) / 196) {
+                stream = s
+                s.start { [weak self] ok in guard let self, isRunning else { return }; didMake(ok) }
+            } else { made = false }
+        } else if let kokoro {   // say's 175 words a minute is Kokoro's speed 1
             let file = file
             KokoroVoice.shared.speak(words, voice: kokoro, speed: (rate ?? 175) / 175, to: file) { [weak self] ok in
                 guard let self, isRunning else { try? FileManager.default.removeItem(at: file); return }   // stopped meanwhile
@@ -1114,7 +1335,7 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         } else if !options.contains("-v") {
             makeHere(words, rate: rate)
         }
-        if channel == nil && kokoro == nil {
+        if channel == nil && kokoro == nil && eleven == nil {
             let p = Process(); p.executableURL = URL(fileURLWithPath: "/usr/bin/say"); p.arguments = ["-o", file.path, "--data-format=LEI16@48000"] + arguments
             p.terminationHandler = { [weak self] p in DispatchQueue.main.async { self?.didMake(p.terminationStatus == 0) } }
             if (try? p.run()) != nil { maker = p } else { made = false }
@@ -1122,7 +1343,7 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
         // a voice that never finishes making one sentence would hold every sentence after it
         DispatchQueue.main.asyncAfter(deadline: .now() + 4 + Double(words.count) / 8) { [weak self] in
             guard let self, made == nil else { return }
-            closeChannel(); if maker?.isRunning == true { maker?.terminate() }; didMake(false)
+            closeChannel(); if maker?.isRunning == true { maker?.terminate() }; stream?.cancel(); stream = nil; didMake(false)
         }
     }
     private func makeHere(_ words: String, rate: Double?) {
@@ -1159,7 +1380,7 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     func terminate() {
         guard isRunning else { return }
         isRunning = false; started = nil; finished = nil
-        closeChannel(); if maker?.isRunning == true { maker?.terminate() }
+        closeChannel(); if maker?.isRunning == true { maker?.terminate() }; stream?.cancel()
         player?.stop(); if fallback?.isRunning == true { fallback?.terminate() }
         try? FileManager.default.removeItem(at: file)
     }
@@ -1173,7 +1394,10 @@ final class SpokenSentence: NSObject, AVAudioPlayerDelegate {
     private func begin() {
         guard isRunning, !playing else { return }
         playing = true
-        if made == true, let p = try? AVAudioPlayer(contentsOf: file) {
+        if made == true, let stream {
+            if stream.play(finished: { [weak self] in self?.done() }) { started?(); return }
+            stream.cancel(); self.stream = nil
+        } else if made == true, let p = try? AVAudioPlayer(contentsOf: file) {
             p.delegate = self; p.currentTime = leadingQuiet(file)
             if p.play() { player = p; started?(); return }
         }
@@ -10054,6 +10278,8 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         send("dictation", DictationData.state())
         send("whisper", Whisper.shared.status())
         send("kokoro", KokoroVoice.shared.status())
+        ElevenLabsVoice.shared.changed = { [weak self] in self?.send("elevenlabs", ElevenLabsVoice.shared.status()) }
+        send("elevenlabs", ElevenLabsVoice.shared.status()); ElevenLabsVoice.shared.loadIfNeeded()
         js("st.motion(\(NSWorkspace.shared.accessibilityDisplayShouldReduceMotion))")
         var d: [String: Any] = ["prefs": Prefs.d, "mics": microphoneChoices(), "voices": readAloudVoiceChoices, "version": Updater.version, "update": Updater.status, "updateRepair": Updater.repair, "updateChecking": Updater.checking || Updater.awaitingRestart, "managedUpdates": Updater.managedByNix,
                                 "hotkeyTaken": !hotkeyRegistered, "dictateHotkeyTaken": dictateKeyOn() && !dictateHotkeyRegistered, "globeTaken": globeKeyTaken()]
@@ -10301,6 +10527,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         }
         if k == "speechModel" { app.prepareSpeech() }
         if k == "whisperModel" { Whisper.shared.restart(); send("whisper", Whisper.shared.status()) }
+        if k == "elevenVoice" || (k == "elevenLabs" && v as? Bool == true) { ElevenLabsVoice.shared.clearRest(); ElevenLabsVoice.shared.loadIfNeeded() }
         if k == "improve" { Prefs.set("improveAsked", true) }   // any answer, here or in setup or the card, is the answer
         if k == "speak" { app.unwarm(); if v as? Bool == false { app.shush() } }
         if k == "hideWhenSharing" { NSApp.windows.forEach(applySharing) }
@@ -10340,6 +10567,15 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "kokoroRemove":
             if Prefs.str("voice").hasPrefix("kokoro:") { apply("voice", "") }
             KokoroVoice.shared.remove(); send("kokoro", KokoroVoice.shared.status())
+        case "elevenKey":   // the key goes straight to the Keychain; it is never echoed back to the page
+            if let key = b["key"] as? String, !key.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, ElevenLabsVoice.shared.setKey(key) {
+                if !Prefs.bool("elevenLabs") { apply("elevenLabs", true); push() }   // a pasted key means they want it
+            }
+            send("elevenlabs", ElevenLabsVoice.shared.status())
+        case "elevenKeyRemove":
+            guard confirm("Remove your ElevenLabs key?", "It’s deleted from your Keychain, and Joey goes back to the Mac’s voice.", "Remove") else { return }
+            ElevenLabsVoice.shared.setKey(""); send("elevenlabs", ElevenLabsVoice.shared.status())
+        case "elevenReload": ElevenLabsVoice.shared.retry()
         case "meetings": meetings(["action": "list", "query": b["query"] as? String ?? ""])
         case "meetingOpen": if let id = b["id"] as? String { meetings(["action": "get", "id": id]) }
         case "meetingDelete": if let id = b["id"] as? String { meetings(["action": "delete", "id": id]) }
