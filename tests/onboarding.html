@@ -98,20 +98,19 @@ $('next').click();await until(()=>on()==='meeting','meeting');page('meeting');
 $('next').click();await until(()=>on()==='improve','improve');page('improve');
 assert($('back').textContent==='Back'&&!$('later').hidden&&$('later').textContent==='Not Now'&&$('next').textContent==='Help Improve','Improve offers two explicit choices beside a real Back');
 $('back').click();await until(()=>on()==='meeting','back from improve');$('next').click();await until(()=>on()==='improve','improve again');assert(true,'Back on Help improve goes back a page');
-$('next').click();await posted(m=>m.do==='set'&&m.k==='improve'&&m.v==='true','improve yes');page('tip');assert($('later').hidden,'Not Now is only on Help improve');
-$('back').click();await until(()=>on()==='improve','back from tip');$('later').click();await posted(m=>m.do==='set'&&m.k==='improve'&&m.v==='false','improve no');page('tip');assert(true,'Back on Tip goes to Help improve; Not Now moves on');
-$('kofi').click();await posted(m=>m.do==='kofi','tip');assert(on()==='tip','Tip leaves setup open');
-$('next').click();await until(()=>on()==='done','done');page('done');
+$('next').click();await posted(m=>m.do==='set'&&m.k==='improve'&&m.v==='true','improve yes');await until(()=>on()==='done','done');assert($('later').hidden,'Not Now is only on Help improve');
+$('back').click();await until(()=>on()==='improve','back from done');$('later').click();await posted(m=>m.do==='set'&&m.k==='improve'&&m.v==='false','improve no');await until(()=>on()==='done','done');assert(true,'Back on All set goes to Help improve; Not Now moves on');
+page('done');
 w.ob.app('listen');assert(!$('live').classList.contains('listen'),'The live line only follows the box on Try it');
 w.ob.set({...ALL,ax:false});assert($('done-title').textContent==='AI is ready'&&$('done-sub').textContent.includes('Accessibility')&&$('next').textContent==='Start Using JoeyListens','All set names what is still missing');
 w.ob.set(ALL);assert($('done-title').textContent==='You’re all set'&&!$('skip').hidden&&d.querySelectorAll('#ideas li').length===15,'All set restores the floating ideas');
 assert($('done').scrollHeight<=$('done').clientHeight,'All set fits without scrolling');
 await until(()=>d.querySelectorAll('.idea.hi').length===1,'One idea lights up around the orb',3000);assert(true,'One idea lights up around the orb');
 $('feedback-link').click();await posted(m=>m.do==='feedback','feedback');assert(on()==='done','Feedback stays on All set');
-$('back').click();await until(()=>on()==='tip','back');
-for(const id of ['improve','meeting','show','dictate','try','perms','ai','welcome']){$('back').click();await until(()=>on()===id,'Back to '+id);}assert($('bar').hidden,'Back walks one page at a time to the start');
+$('back').click();await until(()=>on()==='improve','back');
+for(const id of ['meeting','show','dictate','try','perms','ai','welcome']){$('back').click();await until(()=>on()===id,'Back to '+id);}assert($('bar').hidden,'Back walks one page at a time to the start');
 d.querySelector('[data-to="done"]').click();await until(()=>on()==='done','dot jump');assert(true,'Back and the dots move between steps');
-for(const id of ['ai','perms','try','dictate','show','meeting','improve','tip','done']){d.querySelector(`[data-to="${id}"]`).click();await until(()=>on()===id,'dot '+id);const r=[...$('dots').children].map(b=>b.getBoundingClientRect());assert(Math.abs((r[0].left+r.at(-1).right)/2-w.innerWidth/2)<1,'Dots centered on the window on '+id);}
+for(const id of ['ai','perms','try','dictate','show','meeting','improve','done']){d.querySelector(`[data-to="${id}"]`).click();await until(()=>on()===id,'dot '+id);const r=[...$('dots').children].map(b=>b.getBoundingClientRect());assert(Math.abs((r[0].left+r.at(-1).right)/2-w.innerWidth/2)<1,'Dots centered on the window on '+id);}
 $('next').click();await posted(m=>m.do==='done','finish');assert(true,'Start Using JoeyListens finishes setup');
 await until(()=>w.getComputedStyle($('done-check').querySelector('circle')).opacity==='1','done check (it only reaches its last frame by animating)');assert(true,'Done check finishes');
 const reduced=await load('reduced',true);

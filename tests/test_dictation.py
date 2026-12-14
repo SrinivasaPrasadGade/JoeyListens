@@ -709,10 +709,10 @@ let hover = Harness(); hover.pinned = true; hover.hovering = true; hover.hide(af
 precondition(hover.log.isEmpty, "a hovered pill changed: \(hover.log)")
 let box = Harness(); box.pillOn = false; box.pinned = true; box.hide(after: 0); settle()
 precondition(box.log.isEmpty, "a pinned box changed: \(box.log)")
-for words in ["JoeyListens", "HEY JOEYLISTENS!", "hello, JoeyListens, help", "joeylistens’s"] { precondition(Harness.hasWakeWord(words), words) }
-for words in ["hey", "attic", "joeylistenses", "xjoeylistens", "joeylistens2", "éjoeylistens", "joeylistens_foo"] { precondition(!Harness.hasWakeWord(words), words) }
+for words in ["Joey", "HEY JOEY!", "hello, Joey, help", "joey’s"] { precondition(Harness.hasWakeWord(words), words) }
+for words in ["hey", "joe", "joeys", "xjoey", "joey2", "éjoey", "joey_foo"] { precondition(!Harness.hasWakeWord(words), words) }
 for words in ["hey Jarvis", "JARVIS!"] { precondition(Harness.hasWakeWord(words, word: "jarvis"), words) }
-for words in ["JoeyListens", "jarvisx"] { precondition(!Harness.hasWakeWord(words, word: "jarvis"), words) }
+for words in ["Joey", "jarvisx"] { precondition(!Harness.hasWakeWord(words, word: "jarvis"), words) }
 precondition(Harness.hasWakeWord("ok hey computer now", word: "hey computer") && !Harness.hasWakeWord("heyxcomputer", word: "hey.computer"), "phrases match as plain text")
 print("pill gives the box back")
 '''

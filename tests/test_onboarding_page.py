@@ -152,7 +152,7 @@ return {waiting,text,buttons,cleared:!document.querySelector('.permission')};
         for width, height in ((640, 612), (480, 420), (360, 320)):
             with self.subTest(size=(width, height)):
                 measured = json.loads(self.run_page(self.page, width, height, EVERY_PAGE)['result'])
-                self.assertEqual([page['id'] for page in measured['rows']], ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'tip', 'done'])
+                self.assertEqual([page['id'] for page in measured['rows']], ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done'])
                 for page in measured['rows']:
                     self.assertTrue(page['horizontal'], f"{page['id']} overflows horizontally at {width}×{height}")
                     self.assertGreater(page['actions'], 0, f"{page['id']} has no action")
@@ -222,9 +222,9 @@ while (!window.ob) await new Promise(r=>setTimeout(r,10));
 const $=id=>document.getElementById(id), visit=id=>document.querySelector(`[data-to="${id}"]`).click();
 visit('meeting');$('next').click();
 const improve=$('improve').classList.contains('on')&&!$('later').hidden&&$('later').textContent==='Not Now'&&$('next').textContent==='Help Improve';
-$('later').click();const no=$('tip').classList.contains('on');
-$('back').click();$('next').click();const yes=$('tip').classList.contains('on');
-$('kofi').click();const stays=$('tip').classList.contains('on');$('next').click();
+$('later').click();const no=$('done').classList.contains('on');
+$('back').click();$('next').click();const yes=$('done').classList.contains('on');
+const stays=!document.getElementById('tip')&&!document.getElementById('kofi');
 ob.prefs({dictateHotkeyLabel:'fn⌃'});const keys=$('idea-key').textContent;
 ob.prefs({dictateHotkeyLabel:''});const hidden=$('idea-dict').hidden;
 $('feedback-link').click();const label=$('next').textContent;$('next').click();
@@ -233,7 +233,7 @@ return {improve,no,yes,stays,keys,hidden,label,done:$('done').classList.contains
         self.assertEqual(out['result'], dict(improve=True, no=True, yes=True, stays=True, keys='fn⌃', hidden=True, label='Start Using JoeyListens', done=True, actions=['back','next']))
         self.assertEqual([p for p in out['posts'] if p.get('do') in ('set','kofi','feedback','done')], [
             {'do':'set','k':'improve','v':'false'}, {'do':'set','k':'improve','v':'true'},
-            {'do':'kofi'}, {'do':'feedback'}, {'do':'done'}])
+            {'do':'feedback'}, {'do':'done'}])
 
     def test_work_model_step_follows_the_ai(self):
         out = self.run_page(self.live, 640, 612, """

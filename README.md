@@ -5,7 +5,7 @@
   JoeyListens moves your windows, finds your files, reads your screen and gets it done.
 </p>
 
-<p align="center"><a href="https://ko-fi.com/saarthr"><b>Leave a tip</b></a> · JoeyListens is free; tips keep it going.</p>
+<p align="center">Built on <a href="https://github.com/SaarthurR/atticus-mac">Atticus</a> by SaarthurR (MIT).</p>
 
 <p align="center">
   <b>Learns as you use it</b> &nbsp;·&nbsp; <b>Fast</b> &nbsp;·&nbsp; <b>No API key</b> &nbsp;·&nbsp; <b>Free and open source</b>

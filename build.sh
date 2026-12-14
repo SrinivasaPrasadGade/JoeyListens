@@ -87,6 +87,12 @@ fi
 APP="$DEST"
 # register with macOS, or System Settings can't list it for permissions
 /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$APP"
+OLD=~/Library/LaunchAgents/com.atticus.app.plist   # Atticus, the old name: its login item goes, its settings move in on first launch
+if [ -z "$JOEYLISTENS_DIR" ] && [ -e "$OLD" ]; then
+  launchctl bootout gui/$(id -u)/com.atticus.app 2>/dev/null || true
+  rm -f "$OLD"
+  pkill -f "/Atticus.app/Contents/MacOS/Atticus$" 2>/dev/null || true
+fi
 AGENT=~/Library/LaunchAgents/com.joeylistens.app.plist   # starts at login, restarts if it crashes (Quit stays quit)
 mkdir -p ~/Library/LaunchAgents ~/.config/joeylistens
 cat > "$AGENT" <<P
