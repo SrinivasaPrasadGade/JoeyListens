@@ -83,7 +83,8 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('class="flip"', box)
         self.assertIn('(edgeFill, edge, contrast ? 0.6 : 0.3), (inkFill, ink, 0.95)', swift)
         self.assertIn('let grow: CGFloat = contrast ? 1.25 : 0.9', swift)
-        self.assertIn("[[layers[0], '0,0,0', .3, .9], [layers[1], '255,255,255', .95, 0]]", self.page)   # TalkPen's edge and ink: alpha and edge growth
+        # the demo's pen is One-Bit (Dec 14): solid ink on a 2 pt paper halo, from the tokens, where the app's TalkPen is white ink on a soft dark edge
+        self.assertIn("[[layers[0], tone('paper'), 1, 2], [layers[1], tone('ink'), 1, 0]]", self.page)
         self.assertIn('inkFade:fades?.ink,edgeFade:fades?.edge', swift)   # white under the ink, black under the edge
         self.assertIn('(head+grow)*CGFloat(pow($0/total,0.6))', swift); self.assertIn('(head + grow) * (d / total) ** .6', self.page)   # thins to nothing
         self.assertIn('points = Self.simplify(points,budget:96)', swift); self.assertIn('pts = simplify(pts, 96)', self.page)
@@ -100,7 +101,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('static let close = 36.0, minLoopArea = 1600.0, roundness = 0.55, gestureSmooth = 0.1', swift)
         self.assertIn('const CLOSE = 36, MIN_LOOP_AREA = 1600, ROUND = .55, SMOOTH = .1', self.page)
         self.assertIn('(ringEdge, NSColor.black, contrast ? 0.6 : 0.3, 4+2*(contrast ? 1.25 : 0.9)), (ringInk, .white, 0.95, 4)', swift)
-        self.assertIn("[['0,0,0', .3, 2 * (radius + .9)], ['255,255,255', .95, 2 * radius]]", self.page); self.assertIn('ink.lineWidth = 2*shown.radius; edge.lineWidth = 2*(shown.radius+grow)', swift)
+        self.assertIn("[[tone('paper'), 2 * (radius + 2)], [tone('ink'), 2 * radius]]", self.page); self.assertIn('ink.lineWidth = 2*shown.radius; edge.lineWidth = 2*(shown.radius+grow)', swift)
         # the live ring: dim and thin while the hand circles, what counts as circling and stopping, round the ring or somewhere new
         self.assertIn('static let liveInk = 0.4, liveRadius: CGFloat = 1.5', swift); self.assertIn('LIVE_INK = .4, LIVE_RADIUS = 1.5', self.page)
         self.assertIn('static let turnWindow = 0.2, turning = 10*Double.pi/180, stopBeat = 0.12', swift); self.assertIn('TURN_WINDOW = .2, TURNING = 10 * Math.PI / 180, STOP_BEAT = .12', self.page)

@@ -169,78 +169,71 @@
   #tryask .check { width: 20px; height: 20px; } #tryask.ok .check { display: block; } #try .stage { margin-top: 18px; }
   #dictate-say { margin: 24px 0 0; max-width: 420px; text-wrap: balance; }
 
-  /* show me how: one held ask on a small screen, built from JoeyListens's own parts at their real sizes, scaled to fit (--s): the shortcut
-     keys, the box in its corner (ui.html's card on the native glass tint), and TalkPen's fading trail around a photo the mouse circles.
-     The photo is a photo, so it looks the same in light and dark. The script below draws each moment of the loop; Reduce Motion holds its last frame */
-  .demo { position: relative; width: 480px; max-width: 100%; aspect-ratio: 640 / 300; margin-top: 22px; flex: none; text-align: left; border-radius: 12px;
-    overflow: hidden; box-shadow: inset 0 0 0 .5px var(--line), 0 10px 30px rgba(var(--black-rgb),.08); --desk: rgb(var(--slate-rgb)); --win: rgb(var(--gray-99-rgb)); --bar: rgba(var(--white-rgb),.4); }
-  @media (prefers-color-scheme: dark) { .demo { --desk: rgb(var(--slate-dark-rgb)); --win: rgb(var(--gray-15-rgb)); --bar: rgba(var(--black-rgb),.22); } }
-  .demo .scr { position: absolute; left: 0; top: 0; width: 640px; height: 300px; transform-origin: 0 0; transform: scale(var(--s, .75)); background: var(--desk); }
+  /* show me how: one held ask on a small One-Bit desktop, built from JoeyListens's own parts at their real sizes, scaled to fit (--s): the
+     shortcut keys, the answer window in its corner (ui.html's One-Bit box: stripes, close box, 2px hard shadow), and TalkPen's trail, ink
+     with a paper halo, round a pixel coffee cup in a photo window. The cup is drawn in pixels (ink on paper, dithers for shade), so it reads
+     the same in the demo and in a real screenshot. The script below draws each moment of the loop; Reduce Motion holds its last frame */
+  .demo { position: relative; width: 480px; max-width: 100%; aspect-ratio: 640 / 300; margin-top: 22px; flex: none; text-align: left;
+    overflow: hidden; border: var(--bw) solid var(--ink); box-sizing: border-box; }
+  .demo .scr { position: absolute; left: 0; top: 0; width: 640px; height: 300px; transform-origin: 0 0; transform: scale(var(--s, .75)); background: var(--paper) var(--pat-desk); }
   .demo .scr > * { position: absolute; }
-  .demo .menu { left: 0; top: 0; width: 100%; height: 22px; background: var(--bar); }
-  .demo .app { left: 300px; top: 60px; width: 326px; height: 232px; border-radius: 12px; overflow: hidden; background: var(--win); box-shadow: 0 0 0 .5px rgba(var(--black-rgb),.18), 0 8px 24px rgba(var(--black-rgb),.18); }
-  .demo .app > i { position: absolute; top: 13px; left: 14px; width: 11px; height: 11px; border-radius: 50%; background: rgba(var(--gray-50-rgb),.3); }
-  .demo .app > i + i { left: 31px; } .demo .app > i + i + i { left: 48px; }
-  .demo .photo { position: absolute; left: 0; top: 36px; width: 326px; height: 196px; display: block; }
-  .demo .box { left: 14px; top: 32px; width: 340px; border-radius: 18px; overflow: hidden; opacity: 0; color: rgb(var(--gray-96-rgb)); font-size: 20px;
-    background: rgba(var(--gray-7-rgb),.85); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
-    box-shadow: 0 0 0 .5px rgba(var(--black-rgb),.3), 0 12px 32px rgba(var(--black-rgb),.35); --fg2: rgb(var(--gray-78-rgb)); }
-  .demo .card { padding: 14px 20px 18px; }
-  .demo .head { display: flex; align-items: center; gap: 7px; height: 44px; }
-  .demo .head canvas { width: 44px; height: 44px; flex: none; margin-left: -4px; }
-  .demo .status { flex: 1 0 64px; font-size: 19px; line-height: 22px; color: var(--fg2); white-space: nowrap; overflow: hidden; }
+  .demo .menu { left: 0; top: 0; width: 100%; height: 21px; background: var(--paper); border-bottom: var(--bw) solid var(--ink); }
+  .demo .win { box-sizing: border-box; background: var(--paper); border: var(--bw) solid var(--ink); box-shadow: var(--shadow); overflow: hidden; }
+  .demo .win > .ob-title { position: relative; border-bottom: var(--bw) solid var(--ink); }
+  .demo .ob-title .ob-name { font-size: 18px; }
+  .demo .app { left: 296px; top: 44px; width: 326px; height: 240px; }
+  .demo .photo { display: block; width: 324px; height: 192px; margin-top: 12px; }
+  .demo .cupart .k, .demo .cupart path { fill: var(--ink); }
+  .demo .box { left: 14px; top: 34px; width: 340px; opacity: 0; color: var(--ink); font-size: 20px; --fg2: var(--quiet); }
+  .demo .card { padding: 10px 18px 16px; }
+  .demo .head { display: flex; align-items: center; gap: 8px; height: 36px; }
+  .demo .head canvas { width: 36px; height: 36px; flex: none; margin-left: -4px; image-rendering: pixelated; }
+  .demo .status { flex: 1 0 64px; font-size: 20px; line-height: 22px; color: var(--quiet); white-space: nowrap; overflow: hidden; }
   .demo .status span { display: inline-block; animation: in var(--t-slow) var(--ease) both; }
-  .demo .status.live span { background: linear-gradient(90deg, var(--fg2) 0%, rgb(var(--white-rgb)) 45%, var(--fg2) 90%); background-size: 200% 100%;
-    -webkit-background-clip: text; color: transparent; animation: in var(--t-slow) var(--ease) both, shimmer 1.5s linear infinite; }
-  .demo .x { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; opacity: .7;
-    background: radial-gradient(120% 120% at 30% 15%, rgba(var(--white-rgb),.30), rgba(var(--white-rgb),.07) 55%, rgba(var(--white-rgb),.03));
-    box-shadow: inset 0 0 0 .5px rgba(var(--white-rgb),.35), inset 0 -1.5px 2px rgba(var(--black-rgb),.28), 0 2px 6px rgba(var(--black-rgb),.22); }
-  .demo .x svg { width: 8px; height: 8px; stroke: rgb(var(--white-rgb)); stroke-width: 1.6; stroke-linecap: round; }
-  .demo .turn { padding-top: 12px; }
-  .demo .q { margin-left: auto; width: fit-content; max-width: 80%; padding: 9px 14px; border-radius: 16px 16px 5px 16px; background: rgba(var(--white-rgb),.09);
-    box-shadow: inset 0 0 0 .5px rgba(var(--white-rgb),.12); font-size: 20px; line-height: 1.45; color: rgb(var(--gray-90-rgb)); }
-  .demo .q.live { font-size: 22px; color: rgb(var(--white-rgb)); }
-  .demo .q.live::after { content: ""; display: inline-block; width: 1.5px; height: 1em; margin-left: 2px; vertical-align: -2px; background: rgb(var(--white-rgb)); animation: blink 1s steps(1) infinite; }
-  .demo .q.hear { color: var(--fg2); } .demo .q.hear::before { content: "Listening…"; }
-  .demo .a { margin-top: 16px; font-size: 22px; line-height: 1.6; }
-  .demo .elapsed { margin-top: 16px; font-size: 16px; line-height: 16px; color: var(--fg2); }
+  .demo .status.live span::after { content: ""; display: inline-block; width: .45em; height: .8em; margin-left: 3px; vertical-align: -1px; background: var(--quiet); animation: blink 1s steps(1) infinite; }
+  .demo .turn { padding-top: 8px; }
+  .demo .q { margin-left: auto; width: fit-content; max-width: 80%; padding: 5px 10px; margin-right: 2px; background: var(--paper); border: var(--bw) solid var(--ink);
+    box-shadow: var(--shadow); font-size: 21px; line-height: 23px; color: var(--ink); }
+  .demo .q.live::after { content: ""; display: inline-block; width: .45em; height: .9em; margin-left: 2px; vertical-align: -2px; background: var(--ink); animation: blink 1s steps(1) infinite; }
+  .demo .q.hear { color: var(--quiet); } .demo .q.hear::before { content: "Listening…"; }
+  .demo .a { margin-top: 14px; font-size: 22px; line-height: 24px; color: var(--ink); }
+  .demo .elapsed { margin-top: 12px; font-size: 17px; line-height: 17px; color: var(--quiet); }
   .demo .pen { left: 0; top: 0; width: 640px; height: 300px; }
-  .demo .cursor { left: 0; top: 0; filter: drop-shadow(0 1px 1.5px rgba(var(--black-rgb),.35)); }
+  .demo .cursor { left: 0; top: 0; }
+  .demo svg.cursor path { fill: var(--ink); stroke: var(--paper); }
+  .demo.real :is(.cursor, .box, .pen) { visibility: hidden; }   /* a real ask on this step: the cup alone, for the user's own circle */
   #showkeys, #meetkeys { margin-top: 16px; gap: 8px; }
-  :is(#showkeys, #meetkeys) .key { height: 36px; min-width: 36px; padding: 0 10px; border-radius: 8px; font-size: 22px; } #showkeys .key.wide { min-width: 100px; font-size: 20px; }
-  /* Meeting Copilot: a call with live captions, then ⌘↩ and the panel's answer card, at meeting.html's own sizes. drawMeet paints each moment */
-  .demo .call { left: 14px; top: 23px; width: 330px; height: 254px; border-radius: 12px; overflow: hidden; color: rgb(var(--gray-96-rgb)); background: rgb(var(--gray-15-rgb));
-    box-shadow: 0 0 0 .5px rgba(var(--black-rgb),.3), 0 8px 24px rgba(var(--black-rgb),.18); }
-  .demo .call > i { position: absolute; top: 11px; left: 12px; width: 10px; height: 10px; border-radius: 50%; background: rgba(var(--white-rgb),.18); }
-  .demo .call > i + i { left: 28px; } .demo .call > i + i + i { left: 44px; }
-  .demo .call > span { position: absolute; top: 8px; left: 0; right: 0; text-align: center; font: 500 16px/16px var(--font); color: rgb(var(--gray-63-rgb)); }
-  .demo .tiles { position: absolute; left: 10px; right: 10px; top: 32px; height: 112px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .demo .tile { position: relative; display: grid; place-items: center; border-radius: 8px; background: rgba(var(--white-rgb),.06); transition: box-shadow var(--t-base) var(--ease); }
-  .demo .tile.talk { box-shadow: inset 0 0 0 1.5px rgb(var(--green-rgb)); }
-  .demo .tile b { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; font: 600 24px var(--font); color: rgb(var(--white-rgb)); background: var(--c); }
-  .demo .tile span { position: absolute; left: 8px; bottom: 6px; font-size: 15px; color: rgb(var(--gray-78-rgb)); }
-  .demo .cc { position: absolute; left: 10px; right: 10px; top: 154px; height: 56px; border-radius: 8px; overflow: hidden; background: rgba(var(--black-rgb),.55); }
-  .demo .cc div { position: absolute; left: 12px; right: 12px; top: 10px; height: 36px; overflow: hidden; }
+  :is(#showkeys, #meetkeys) .key { height: 36px; min-width: 36px; padding: 0 10px; border-radius: 4px; font-size: 22px; } #showkeys .key.wide { min-width: 100px; font-size: 20px; }
+  /* Meeting Copilot: a One-Bit call window with live captions, then ⌘↩ and meeting.html's One-Bit panel with its answer card. drawMeet paints
+     each moment. Who is talking is a thick border, not a colour; captions are inverted, the end button too */
+  .demo .call { left: 12px; top: 33px; width: 330px; height: 252px; }
+  .demo .tiles { position: absolute; left: 10px; right: 10px; top: 32px; height: 104px; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .demo .tile { position: relative; display: grid; place-items: center; background: var(--paper) var(--pat-25); border: var(--bw) solid var(--ink); }
+  .demo .tile.talk { box-shadow: inset 0 0 0 3px var(--ink); }
+  .demo .tile b { width: 40px; height: 40px; display: grid; place-items: center; font: 400 30px/1 var(--font); color: var(--ink); background: var(--paper); border: var(--bw) solid var(--ink); box-shadow: var(--shadow); }
+  .demo .tile span { position: absolute; left: 6px; bottom: 5px; padding: 0 4px; font-size: 16px; line-height: 16px; color: var(--ink); background: var(--paper); border: var(--bw) solid var(--ink); }
+  .demo .cc { position: absolute; left: 10px; right: 10px; top: 144px; height: 54px; overflow: hidden; background: var(--ink); color: var(--paper); }
+  .demo .cc div { position: absolute; left: 10px; right: 10px; top: 9px; height: 36px; overflow: hidden; }
   .demo .cc p { margin: 0; font-size: 18px; line-height: 18px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .demo .cc b { margin-right: 5px; font-weight: 600; color: rgb(var(--gray-78-rgb)); }
-  .demo .ctl { position: absolute; left: 0; right: 0; bottom: 12px; display: flex; gap: 8px; justify-content: center; }
-  .demo .ctl i { width: 22px; height: 22px; border-radius: 11px; background: rgba(var(--white-rgb),.12); } .demo .ctl i:last-child { width: 36px; background: rgb(var(--red-rgb)); }
-  .demo .cop { left: 356px; top: 23px; width: 270px; height: 254px; box-sizing: border-box; padding: 12px 14px; border-radius: 16px; overflow: hidden; font-size: 20px; line-height: 1.4;
-    color: rgb(var(--gray-96-rgb)); background: rgba(var(--gray-7-rgb),.85); -webkit-backdrop-filter: blur(24px) saturate(1.6); backdrop-filter: blur(24px) saturate(1.6);
-    box-shadow: 0 0 0 .5px rgba(var(--black-rgb),.3), 0 12px 32px rgba(var(--black-rgb),.35); --fg3: rgb(var(--gray-56-rgb)); --line: rgba(var(--white-rgb),.12); }
-  .demo .cop header { display: flex; align-items: center; gap: 8px; min-height: 34px; }
-  .demo .cop canvas { width: 30px; height: 30px; flex: none; margin-left: -3px; }
-  .demo .cop header b { display: block; font-size: 20px; font-weight: 600; letter-spacing: -.1px; }
-  .demo .cop header span { display: block; font-size: 17px; color: rgb(var(--gray-63-rgb)); font-variant-numeric: tabular-nums; }
-  .demo .question { padding: 12px; margin: 12px 0 0; border-radius: 11px; opacity: 0; background: rgba(var(--white-rgb),.06); box-shadow: inset 0 0 0 .5px var(--line); }
-  .demo .question .meta { font-size: 16px; color: var(--fg3); font-variant-numeric: tabular-nums; }
-  .demo .question p { margin: 4px 0 0; font-size: 19px; line-height: 1.4; }
-  .demo .question .wait { margin-top: 9px; font-size: 18px; color: var(--fg3); }
-  .demo .response { margin-top: 10px; padding-top: 10px; border-top: .5px solid var(--line); }
-  .demo .response :is(strong, span) { display: block; font-size: 19px; line-height: 1.45; }
-  .demo .response strong { font-weight: 600; }
+  .demo .cc b { margin-right: 6px; font-weight: 400; text-decoration: underline; }
+  .demo .ctl { position: absolute; left: 0; right: 0; bottom: 10px; display: flex; gap: 8px; justify-content: center; }
+  .demo .ctl i { height: 22px; min-width: 26px; padding: 0 6px; box-sizing: border-box; display: grid; place-items: center; border-radius: var(--r-btn); border: var(--bw) solid var(--ink);
+    background: var(--paper); font: normal 16px/1 var(--font); color: var(--ink); }
+  .demo .ctl i:last-child { background: var(--ink); color: var(--paper); }
+  .demo .ctl svg { width: 12px; height: 12px; fill: currentColor; }
+  .demo .cop { left: 352px; top: 33px; width: 274px; height: 252px; font-size: 19px; line-height: 21px; color: var(--ink); }
+  .demo .cop header { display: flex; align-items: center; gap: 8px; height: 34px; padding: 4px 12px 0; }
+  .demo .cop canvas { width: 28px; height: 28px; flex: none; margin-left: -3px; image-rendering: pixelated; }
+  .demo .cop header span { display: block; font-size: 18px; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .demo .question { margin: 6px 12px 0; padding: 8px 10px 10px; opacity: 0; background: var(--paper); border: var(--bw) solid var(--ink); }
+  .demo .question .meta { font-size: 16px; line-height: 16px; color: var(--quiet); }
+  .demo .question p { margin: 4px 0 0; font-size: 19px; line-height: 21px; }
+  .demo .question .wait { margin-top: 8px; font-size: 18px; color: var(--quiet); }
+  .demo .response { margin-top: 8px; padding-top: 8px; border-top: var(--bw) dotted var(--ink); }
+  .demo .response :is(strong, span) { display: block; font-size: 19px; line-height: 21px; }
+  .demo .response strong { font-weight: 400; text-decoration: underline; }
   .demo .response span { position: relative; margin-top: 3px; padding-left: 12px; }
-  .demo .response span::before { content: ""; position: absolute; left: 2px; top: .62em; width: 4px; height: 4px; border-radius: 50%; background: var(--fg3); }
+  .demo .response span::before { content: ""; position: absolute; left: 1px; top: 8px; width: 5px; height: 5px; background: var(--ink); }
   @keyframes in { from { opacity: 0; transform: translateY(5px); } }
   @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
   @keyframes blink { 50% { opacity: 0; } }
@@ -329,7 +322,7 @@
   #skip { top: 28px; color: var(--ink); text-decoration: underline; border-radius: 0; }
   #dots { top: 36px; } #dots button { border-radius: 0; height: 8px; width: 8px; background: var(--paper); border: var(--bw) solid var(--ink); opacity: 1; box-sizing: border-box; }
   #dots button.past, #dots button.on { background: var(--ink); } #dots button.on { width: 20px; }
-  .list, .stage, .demo .card { border-radius: 0; background: var(--paper); box-shadow: none; border: var(--bw) solid var(--ink); }
+  .list, .stage { border-radius: 0; background: var(--paper); box-shadow: none; border: var(--bw) solid var(--ink); }
   .row + .row, .opt + .opt { box-shadow: none; border-top: var(--bw) dotted var(--ink); }
   .row.next { background: var(--paper) var(--pat-25); }
   .ic { border-radius: 0; background: var(--paper) !important; border: var(--bw) solid var(--ink); box-shadow: none; } .ic svg { stroke: var(--ink); stroke-linecap: square; stroke-linejoin: miter; }
@@ -450,50 +443,15 @@
   <p class="sub r">Hold the shortcut, circle something with your mouse, and ask.</p>
   <div class="demo r" aria-hidden="true"><div class="scr">
     <div class="menu"></div>
-    <div class="app"><i></i><i></i><i></i>
-      <svg class="photo" viewBox="0 0 326 196">
-        <defs>
-          <linearGradient id="ph-wood" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#c49a6c"/><stop offset=".5" stop-color="#a7774c"/><stop offset="1" stop-color="#7d5233"/></linearGradient>
-          <filter id="ph-grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".005 .16" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 .29 0 0 0 0 .16 0 0 0 0 .08 1.6 0 0 0 -.62"/></filter>
-          <radialGradient id="ph-light" cx=".18" cy="-.1" r="1.1"><stop offset="0" stop-color="#fff6e8" stop-opacity=".5"/><stop offset=".55" stop-color="#fff6e8" stop-opacity="0"/><stop offset="1" stop-color="#1c0f06" stop-opacity=".45"/></radialGradient>
-          <filter id="ph-soft" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="5"/></filter>
-          <filter id="ph-milk" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation=".55"/></filter>
-          <radialGradient id="ph-saucer" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".62" stop-color="#f1eee8"/><stop offset="1" stop-color="#cdc7bd"/></radialGradient>
-          <linearGradient id="ph-cup" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c6c0b6"/><stop offset=".16" stop-color="#ece9e3"/><stop offset=".34" stop-color="#ffffff"/><stop offset=".62" stop-color="#eeebe5"/><stop offset=".88" stop-color="#c9c3b9"/><stop offset="1" stop-color="#aea79c"/></linearGradient>
-          <linearGradient id="ph-handle" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset=".6" stop-color="#ddd8cf"/><stop offset="1" stop-color="#b3aca1"/></linearGradient>
-          <radialGradient id="ph-coffee" cx=".5" cy=".55" r=".55"><stop offset="0" stop-color="#d7a26d"/><stop offset=".55" stop-color="#a8683a"/><stop offset=".85" stop-color="#6e3a1a"/><stop offset="1" stop-color="#4a250f"/></radialGradient>
-          <clipPath id="ph-surface"><ellipse cx="165" cy="76" rx="49" ry="16.5"/></clipPath>
-        </defs>
-        <rect width="326" height="196" fill="url(#ph-wood)"/><rect width="326" height="196" filter="url(#ph-grain)" opacity=".75"/>
-        <ellipse cx="176" cy="140" rx="98" ry="34" fill="#2a160a" opacity=".5" filter="url(#ph-soft)"/>
-        <ellipse cx="166" cy="128" rx="93" ry="34" fill="url(#ph-saucer)"/>
-        <ellipse cx="166" cy="128" rx="93" ry="34" fill="none" stroke="#b9b2a7" stroke-width=".8" opacity=".7"/>
-        <ellipse cx="166" cy="126" rx="58" ry="19" fill="#e2ded6"/><ellipse cx="166" cy="127" rx="50" ry="15.5" fill="#d4cfc6" opacity=".7"/>
-        <ellipse cx="178" cy="128" rx="44" ry="11" fill="#3b2412" opacity=".28" filter="url(#ph-soft)"/>
-        <path d="M216 90C246 84 252 113 212 115" fill="none" stroke="#9e978c" stroke-width="10" stroke-linecap="round"/>
-        <path d="M216 90C243 85 248 111 212 113" fill="none" stroke="url(#ph-handle)" stroke-width="7.5" stroke-linecap="round"/>
-        <path d="M109 76C110 101 117 118 132 125Q166 136 200 125C215 118 222 101 223 76A57 20 0 0 1 109 76Z" fill="url(#ph-cup)"/>
-        <path d="M122 84C124 100 128 112 136 119" fill="none" stroke="#fff" stroke-width="5" stroke-linecap="round" opacity=".7" filter="url(#ph-milk)"/>
-        <ellipse cx="166" cy="76" rx="57" ry="20" fill="#fbfaf7"/><ellipse cx="166" cy="76" rx="57" ry="20" fill="none" stroke="#d9d4cb" stroke-width=".8"/>
-        <ellipse cx="165" cy="76" rx="49" ry="16.5" fill="url(#ph-coffee)"/>
-        <g clip-path="url(#ph-surface)">
-          <g transform="translate(167 78) scale(1 .4)" fill="#f7ecdb" filter="url(#ph-milk)">
-            <path d="M0 26C-30 8-34-16-17-24C-8-28-2-22 0-15C2-22 8-28 17-24C34-16 30 8 0 26Z" opacity=".96"/>
-            <path d="M0 12C-17 2-19-12-9-16C-4-18-1-14 0-10C1-14 4-18 9-16C19-12 17 2 0 12Z" fill="#c98f5c" opacity=".55"/>
-            <path d="M0 4C-8-1-9-8-4-10C-2-11 0-8 0-6C0-8 2-11 4-10C9-8 8-1 0 4Z" opacity=".9"/>
-            <path d="M0-30V26" stroke="#f7ecdb" stroke-width="2.4" opacity=".8"/>
-          </g>
-          <ellipse cx="165" cy="61" rx="52" ry="9" fill="#2d1608" opacity=".45" filter="url(#ph-milk)"/>
-        </g>
-        <rect width="326" height="196" fill="url(#ph-light)"/>
-      </svg>
+    <div class="app win"><div class="ob-title"><span class="ob-box"></span><span class="ob-name">Photo</span></div>
+      <svg class="photo cupart" viewBox="0 0 108 64" shape-rendering="crispEdges" role="img" aria-label="A cup of coffee with a heart in the foam"><path d="M44 1h1v1h-1zM55 1h1v1h-1zM60 1h1v1h-1zM45 3h1v1h-1zM53 3h1v1h-1zM60 3h1v1h-1zM45 5h1v1h-1zM51 5h1v1h-1zM60 5h1v1h-1zM45 6h1v1h-1zM51 6h1v1h-1zM61 6h1v1h-1zM44 7h1v1h-1zM51 7h1v1h-1zM62 7h1v1h-1zM43 8h1v1h-1zM51 8h1v1h-1zM63 8h1v1h-1zM42 9h1v1h-1zM51 9h1v1h-1zM64 9h1v1h-1zM41 10h1v1h-1zM52 10h1v1h-1zM64 10h1v1h-1zM41 11h1v1h-1zM53 11h1v1h-1zM64 11h1v1h-1zM43 14h18v1h-18zM37 15h6v1h-6zM61 15h6v1h-6zM33 16h4v1h-4zM67 16h4v1h-4zM31 17h2v1h-2zM40 17h24v1h-24zM71 17h2v1h-2zM29 18h2v1h-2zM35 18h34v1h-34zM73 18h2v1h-2zM28 19h1v1h-1zM33 19h15v1h-15zM51 19h3v1h-3zM57 19h14v1h-14zM75 19h1v1h-1zM27 20h1v1h-1zM31 20h16v1h-16zM52 20h1v1h-1zM58 20h15v1h-15zM76 20h1v1h-1zM27 21h1v1h-1zM30 21h16v1h-16zM59 21h15v1h-15zM76 21h1v1h-1zM27 22h1v1h-1zM30 22h16v1h-16zM59 22h15v1h-15zM76 22h1v1h-1zM27 23h1v1h-1zM30 23h17v1h-17zM58 23h16v1h-16zM76 23h1v1h-1zM27 24h2v1h-2zM31 24h17v1h-17zM57 24h16v1h-16zM75 24h7v1h-7zM27 25h1v1h-1zM29 25h2v1h-2zM33 25h17v1h-17zM55 25h15v1h-15zM73 25h3v1h-3zM82 25h2v1h-2zM27 26h1v1h-1zM31 26h2v1h-2zM36 26h1v1h-1zM38 26h14v1h-14zM53 26h14v1h-14zM71 26h5v1h-5zM77 26h2v1h-2zM82 26h3v1h-3zM27 27h1v1h-1zM33 27h4v1h-4zM41 27h1v1h-1zM43 27h1v1h-1zM45 27h15v1h-15zM61 27h1v1h-1zM67 27h5v1h-5zM73 27h8v1h-8zM84 27h2v1h-2zM27 28h2v1h-2zM37 28h6v1h-6zM61 28h6v1h-6zM68 28h1v1h-1zM70 28h1v1h-1zM72 28h5v1h-5zM81 28h2v1h-2zM84 28h2v1h-2zM28 29h1v1h-1zM43 29h18v1h-18zM67 29h1v1h-1zM69 29h1v1h-1zM71 29h1v1h-1zM73 29h3v1h-3zM82 29h1v1h-1zM85 29h2v1h-2zM28 30h1v1h-1zM62 30h1v1h-1zM64 30h1v1h-1zM66 30h1v1h-1zM68 30h1v1h-1zM70 30h1v1h-1zM72 30h4v1h-4zM82 30h3v1h-3zM86 30h1v1h-1zM28 31h1v1h-1zM67 31h1v1h-1zM69 31h1v1h-1zM71 31h1v1h-1zM73 31h3v1h-3zM83 31h1v1h-1zM86 31h1v1h-1zM28 32h1v1h-1zM62 32h1v1h-1zM64 32h1v1h-1zM66 32h1v1h-1zM68 32h1v1h-1zM70 32h1v1h-1zM72 32h4v1h-4zM83 32h2v1h-2zM86 32h1v1h-1zM28 33h1v1h-1zM67 33h1v1h-1zM69 33h1v1h-1zM71 33h5v1h-5zM82 33h2v1h-2zM86 33h1v1h-1zM29 34h1v1h-1zM60 34h1v1h-1zM62 34h1v1h-1zM64 34h1v1h-1zM66 34h1v1h-1zM68 34h1v1h-1zM70 34h1v1h-1zM72 34h3v1h-3zM82 34h1v1h-1zM84 34h3v1h-3zM29 35h1v1h-1zM67 35h1v1h-1zM69 35h1v1h-1zM71 35h4v1h-4zM81 35h2v1h-2zM85 35h1v1h-1zM29 36h1v1h-1zM60 36h1v1h-1zM62 36h1v1h-1zM64 36h1v1h-1zM66 36h1v1h-1zM68 36h1v1h-1zM70 36h1v1h-1zM72 36h2v1h-2zM75 36h6v1h-6zM82 36h1v1h-1zM84 36h2v1h-2zM29 37h2v1h-2zM67 37h1v1h-1zM69 37h1v1h-1zM71 37h3v1h-3zM77 37h2v1h-2zM83 37h2v1h-2zM30 38h1v1h-1zM60 38h1v1h-1zM62 38h1v1h-1zM64 38h1v1h-1zM66 38h1v1h-1zM68 38h1v1h-1zM70 38h4v1h-4zM82 38h2v1h-2zM30 39h1v1h-1zM67 39h1v1h-1zM69 39h1v1h-1zM71 39h11v1h-11zM30 40h2v1h-2zM60 40h1v1h-1zM62 40h1v1h-1zM64 40h1v1h-1zM66 40h1v1h-1zM68 40h1v1h-1zM70 40h4v1h-4zM31 41h1v1h-1zM65 41h1v1h-1zM67 41h1v1h-1zM69 41h4v1h-4zM31 42h1v1h-1zM60 42h1v1h-1zM62 42h1v1h-1zM64 42h1v1h-1zM66 42h1v1h-1zM68 42h1v1h-1zM70 42h3v1h-3zM0 43h33v1h-33zM65 43h1v1h-1zM67 43h1v1h-1zM69 43h39v1h-39zM0 44h1v1h-1zM4 44h1v1h-1zM8 44h1v1h-1zM12 44h1v1h-1zM16 44h1v1h-1zM20 44h1v1h-1zM24 44h1v1h-1zM28 44h1v1h-1zM32 44h1v1h-1zM60 44h1v1h-1zM62 44h1v1h-1zM64 44h1v1h-1zM66 44h1v1h-1zM68 44h5v1h-5zM76 44h1v1h-1zM80 44h1v1h-1zM84 44h1v1h-1zM88 44h1v1h-1zM92 44h1v1h-1zM96 44h1v1h-1zM100 44h1v1h-1zM104 44h1v1h-1zM33 45h1v1h-1zM65 45h1v1h-1zM67 45h1v1h-1zM69 45h2v1h-2zM2 46h1v1h-1zM6 46h1v1h-1zM10 46h1v1h-1zM14 46h1v1h-1zM18 46h1v1h-1zM22 46h1v1h-1zM26 46h1v1h-1zM30 46h1v1h-1zM33 46h2v1h-2zM60 46h1v1h-1zM62 46h1v1h-1zM64 46h1v1h-1zM66 46h1v1h-1zM68 46h3v1h-3zM74 46h1v1h-1zM78 46h1v1h-1zM82 46h1v1h-1zM86 46h1v1h-1zM90 46h1v1h-1zM94 46h1v1h-1zM98 46h1v1h-1zM102 46h1v1h-1zM106 46h1v1h-1zM29 47h4v1h-4zM34 47h1v1h-1zM63 47h1v1h-1zM65 47h1v1h-1zM67 47h3v1h-3zM71 47h4v1h-4zM0 48h1v1h-1zM4 48h1v1h-1zM8 48h1v1h-1zM12 48h1v1h-1zM16 48h1v1h-1zM20 48h1v1h-1zM24 48h1v1h-1zM26 48h3v1h-3zM35 48h1v1h-1zM58 48h1v1h-1zM60 48h1v1h-1zM62 48h1v1h-1zM64 48h1v1h-1zM66 48h3v1h-3zM75 48h3v1h-3zM80 48h1v1h-1zM84 48h1v1h-1zM88 48h1v1h-1zM92 48h1v1h-1zM96 48h1v1h-1zM100 48h1v1h-1zM104 48h1v1h-1zM24 49h2v1h-2zM33 49h1v1h-1zM35 49h3v1h-3zM66 49h3v1h-3zM70 49h1v1h-1zM78 49h2v1h-2zM2 50h1v1h-1zM6 50h1v1h-1zM10 50h1v1h-1zM14 50h1v1h-1zM18 50h1v1h-1zM22 50h2v1h-2zM32 50h1v1h-1zM40 50h24v1h-24zM71 50h1v1h-1zM80 50h1v1h-1zM82 50h1v1h-1zM86 50h1v1h-1zM90 50h1v1h-1zM94 50h1v1h-1zM98 50h1v1h-1zM102 50h1v1h-1zM106 50h1v1h-1zM22 51h1v1h-1zM33 51h1v1h-1zM70 51h1v1h-1zM81 51h1v1h-1zM83 51h1v1h-1zM0 52h1v1h-1zM2 52h1v1h-1zM4 52h1v1h-1zM6 52h1v1h-1zM8 52h1v1h-1zM10 52h1v1h-1zM12 52h1v1h-1zM14 52h1v1h-1zM16 52h1v1h-1zM18 52h1v1h-1zM20 52h1v1h-1zM22 52h1v1h-1zM35 52h3v1h-3zM66 52h3v1h-3zM81 52h2v1h-2zM84 52h1v1h-1zM86 52h1v1h-1zM88 52h1v1h-1zM90 52h1v1h-1zM92 52h1v1h-1zM94 52h1v1h-1zM96 52h1v1h-1zM98 52h1v1h-1zM100 52h1v1h-1zM102 52h1v1h-1zM104 52h1v1h-1zM106 52h1v1h-1zM23 53h1v1h-1zM39 53h26v1h-26zM80 53h2v1h-2zM83 53h1v1h-1zM85 53h1v1h-1zM0 54h1v1h-1zM2 54h1v1h-1zM4 54h1v1h-1zM6 54h1v1h-1zM8 54h1v1h-1zM10 54h1v1h-1zM12 54h1v1h-1zM14 54h1v1h-1zM16 54h1v1h-1zM18 54h1v1h-1zM20 54h1v1h-1zM22 54h1v1h-1zM24 54h2v1h-2zM78 54h3v1h-3zM82 54h1v1h-1zM84 54h1v1h-1zM86 54h1v1h-1zM88 54h1v1h-1zM90 54h1v1h-1zM92 54h1v1h-1zM94 54h1v1h-1zM96 54h1v1h-1zM98 54h1v1h-1zM100 54h1v1h-1zM102 54h1v1h-1zM104 54h1v1h-1zM106 54h1v1h-1zM23 55h1v1h-1zM25 55h4v1h-4zM75 55h3v1h-3zM79 55h1v1h-1zM81 55h1v1h-1zM83 55h1v1h-1zM85 55h1v1h-1zM87 55h1v1h-1zM0 56h1v1h-1zM2 56h1v1h-1zM4 56h1v1h-1zM6 56h1v1h-1zM8 56h1v1h-1zM10 56h1v1h-1zM12 56h1v1h-1zM14 56h1v1h-1zM16 56h1v1h-1zM18 56h1v1h-1zM20 56h1v1h-1zM22 56h1v1h-1zM24 56h1v1h-1zM26 56h1v1h-1zM28 56h5v1h-5zM62 56h1v1h-1zM64 56h1v1h-1zM66 56h1v1h-1zM68 56h1v1h-1zM70 56h5v1h-5zM76 56h1v1h-1zM78 56h1v1h-1zM80 56h1v1h-1zM82 56h1v1h-1zM84 56h1v1h-1zM86 56h1v1h-1zM88 56h1v1h-1zM90 56h1v1h-1zM92 56h1v1h-1zM94 56h1v1h-1zM96 56h1v1h-1zM98 56h1v1h-1zM100 56h1v1h-1zM102 56h1v1h-1zM104 56h1v1h-1zM106 56h1v1h-1zM25 57h1v1h-1zM27 57h1v1h-1zM29 57h1v1h-1zM31 57h1v1h-1zM33 57h9v1h-9zM62 57h10v1h-10zM73 57h1v1h-1zM75 57h1v1h-1zM77 57h1v1h-1zM79 57h1v1h-1zM81 57h1v1h-1zM83 57h1v1h-1zM85 57h1v1h-1zM0 58h1v1h-1zM2 58h1v1h-1zM4 58h1v1h-1zM6 58h1v1h-1zM8 58h1v1h-1zM10 58h1v1h-1zM12 58h1v1h-1zM14 58h1v1h-1zM16 58h1v1h-1zM18 58h1v1h-1zM20 58h1v1h-1zM22 58h1v1h-1zM24 58h1v1h-1zM26 58h1v1h-1zM28 58h1v1h-1zM30 58h1v1h-1zM32 58h1v1h-1zM34 58h1v1h-1zM36 58h1v1h-1zM38 58h1v1h-1zM40 58h23v1h-23zM64 58h1v1h-1zM66 58h1v1h-1zM68 58h1v1h-1zM70 58h1v1h-1zM72 58h1v1h-1zM74 58h1v1h-1zM76 58h1v1h-1zM78 58h1v1h-1zM80 58h1v1h-1zM82 58h1v1h-1zM84 58h1v1h-1zM86 58h1v1h-1zM88 58h1v1h-1zM90 58h1v1h-1zM92 58h1v1h-1zM94 58h1v1h-1zM96 58h1v1h-1zM98 58h1v1h-1zM100 58h1v1h-1zM102 58h1v1h-1zM104 58h1v1h-1zM106 58h1v1h-1zM29 59h1v1h-1zM31 59h1v1h-1zM33 59h1v1h-1zM35 59h1v1h-1zM37 59h1v1h-1zM39 59h1v1h-1zM41 59h1v1h-1zM43 59h1v1h-1zM45 59h1v1h-1zM47 59h1v1h-1zM49 59h1v1h-1zM51 59h1v1h-1zM53 59h1v1h-1zM55 59h1v1h-1zM57 59h1v1h-1zM59 59h1v1h-1zM61 59h1v1h-1zM63 59h1v1h-1zM65 59h1v1h-1zM67 59h1v1h-1zM69 59h1v1h-1zM71 59h1v1h-1zM73 59h1v1h-1zM75 59h1v1h-1zM77 59h1v1h-1zM79 59h1v1h-1zM0 60h1v1h-1zM2 60h1v1h-1zM4 60h1v1h-1zM6 60h1v1h-1zM8 60h1v1h-1zM10 60h1v1h-1zM12 60h1v1h-1zM14 60h1v1h-1zM16 60h1v1h-1zM18 60h1v1h-1zM20 60h1v1h-1zM22 60h1v1h-1zM24 60h1v1h-1zM26 60h1v1h-1zM28 60h1v1h-1zM30 60h1v1h-1zM32 60h1v1h-1zM34 60h1v1h-1zM36 60h1v1h-1zM38 60h1v1h-1zM40 60h1v1h-1zM42 60h1v1h-1zM44 60h1v1h-1zM46 60h1v1h-1zM48 60h1v1h-1zM50 60h1v1h-1zM52 60h1v1h-1zM54 60h1v1h-1zM56 60h1v1h-1zM58 60h1v1h-1zM60 60h1v1h-1zM62 60h1v1h-1zM64 60h1v1h-1zM66 60h1v1h-1zM68 60h1v1h-1zM70 60h1v1h-1zM72 60h1v1h-1zM74 60h1v1h-1zM76 60h1v1h-1zM78 60h1v1h-1zM80 60h1v1h-1zM82 60h1v1h-1zM84 60h1v1h-1zM86 60h1v1h-1zM88 60h1v1h-1zM90 60h1v1h-1zM92 60h1v1h-1zM94 60h1v1h-1zM96 60h1v1h-1zM98 60h1v1h-1zM100 60h1v1h-1zM102 60h1v1h-1zM104 60h1v1h-1zM106 60h1v1h-1zM39 61h1v1h-1zM41 61h1v1h-1zM43 61h1v1h-1zM45 61h1v1h-1zM47 61h1v1h-1zM49 61h1v1h-1zM51 61h1v1h-1zM53 61h1v1h-1zM55 61h1v1h-1zM57 61h1v1h-1zM59 61h1v1h-1zM61 61h1v1h-1zM63 61h1v1h-1zM65 61h1v1h-1zM67 61h1v1h-1zM69 61h1v1h-1zM0 62h1v1h-1zM2 62h1v1h-1zM4 62h1v1h-1zM6 62h1v1h-1zM8 62h1v1h-1zM10 62h1v1h-1zM12 62h1v1h-1zM14 62h1v1h-1zM16 62h1v1h-1zM18 62h1v1h-1zM20 62h1v1h-1zM22 62h1v1h-1zM24 62h1v1h-1zM26 62h1v1h-1zM28 62h1v1h-1zM30 62h1v1h-1zM32 62h1v1h-1zM34 62h1v1h-1zM36 62h1v1h-1zM38 62h1v1h-1zM40 62h1v1h-1zM42 62h1v1h-1zM44 62h1v1h-1zM46 62h1v1h-1zM48 62h1v1h-1zM50 62h1v1h-1zM52 62h1v1h-1zM54 62h1v1h-1zM56 62h1v1h-1zM58 62h1v1h-1zM60 62h1v1h-1zM62 62h1v1h-1zM64 62h1v1h-1zM66 62h1v1h-1zM68 62h1v1h-1zM70 62h1v1h-1zM72 62h1v1h-1zM74 62h1v1h-1zM76 62h1v1h-1zM78 62h1v1h-1zM80 62h1v1h-1zM82 62h1v1h-1zM84 62h1v1h-1zM86 62h1v1h-1zM88 62h1v1h-1zM90 62h1v1h-1zM92 62h1v1h-1zM94 62h1v1h-1zM96 62h1v1h-1zM98 62h1v1h-1zM100 62h1v1h-1zM102 62h1v1h-1zM104 62h1v1h-1zM106 62h1v1h-1z"/></svg>
     </div>
-    <div class="box"><div class="card">
-      <div class="head"><canvas></canvas><div class="status"></div><div class="x"><svg viewBox="0 0 10 10"><path d="M1 1L9 9M9 1L1 9"/></svg></div></div>
+    <div class="box win"><div class="ob-title"><span class="ob-box"></span><span class="ob-name">JoeyListens</span></div><div class="card">
+      <div class="head"><canvas></canvas><div class="status"></div></div>
       <div class="turn"><div class="q"></div><div class="a"></div><div class="elapsed">1.4 s</div></div>
     </div></div>
     <canvas class="pen"></canvas>
-    <svg class="cursor" width="17" height="25" viewBox="0 0 17 25"><path d="M1.5 1.5v18.2l4.4-4.3 2.9 6.9 2.9-1.2-2.9-6.8h6.2z" fill="#000" stroke="#fff" stroke-width="1.4" stroke-linejoin="round"/></svg>
+    <svg class="cursor" width="17" height="25" viewBox="0 0 17 25"><path d="M1.5 1.5v18.2l4.4-4.3 2.9 6.9 2.9-1.2-2.9-6.8h6.2z" stroke-width="1.4" stroke-linejoin="miter"/></svg>
     <span hidden id="show-q">What is this?</span><span hidden id="show-a">A flat white, with a latte-art heart on top.</span>
   </div></div>
   <div class="keys r" id="showkeys"><div class="key">⌃</div><div class="key">⌥</div><div class="key wide">Space</div></div>
@@ -503,17 +461,17 @@
   <h2 class="r">Meeting Copilot</h2>
   <p class="sub r">On a call, press ⌘↩ and JoeyListens tells you what to say.</p>
   <div class="demo r" aria-hidden="true"><div class="scr">
-    <div class="call"><i></i><i></i><i></i><span>Weekly sync</span>
-      <div class="tiles"><div class="tile" style="--c:rgb(var(--teal-rgb))"><b>D</b><span>Dana</span></div><div class="tile" style="--c:rgb(var(--indigo-rgb))"><b>Y</b><span>You</span></div></div>
+    <div class="call win"><div class="ob-title"><span class="ob-box"></span><span class="ob-name">Weekly sync</span></div>
+      <div class="tiles"><div class="tile"><b>D</b><span>Dana</span></div><div class="tile"><b>Y</b><span>You</span></div></div>
       <div class="cc"><div>
         <p><b>Dana</b>Thanks, that demo was really helpful.</p>
         <p><b>Dana</b>Before we go, one quick question.</p>
         <p><b>Dana</b>How long does setup usually take?</p>
       </div></div>
-      <div class="ctl"><i></i><i></i><i></i></div>
+      <div class="ctl"><i title="Mute"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M4 0h4v7H4zM2 5h1v3h1v1h4V8h1V5h1v3H9v1H8v1H7v2H5v-2H4V9H3V8H2z"/></svg></i><i title="Camera"><svg viewBox="0 0 12 12" shape-rendering="crispEdges"><path d="M0 3h8v6H0zM9 5h1V4h2v4h-2V7H9z"/></svg></i><i>End</i></div>
     </div>
-    <div class="cop">
-      <header><canvas></canvas><div><b>Meeting Copilot</b><span>Listening · 12:04</span></div></header>
+    <div class="cop win"><div class="ob-title"><span class="ob-name">Meeting Copilot</span></div>
+      <header><canvas></canvas><div><span>Listening · 12:04</span></div></header>
       <article class="question"><div class="meta">You asked · 12:04</div><p>“What should I say?”</p><div class="wait">Waiting…</div>
         <div class="response"><strong>About a week for most teams.</strong><span>Day one: connect your accounts.</span><span>We handle the data import for you.</span></div></article>
     </div>
@@ -606,6 +564,7 @@
     if (id === 'ai' && !askedLocal && !saved.apiBase) { askedLocal = true; post({ do: 'localServers' }); }
     paint();
     if (id === 'dictate') $('dictate-field').focus();
+    if (id !== 'show') realOff();
     if (demos[id]) playDemo(); else cancelAnimationFrame(demoFrame);
   };
   // Once its job is done, a step moves on by itself, unless it was already done when you got there.
@@ -813,6 +772,7 @@
       tried = true; paint();
     },
     app(call, v) {   // the box's own calls, mirrored
+      if (cur === 'show') { ob.realAsk?.(call, v); return; }   // a real circle on the demo: hold the cup still for it
       if (cur !== 'try') return;
       const tag = call === 'line' && typeof v === 'string' ? v[0] : '';   // ui.line's tags: … the answer arriving, ✓ the final one; steps, points and tips stay in the box
       if (call === 'stopped' && v) result('stopped');   // Esc or the shortcut cut it off; an empty one is nothing heard
@@ -911,7 +871,7 @@
   const span = (t, from, ms) => Math.min(1, Math.max(0, (t - from) / ms));
   // still: Reduce Motion's one frame, the ring round the cup (it snaps at 2.2 s, lit once the hand stops at 2.7 s) with the question heard
   const D = { press: 300, box: 450, move: 700, drawn: 2700, release: 3200, answer: 3800, back: 5600, home: 6300, out: 7000, loop: 7700, still: 3100,
-    from: [150, 268], around: [470, 204, 96, 70] };
+    from: [150, 268], around: [458, 192, 100, 72] };
   const demo = $('show').querySelector('.demo'), scr = demo.querySelector('.scr'), box = scr.querySelector('.box'), pen = scr.querySelector('.pen');
   const arrow = scr.querySelector('.cursor');
   if (window.obCursor) {   // JoeyListens.swift hands over the system arrow
@@ -1032,6 +992,8 @@
     return f;
   };
   // the stroke's shape, sharp at full resolution, in its colour, keeping only as much of it as the fade says
+  // One-Bit: the pen is ink with a paper halo, both read from the tokens so html.flip and the ratchet stay happy
+  const tone = name => getComputedStyle(document.documentElement).getPropertyValue(`--${name}-rgb`).trim() || (name === 'ink' ? '0,0,0' : '255,255,255');
   const masked = (o, pts, grow, rgb, fadeImage) => {   // grow: the taper's, or the radius at each point
     if (o.width !== 640 * 2) { o.width = 640 * 2; o.height = 300 * 2; }
     const c = o.getContext('2d');
@@ -1108,7 +1070,7 @@
     const length = Math.max(travelled.at(-1) - travelled[tail], 1e-6), line = drawn.map(i => sm[i]);
     const along = drawn.map(i => recent[i][0] < cut ? 0 : (travelled[i] - travelled[tail]) / length), [from, to] = snapShapes(line);
     const at = even(line, 72).map(e => along[e.i] + (along[Math.min(e.i + 1, along.length - 1)] - along[e.i]) * e.u);
-    return { from, to, ink: at.map(a => 3 * a ** .6), edge: at.map(a => 3.9 * a ** .6), level: at.map(fade) };
+    return { from, to, ink: at.map(a => 3 * a ** .6), edge: at.map(a => 5 * a ** .6), level: at.map(fade) };
   };
   // TalkPen.morphed: a spring from rest, about 1% over; Reduce Motion: a plain fade over 200 ms
   const morphed = (t, still) => {
@@ -1194,10 +1156,10 @@
     }
     return out;
   })();
-  const drawRing = (c, pts, alpha, radius) => {   // a ring: its ink and soft dark edge, the held ring's at radius 2
+  const drawRing = (c, pts, alpha, radius) => {   // a ring: ink on a paper halo, the held ring's at radius 2
     c.globalAlpha = alpha;
-    for (const [rgb, peak, w] of [['0,0,0', .3, 2 * (radius + .9)], ['255,255,255', .95, 2 * radius]]) {
-      c.strokeStyle = `rgba(${rgb},${peak})`; c.lineWidth = w; c.lineJoin = 'round';
+    for (const [rgb, w] of [[tone('paper'), 2 * (radius + 2)], [tone('ink'), 2 * radius]]) {
+      c.strokeStyle = `rgb(${rgb})`; c.lineWidth = w; c.lineJoin = 'miter';
       c.beginPath(); pts.slice(0, -1).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke();
     }
   };
@@ -1217,10 +1179,10 @@
     if (r.prior) drawRing(c, r.prior.points, alpha * r.prior.level * (1 - k), r.prior.radius);
     if (still) drawRing(c, r.points, alpha * level * k, radius);
     const pts = still ? snap.from : snap.from.map((q, i) => [q[0] + (r.points[i][0] - q[0]) * p, q[1] + (r.points[i][1] - q[1]) * p]);
-    const ink = still ? snap.ink : snap.ink.map(w => w + (radius - w) * k), edge = still ? snap.edge : snap.edge.map(w => w + (radius + .9 - w) * k);
+    const ink = still ? snap.ink : snap.ink.map(w => w + (radius - w) * k), edge = still ? snap.edge : snap.edge.map(w => w + (radius + 2 - w) * k);
     const fades = still ? snap.level.map(v => v * (1 - k)) : snap.level.map(v => v + (level - v) * k);
     const fadeImage = fieldOf(pts, fades.slice(1).map((v, i) => (fades[i] + v) / 2), edge);
-    for (const [o, rgb, peak, w] of [[layers[0], '0,0,0', .3, edge], [layers[1], '255,255,255', .95, ink]]) {
+    for (const [o, rgb, peak, w] of [[layers[0], tone('paper'), 1, edge], [layers[1], tone('ink'), 1, ink]]) {
       c.globalAlpha = alpha * peak; c.drawImage(masked(o, pts, w, rgb, fadeImage), 0, 0, 640, 300);
     }
     c.globalAlpha = alpha;
@@ -1254,20 +1216,20 @@
     pts = simplify(pts, 96);
     if (pts.length > 1 && tail > 0 && length >= 6) {   // the edge under the ink, each fading along the stroke
       const fadeImage = field(pts);
-      for (const [o, rgb, peak, grow] of [[layers[0], '0,0,0', .3, .9], [layers[1], '255,255,255', .95, 0]]) {
+      for (const [o, rgb, peak, grow] of [[layers[0], tone('paper'), 1, 2], [layers[1], tone('ink'), 1, 0]]) {
         c.globalAlpha = alpha * peak; c.drawImage(masked(o, pts, grow, rgb, fadeImage), 0, 0, 640, 300);
       }
       c.globalAlpha = alpha;
     }
-    if (now < restAt) return;   // resting: a soft white dot on a dark glow, and one ripple
+    if (now < restAt) return;   // resting: a square ink dot on a paper square, and one ripple
     const still = s.filter(p => restAt - p[0] <= .35 && p[0] <= restAt), gx = still.reduce((a, p) => a + p[1], 0) / still.length, gy = still.reduce((a, p) => a + p[2], 0) / still.length;
-    const since = nowMs - restAt * 1000, grow = reduced.matches ? 1 : .5 + .5 * ease(span(since, 0, 280));
-    const disc = (rgb, a, r) => { const g = c.createRadialGradient(gx, gy, 0, gx, gy, r * grow); g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(.45, `rgba(${rgb},${a * .9})`); g.addColorStop(1, `rgba(${rgb},0)`); c.fillStyle = g; c.beginPath(); c.arc(gx, gy, r * grow, 0, 7); c.fill(); };
-    c.globalAlpha = alpha * ease(span(since, 0, 200)); disc('0,0,0', .26, 15); disc('255,255,255', .95, 12);
+    const since = nowMs - restAt * 1000, grow = reduced.matches ? 1 : .5 + .5 * ease(span(since, 0, 280)), ink = tone('ink'), paper = tone('paper');
+    const square = (rgb, r) => { c.fillStyle = `rgb(${rgb})`; r = Math.round(r * grow); c.fillRect(Math.round(gx) - r, Math.round(gy) - r, 2 * r, 2 * r); };
+    c.globalAlpha = alpha * (span(since, 0, 200) > 0 ? 1 : 0); square(paper, 7); square(ink, 5);
     const ring = ease(span(since, 0, 560));
     if (!reduced.matches && ring < 1) {
-      c.globalAlpha = alpha * .85 * (1 - ring);
-      for (const [color, w] of [['rgba(0,0,0,.3)', 3], ['#fff', 1.5]]) { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.arc(gx, gy, 16.8 * (.45 + .9 * ring), 0, 7); c.stroke(); }
+      c.globalAlpha = alpha * (1 - ring);
+      for (const [rgb, w] of [[paper, 4], [ink, 2]]) { const r = Math.round(16.8 * (.45 + .9 * ring)); c.strokeStyle = `rgb(${rgb})`; c.lineWidth = w; c.strokeRect(Math.round(gx) - r, Math.round(gy) - r, 2 * r, 2 * r); }
     }
   };
   let demoOrb = null, demoStart = 0, demoFrame = 0, demoHold = null, shown = {};
@@ -1321,6 +1283,17 @@
   const playDemo = () => { cancelAnimationFrame(demoFrame); demoStart = performance.now(); tick(demoStart); };
   for (const d of [demo, meet]) new ResizeObserver(() => d.style.setProperty('--s', d.clientWidth / 640)).observe(d);
   ob.showAt = ms => { demoHold = ms; playDemo(); };   // one fixed moment of this step's loop (null plays again): screenshots
+  // A real ask while Show me how is up: the scripted hand, pen and box step aside and the cup holds still, so a real circle
+  // round it is what JoeyListens sees (JoeyListens.swift lets this one window into the look). The loop comes back after.
+  let realTimer = 0;
+  ob.realAsk = (call, v) => {
+    if (call === 'listen' && v !== 'dict') { clearTimeout(realTimer); demo.classList.add('real'); ob.showAt(0); return; }
+    if (['finished', 'msg', 'stopped'].includes(call) && demo.classList.contains('real')) {
+      clearTimeout(realTimer);
+      realTimer = setTimeout(() => { demo.classList.remove('real'); if (cur === 'show') ob.showAt(null); }, 4000);
+    }
+  };
+  const realOff = () => { clearTimeout(realTimer); if (demo.classList.contains('real')) { demo.classList.remove('real'); demoHold = null; } };
 
   paintProv(); go(pages.includes(window.obStart) ? window.obStart : 'welcome');
   reduced.addEventListener('change', () => { orbWake?.(); orbWake = null; welcomeGeneration++; keys().forEach(k => k.classList.remove('down')); clearTimeout(ideaTimer); document.querySelectorAll('.idea').forEach(e => e.classList.remove('hi')); if (!reduced.matches) { setTimeout(press, 1200); if (cur === 'done') ideaTimer = setTimeout(shine, 1600); } if (demos[cur]) playDemo(); });

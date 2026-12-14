@@ -4957,7 +4957,7 @@ final class MiniScreen: NSObject, SCStreamOutput, SCStreamDelegate {
             defer { done.signal() }
             guard let all = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true),
                   let d = all.displays.first(where: { $0.frame.intersects(region) }) else { return }
-            let mine = all.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier && !keep.contains($0.windowID) }
+            let mine = all.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier && !keep.contains($0.windowID) && $0.windowID != setupLookWindow() }
             let area = region.intersection(d.frame), scale = CGFloat(CGDisplayCopyDisplayMode(d.displayID)?.pixelWidth ?? d.width) / CGFloat(d.width)
             let cfg = SCStreamConfiguration(); cfg.sourceRect = area.offsetBy(dx: -d.frame.minX, dy: -d.frame.minY)
             cfg.width = max(1, Int(area.width * scale)); cfg.height = max(1, Int(area.height * scale))
@@ -9231,7 +9231,12 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         if b["do"] == "done" { return finish() }
         // The page he is on outlives the process: macOS quits and reopens JoeyListens when a permission switch flips, and
         // Screen Recording needs a restart. Only closing or finishing setup forgets it. Previews share his defaults: not theirs to keep.
-        if b["do"] == "page" { if ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] == nil { UserDefaults.standard.set(b["id"], forKey: "setupPage") }; return }
+        if b["do"] == "page" {
+            if ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] == nil { UserDefaults.standard.set(b["id"], forKey: "setupPage") }
+            // Show me how's cup is there to be circled: on that step alone the look lets this window in (see `setupLookWindow`)
+            if b["id"] == "show", let n = win?.windowNumber { UserDefaults.standard.set(n, forKey: "setupLookWindow") } else { UserDefaults.standard.removeObject(forKey: "setupLookWindow") }
+            return
+        }
         if b["do"] == "permissionsReady" {
             if screenGrantedDuringSetup { win?.orderOut(nil); relaunchSoon() }
             return
@@ -9354,7 +9359,7 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
 
     // Screen Recording only takes effect after a relaunch; launchd (KeepAlive) starts us again right away.
     func finish() {
-        UserDefaults.standard.set(true, forKey: "onboarded"); UserDefaults.standard.removeObject(forKey: "setupPage")
+        UserDefaults.standard.set(true, forKey: "onboarded"); UserDefaults.standard.removeObject(forKey: "setupPage"); UserDefaults.standard.removeObject(forKey: "setupLookWindow")
         let relaunch = screenGrantedDuringSetup
         win?.close()
         if relaunch { relaunchSoon() }
@@ -9364,6 +9369,7 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
     func windowShouldClose(_ w: NSWindow) -> Bool { UserDefaults.standard.removeObject(forKey: "setupPage"); return true }
 
     func windowWillClose(_ n: Notification) {
+        UserDefaults.standard.removeObject(forKey: "setupLookWindow")
         dictationFocus = false
         permissionHelp.close("setup closed")
         timer?.invalidate(); timer = nil
@@ -9471,6 +9477,13 @@ final class PermissionHelp: NSObject, NSWindowDelegate {
     }
 }
 
+// Setup's window number while it shows Show me how (Onboarding sets it, its close clears it), so a look can see the demo's cup.
+// A defaults key, not a global: --look runs as its own process.
+func setupLookWindow() -> CGWindowID? {
+    let n = UserDefaults.standard.integer(forKey: "setupLookWindow")
+    return n > 0 ? CGWindowID(n) : nil
+}
+
 // `JoeyListens --look <screen #> <out.jpg> [window id] [gesture JSON in picture pixels]` (joeylistens.py --look): the screen without JoeyListens's own box on it, 1280 px wide.
 // With a window id, that window's own capture is painted where it sits, so it shows (and its picture spots click) even when covered or not key.
 if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == "--look" {
@@ -9483,7 +9496,8 @@ if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == 
         guard let all = try? await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: windowID == nil),
               let d = all.displays.first(where: { $0.displayID == id }) ?? all.displays.first else { return }
         // Every JoeyListens window (box, step card, drawings): the model sees the real screen and so draws on it, not on the box
-        let mine = all.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier }
+        // ...except setup's window while it shows Show me how: its One-Bit cup is the thing to circle and ask about
+        let mine = all.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier && $0.windowID != setupLookWindow() }
         let cfg = SCStreamConfiguration()
         cfg.width = 1280; cfg.height = Int(1280 * Double(d.height) / Double(d.width))
         // A window on this display is pictured by the display itself with what covers it left out, so every picture spot is
