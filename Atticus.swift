@@ -4111,7 +4111,9 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             let t = b["text"] as? String ?? ""
             guard Prefs.bool("notchHello"), !t.isEmpty, !app.busy, !app.engine.isRunning, app.voice == nil else { return }
             app.streamSpeech(t, final: true, preview: true)
-        case "dragArm": view.face.armed = b["path"] as? String ?? ""   // the Shelf: only its own files (checked by the page's list and the file existing)
+        case "dragArm":   // only a file the Shelf holds can be dragged out of the notch (NotchFace also checks that it still exists)
+            let p = b["path"] as? String ?? "", shelf = (Prefs.d["notchShelf"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
+            view.face.armed = shelf.contains(p) ? p : ""
         case "meetingAsk": if meeting.running { meeting.answerNow() }   // ⌘↩ in the meeting: "What should I say?"
         case "retryCancel": retryAsk = ""; push(animate: true)
         default: break
