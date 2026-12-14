@@ -15,7 +15,7 @@ window.addEventListener('message',e=>messages.push(e.data));
 const posted=(test,name)=>until(()=>messages.some(test),name);
 const w=await load('preview',false),d=w.document,$=id=>d.getElementById(id);
 w.i18n.setLanguage('it');
-assert(d.querySelector('#welcome h1').textContent==='Scopri JoeyListens'&&d.querySelector('#p-ax b').textContent==='Accessibilità'&&$('start').textContent==='Inizia','Italian setup includes JS permission labels and new copy');
+assert(d.querySelector('#welcome h1').textContent==='Scopri Joey'&&d.querySelector('#p-ax b').textContent==='Accessibilità'&&$('start').textContent==='Inizia','Italian setup includes JS permission labels and new copy');
 w.i18n.setLanguage('en');
 const on=()=>d.querySelector('.page.on')?.id;
 function page(id){

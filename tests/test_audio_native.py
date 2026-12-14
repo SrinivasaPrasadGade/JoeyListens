@@ -105,7 +105,7 @@ print("voice choices ok")
         self.assertIn('if shush() {\n            if busy { hush() }\n            if quietFollowUp { hush() }\n            if Prefs.bool("conversation") { handsFree = true }\n            start(); return\n        }', shortcut)
 
     def test_menu_ask_stops_the_voice_before_the_mic_opens(self):
-        # Dec 9: Ask JoeyListens in the menu bar opened the mic mid-answer; it heard its own voice as the question and answered itself.
+        # Dec 9: Ask Joey in the menu bar opened the mic mid-answer; it heard its own voice as the question and answered itself.
         source = (ROOT / "JoeyListens.swift").read_text()
         self.assertIn("@objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }", source)
         start = source[source.index("    func start(dictate: Bool, quiet: Bool = false) {"):]

@@ -319,7 +319,7 @@ class UniversalTests(unittest.TestCase):
 
     def test_agent_titles_start_at_the_words_that_matter(self):
         self.assertEqual(joeylistens.agent_title('Can you do the steps and get me the post hog API key?'), 'Get post hog API key')
-        self.assertEqual(joeylistens.agent_title('Hey JoeyListens, um, can you start a Zoom meeting?'), 'Start Zoom meeting')
+        self.assertEqual(joeylistens.agent_title('Hey Joey, um, can you start a Zoom meeting?'), 'Start Zoom meeting')
         self.assertEqual(joeylistens.agent_title('Can you?'), 'Background task')
 
     def test_searching_an_installed_app_defers_to_the_ai(self):

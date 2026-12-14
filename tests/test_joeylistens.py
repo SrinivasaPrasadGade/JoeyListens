@@ -434,7 +434,7 @@ print(json.dumps({{"type": "result", "is_error": True, "result": "Authentication
         # Nov 16: "Teach me how to use orca." stayed on Haiku, which skipped [explain] and listed text instead of pointing
         asks = {'show': ['Teach me how to use orca.', 'Can you teach me how to use orga', 'explain how to use these apps',
                          'how do i solve problem 21', 'can you show me on my screen how to do problem 36'],
-                'easy': ["Hey, how's it going?", 'Hey, what’s up?', 'Open Notes', 'JoeyListens, can you open up Spotify?', 'turn dark mode off',
+                'easy': ["Hey, how's it going?", 'Hey, what’s up?', 'Open Notes', 'Joey, can you open up Spotify?', 'turn dark mode off',
                          'Can you skip?', 'What does CRT mean in trading?', 'How much is 50 Celsius in Fahrenheit?', '2026-1977.',
                          'type see you at five', '16 times 5.', '910 times 305.', '12 divided by 4', '3 squared plus 4',
                          # Nov 21: one-step asks in other words went to the work model

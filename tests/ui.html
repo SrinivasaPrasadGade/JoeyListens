@@ -32,7 +32,7 @@ try {
   ui.autoMinimize(false);   // expanded-box interactions; the default-on lifecycle has its own native regression
   ui.language('it'); ui.listen(); ui.words('General'); ui.think(); ui.line('✓ General');
   await new Promise(r=>setTimeout(r,30));
-  assert(d.getElementById('ask').placeholder==='Chiedi ad JoeyListens…' && d.querySelector('#thread .a').textContent.trim()==='General','Italian fixed labels leave a matching model answer unchanged');
+  assert(d.getElementById('ask').placeholder==='Chiedi a Joey…' && d.querySelector('#thread .a').textContent.trim()==='General','Italian fixed labels leave a matching model answer unchanged');
   ui.language('en'); ui.reset();
   await new Promise(r => { let n = 0; const f = () => ++n >= 3 ? r() : w.requestAnimationFrame(f); w.requestAnimationFrame(f); setTimeout(r, 3000); });   // a fresh page draws its first frames late on a slow Mac or VM: timed checks start once frames run
   const tap = el => { const r = el.getBoundingClientRect(); ui.tap([r.x + r.width / 2, r.y + r.height / 2]); };

@@ -103,7 +103,7 @@ def running():
 
 
 WELCOME, MAC_ACCESS = 'Get Started', 'Allow JoeyListens to hear you'
-DOTS = ('Meet JoeyListens', 'Pick an AI', 'Set up Mac access', 'Now try it', 'Dictation', 'Show me how', 'Help make JoeyListens better', 'JoeyListens is free and open source', 'Go use JoeyListens. Be great.')
+DOTS = ('Meet Joey', 'Pick an AI', 'Set up Mac access', 'Now try it', 'Dictation', 'Show me how', 'Help make JoeyListens better', 'JoeyListens is free and open source', 'Go use JoeyListens. Be great.')
 
 
 def prefs_program(source, body):   # a build's own Prefs, compiled alone, against ~/.config/joeylistens/settings.json

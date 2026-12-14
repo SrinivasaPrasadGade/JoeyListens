@@ -162,8 +162,8 @@ Keep the five colour words in the prompt, so `joeylistens.py` does not change an
 ![Menu bar](05-menu-bar.svg)
 
 ### Today
-- The status item uses the SF Symbol `waveform` (JoeyListens.swift:7492). "Ask JoeyListens" in the menu uses it too (JoeyListens.swift:7516).
-- The menu is a native `NSMenu`. Its first line reads "JoeyListens is paused" or "Hold {keys} and talk". Items include Ask JoeyListens, Paste Last Dictation, Dictation History…, Agents…, Meeting Copilot…, Pause/Resume JoeyListens, Settings…, Report Feedback… and Quit JoeyListens.
+- The status item uses the SF Symbol `waveform` (JoeyListens.swift:7492). "Ask Joey" in the menu uses it too (JoeyListens.swift:7516).
+- The menu is a native `NSMenu`. Its first line reads "JoeyListens is paused" or "Hold {keys} and talk". Items include Ask Joey, Paste Last Dictation, Dictation History…, Agents…, Meeting Copilot…, Pause/Resume JoeyListens, Settings…, Report Feedback… and Quit JoeyListens.
 
 ### Change
 - Replace the symbol with the 16 x 14 pixel icon in this folder. Export PNGs at @1x (16 x 14) and @2x (32 x 28), set `isTemplate = true`, no anti-aliasing. macOS then paints it black on a light menu bar and white on a dark one by itself.
@@ -197,7 +197,7 @@ Keep the five colour words in the prompt, so `joeylistens.py` does not change an
   - The "JoeyListens" about page: the pixel face instead of the colour app icon.
 
 ### Setup (`ui/onboarding.html`, window at JoeyListens.swift:6638)
-- Remove the glass (JoeyListens.swift:6644). "Meet JoeyListens" becomes the window title in the stripes.
+- Remove the glass (JoeyListens.swift:6644). "Meet Joey" becomes the window title in the stripes.
 - The pixel face sits above "Pick an AI".
 - `.opt` choices (Claude, Codex, Devin, Pi, Custom server) become boxed rows with round radio buttons; the picked row gets a 2px border.
 - "Get Started" and "Continue" are default buttons; "Skip Setup" is an underlined text button.
@@ -246,7 +246,7 @@ Each step leaves the app working, so it can stop after any step.
 8. **Tests and screenshots.** Re-shoot, compare with these sheets, lower the ratchet baseline.
 9. **Later, separately:** Option B menu, if wanted.
 
-The rename from JoeyListens to JoeyListens (window titles, menu items, "Ask JoeyListens…", "Meet JoeyListens") is a separate change. It touches the same strings, so doing it right after step 8 avoids two rounds of screenshots.
+The rename to JoeyListens (window titles, menu items, "Ask Joey…", "Meet Joey") is a separate change. It touches the same strings, so doing it right after step 8 avoids two rounds of screenshots.
 
 ---
 
