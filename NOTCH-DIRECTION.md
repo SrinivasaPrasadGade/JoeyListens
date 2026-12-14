@@ -44,7 +44,7 @@ notch, white paper bubbles. Text size (A, A+, A++) grows the bubble and its word
 
 | Screen | Status |
 |---|---|
-| Drop a file on the notch | Built. Dragging a file over the notch opens Joey's eyes wide and a bubble with a dashed place: "Ooh, a file? Let go, and ask me about it." Letting go opens the bubble with the file's name above the field ("Ask about report.pdf"); Return sends the question with the file's path, as the box's own drop does. × on a file, or esc, lets go of it. Up to 12 files. |
+| Drop a file on the notch | Built. Dragging a file over the notch opens Joey's eyes wide and a bubble with a dashed place: "Ooh, a file? Let go, and ask me about it." Letting go opens the bubble with the file's name above the field ("Ask about report.pdf"); Return sends the question with the file's path, as the box's own drop does. × on a file, or esc, lets go of it. Up to 12 files. Joey meets a dragged file below the menu bar: within about 150 px of the notch the bubble opens and the whole area takes the drop, so the pointer never reaches the screen's top edge, where macOS opens Mission Control. |
 | Chats, Agents and Settings windows | Built. Open in Chats, a helper's Open or Answer, and Settings open the app's real windows in ui-rennovation's white One-Bit Desktop look. Yesterday's black `onebit.css` restyle is gone. |
 
 ## Keys

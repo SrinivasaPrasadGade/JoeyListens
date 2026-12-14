@@ -527,7 +527,10 @@
     "Answering…": "Risposta in corso…",
     "Hold the shortcut anywhere.": "Tieni premuta la scorciatoia ovunque.",
     "Press the shortcut anywhere.": "Premi la scorciatoia ovunque.",
-    "AI is ready": "L’IA è pronta"
+    "AI is ready": "L’IA è pronta",
+    "Hand Joey a file": "Dai un file a Joey",
+    "Drag a file up to the notch, let go, and ask about it.": "Trascina un file fino al notch, lascialo andare e chiedi.",
+    "One file, or up to 12 at once.": "Un file, o fino a 12 alla volta."
   },
   "de": {
     "General": "Allgemein",
@@ -1054,7 +1057,10 @@
     "Answering…": "Antwort wird erstellt…",
     "Hold the shortcut anywhere.": "Halte das Tastenkürzel überall gedrückt.",
     "Press the shortcut anywhere.": "Drücke das Tastenkürzel überall.",
-    "AI is ready": "Die KI ist bereit"
+    "AI is ready": "Die KI ist bereit",
+    "Hand Joey a file": "Gib Joey eine Datei",
+    "Drag a file up to the notch, let go, and ask about it.": "Zieh eine Datei hoch zur Notch, lass los und frag danach.",
+    "One file, or up to 12 at once.": "Eine Datei oder bis zu 12 auf einmal."
   },
   "es": {
     "General": "General",
@@ -1581,7 +1587,10 @@
     "Answering…": "Respondiendo…",
     "Hold the shortcut anywhere.": "Mantén pulsado el atajo en cualquier lugar.",
     "Press the shortcut anywhere.": "Pulsa el atajo en cualquier lugar.",
-    "AI is ready": "La IA está lista"
+    "AI is ready": "La IA está lista",
+    "Hand Joey a file": "Dale un archivo a Joey",
+    "Drag a file up to the notch, let go, and ask about it.": "Arrastra un archivo hasta el notch, suéltalo y pregunta por él.",
+    "One file, or up to 12 at once.": "Un archivo, o hasta 12 a la vez."
   },
   "fr": {
     "General": "Général",
@@ -2108,7 +2117,10 @@
     "Answering…": "Réponse en cours…",
     "Hold the shortcut anywhere.": "Maintenez le raccourci n’importe où.",
     "Press the shortcut anywhere.": "Appuyez sur le raccourci n’importe où.",
-    "AI is ready": "L’IA est prête"
+    "AI is ready": "L’IA est prête",
+    "Hand Joey a file": "Donne un fichier à Joey",
+    "Drag a file up to the notch, let go, and ask about it.": "Fais glisser un fichier jusqu’à l’encoche, lâche-le et pose ta question.",
+    "One file, or up to 12 at once.": "Un fichier, ou jusqu’à 12 à la fois."
   }
 };
   let language = window.joeylistensLanguage || 'en', mode, observer;

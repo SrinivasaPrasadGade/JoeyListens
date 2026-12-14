@@ -4171,6 +4171,7 @@ final class NotchView: NSView {
     let face: NotchFace
     var pill = false   // a display with no notch: a floating pill under the menu bar, not a pretend notch
     private(set) var island = NSRect.zero, paper: [NSRect] = []
+    var catchZone = NSRect.zero   // a dragged file on its way: the area around the notch that takes it, so it never has to reach the screen's top edge
     init(frame: NSRect, configuration: WKWebViewConfiguration) {
         face = NotchFace(frame: NSRect(origin: .zero, size: frame.size), configuration: configuration)
         super.init(frame: frame)
@@ -4187,7 +4188,7 @@ final class NotchView: NSView {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func hitTest(_ point: NSPoint) -> NSView? {
         let p = convert(point, from: superview)
-        return island.contains(p) || paper.contains(where: { $0.contains(p) }) ? super.hitTest(point) : nil
+        return island.contains(p) || paper.contains(where: { $0.contains(p) }) || catchZone.contains(p) ? super.hitTest(point) : nil
     }
     func outline(_ r: NSRect) -> CGPath {
         if pill {   // the same elements at every size, so the spring can morph one into another
@@ -4264,7 +4265,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         if notchTakesFiles {
             view.face.registerForDraggedTypes([.fileURL])
             view.face.onFiles = { [weak self] paths in self?.dropped(paths) }
-            view.face.onDrag = { [weak self] on in guard let self else { return }; callJS(view.face, "notch.dragging", [on]) }
+            view.face.onDrag = { [weak self] on in guard let self, on || !coming else { return }; callJS(view.face, "notch.dragging", [on]) }   // within reach, the bubble stays
         }
         loadFace()
         NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification, object: nil, queue: .main) { [weak self] _ in
@@ -4296,6 +4297,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         NSEvent.addLocalMonitorForEvents(matching: [.mouseMoved, .leftMouseDragged]) { moved($0); return $0 }
         // An answer folds once they move on (a click or a key in another app), not on a timer, where the direction asks for that.
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] _ in self?.movedOn() }
+        NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown]) { [weak self] _ in self?.dragWatch() }   // a file dragged from Finder or any app
         DispatchQueue.main.async { [weak self] in
             app.panel.held = { Prefs.str("corner") == "notch" }   // no chat box: the notch is the box, cards and typing included
             self?.registerKeys(); self?.layout(animate: false)
@@ -4414,6 +4416,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         }
     }
     func dropped(_ paths: [String]) {
+        comingOff?.cancel(); comingOff = nil; coming = false; view.catchZone = .zero   // the file is Joey's now: nothing folds the bubble
         let files = paths.prefix(12).map { ["path": $0, "name": ($0 as NSString).lastPathComponent] }
         if mode == .hidden { set(.peek, nil, detail: "") }
         callJS(view.face, "notch.files", [files])
@@ -4478,11 +4481,67 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         guard Prefs.bool("notchHaptics"), Date().timeIntervalSince(lastTap) > 0.3 else { return }
         lastTap = Date(); NSHapticFeedbackManager.defaultPerformer.perform(pattern, performanceTime: .now)
     }
+    // MARK: A file on its way
+    // Dragging anything to the screen's very top edge opens Mission Control, and the notch sits right at that edge. So Joey
+    // meets a dragged file below the menu bar: once it comes within reach of the notch, his eyes open wide, the bubble with
+    // the dashed place drops down, and the whole area around the notch, bubble included, takes the drop. The pointer never
+    // needs to touch the edge. AppKit sends no events to an app while another app drags, so the pointer is read 60 times a
+    // second, only while the mouse button is down.
+    static let reach = CGSize(width: 170, height: 150)   // how far a dragged file is met: sideways from the notch's edges, down from the top
+    private var fileDrag = false, coming = false, dragBase = -1, dragPoll: Timer?, comingOff: DispatchWorkItem?
+    private var reachRect: NSRect? {   // around the notch of the display the pointer is on
+        let p = NSEvent.mouseLocation
+        guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return nil }
+        let g = NotchGeometry.of(screen), w = max(g.notchWidth, 160) + 2 * NotchIsland.reach.width, h = g.band + NotchIsland.reach.height
+        return NSRect(x: g.centerX - w / 2, y: g.top - h, width: w, height: h)
+    }
+    private func dragWatch() {   // the mouse went down in another app: a drag of files may start
+        guard notchTakesFiles, enabled else { return }
+        dragBase = NSPasteboard(name: .drag).changeCount; fileDrag = false
+        dragPoll?.invalidate()
+        dragPoll = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            guard NSEvent.pressedMouseButtons & 1 == 1 else { t.invalidate(); dragPoll = nil; dragEnded(); return }
+            if !fileDrag {
+                let pb = NSPasteboard(name: .drag)
+                guard pb.changeCount != dragBase, pb.types?.contains(.fileURL) == true else { return }
+                fileDrag = true
+            }
+            dragMoved()
+        }
+        RunLoop.main.add(dragPoll!, forMode: .common)   // keeps ticking while a menu or a drag runs the loop in another mode
+    }
+    private func dragMoved() {
+        guard let reach = reachRect else { return }
+        if NSMouseInRect(NSEvent.mouseLocation, reach, false) {
+            comingOff?.cancel(); comingOff = nil
+            view.catchZone = reach.offsetBy(dx: -window.minX, dy: -window.minY)
+            if !coming {
+                coming = true
+                callJS(view.face, "notch.dragging", [true])
+                if mode == .hidden { set(.peek, nil, detail: "") } else { push(animate: true) }
+            }
+        } else if coming, comingOff == nil {   // turned away: a moment's grace, then the bubble folds
+            let w = DispatchWorkItem { [weak self] in self?.letGo() }
+            comingOff = w; DispatchQueue.main.asyncAfter(deadline: .now() + notchLeaveDelay, execute: w)
+        }
+        pointerMoved()   // the eyes follow the file; the panel takes the drop only while it is within reach
+    }
+    private func letGo() {
+        comingOff?.cancel(); comingOff = nil; view.catchZone = .zero
+        guard coming else { return }
+        coming = false
+        callJS(view.face, "notch.dragging", [false])
+        if mode == .peek && !typing { set(.hidden) } else { push(animate: true) }
+    }
+    private func dragEnded() { fileDrag = false; letGo(); pointerMoved() }   // let go somewhere else, or dropped: dropped() has already taken it
+
     // MARK: The pointer
     private var leaving: DispatchWorkItem?
     private var island = NSRect.zero, paper: [NSRect] = []   // in screen coordinates: the pointer's targets
     var isPointerInside: Bool { hot.contains { NSMouseInRect(NSEvent.mouseLocation, $0, false) } }
     private var hot: [NSRect] {
+        if coming, let reach = reachRect { return [reach, island.insetBy(dx: -2, dy: -2)] + paper }   // a file on its way: met below the menu bar
         if !panel.isVisible || mode == .hidden && lastSize.count == 3 && lastSize[2] == 1 {
             let p = NSEvent.mouseLocation
             guard let screen = NSScreen.screens.first(where: { NSMouseInRect(p, $0.frame, false) }) else { return [] }

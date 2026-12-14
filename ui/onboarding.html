@@ -1,6 +1,6 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- JoeyListens first-run window, eleven steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, voice (a natural voice and Conversation mode), show me how, Meeting Copilot, improve and all set.
+<!-- JoeyListens first-run window, twelve steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, voice (a natural voice and Conversation mode), show me how, Meeting Copilot, hand Joey a file, improve and all set.
      JoeyListens.swift loads this (orbs.js goes in place of the marker), calls ob.set({...}) every second with which permissions are on, mirrors the box's
      calls into ob.app(call, arg), and gets {do:'grant', id} / {do:'provider', ...} / {do:'task', task, outcome} / {do:'done'} back. -->
 <style>
@@ -338,6 +338,46 @@
   .key, #welkeys .key { border-radius: 4px; background: var(--paper); color: var(--ink); box-shadow: none; border: var(--bw) solid var(--ink); border-bottom-width: 3px; transform: none; }
   .key.lit, .key.yes, #welkeys .key.down { background: var(--ink); color: var(--paper); box-shadow: none; transform: none; }
   #live.listen #live-title, #live.done #live-title, #live.error #live-title { color: var(--ink); }
+
+  /* drop a file on Joey: a One-Bit desk, a Finder-like window, and the notch with Joey's eyes. A file is picked up, dragged to the notch,
+     Joey's eyes open and the island widens with the dashed place to let go; on release the file goes into the notch and Joey says
+     "Got it." with its name above the field, as ui/notch.html does. drawDrop paints each moment; Reduce Motion holds the "Got it" frame */
+  #drop .demo { border-radius: 0; box-shadow: none; border: var(--bw) solid var(--ink); --desk: var(--paper) var(--pat-25); }
+  #drop .scr { color: var(--ink); font: 19px/1.15 var(--font); }
+  #drop .bar { left: 0; top: 0; width: 640px; height: 21px; display: flex; align-items: center; gap: 14px; padding: 0 12px; box-sizing: border-box;
+    background: var(--paper); border-bottom: var(--bw) solid var(--ink); font-size: 16px; }
+  #drop .bar .clock { margin-left: auto; }
+  #drop .win { left: 16px; top: 110px; width: 172px; height: 150px; background: var(--paper); border: var(--bw) solid var(--ink); box-shadow: var(--shadow); }
+  #drop .win header { height: 18px; display: flex; align-items: center; justify-content: center; border-bottom: var(--bw) solid var(--ink);
+    background: var(--paper) var(--pat-stripe); box-shadow: inset 0 0 0 3px var(--paper); }
+  #drop .win header span { padding: 0 6px; background: var(--paper); font-size: 15px; line-height: 15px; }
+  #drop .ico { position: absolute; top: 30px; width: 70px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  #drop .ico svg, #drop .ghost svg { width: 28px; height: 34px; display: block; overflow: visible; }
+  #drop .doc path { fill: var(--paper); stroke: var(--ink); stroke-width: 1; }
+  #drop .doc rect { fill: var(--ink); }
+  #drop .ico.left .doc path:first-child { stroke-dasharray: 1 1; } #drop .ico.left .doc rect { opacity: 0; }   /* the spot it left: a dotted outline */
+  #drop .ico b { font-weight: 400; font-size: 15px; line-height: 15px; padding: 1px 3px; }
+  #drop .ico.sel b { background: var(--ink); color: var(--paper); }
+  #drop .notch { left: 320px; top: 0; height: 30px; width: 132px; transform: translateX(-50%); background: var(--ink); border-radius: 0 0 12px 12px; z-index: 3; }
+  #drop .notch svg { position: absolute; width: 15px; height: 15px; } #drop .notch rect { fill: var(--paper); }
+  #drop .say { left: 320px; top: 40px; transform: translateX(-50%); padding-top: 9px; z-index: 1; }
+  #drop .say .tail { position: absolute; top: 1px; left: calc(50% - 8px); width: 0; height: 0; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--ink); }
+  #drop .say .tail::after { content: ""; position: absolute; left: -7px; top: 2px; border: 7px solid transparent; border-top: 0; border-bottom-color: var(--paper); }
+  #drop .bub { display: flex; flex-direction: column; gap: 6px; padding: 8px 12px 9px; box-sizing: border-box; background: var(--paper); border: var(--bw) solid var(--ink); box-shadow: 4px 4px 0 var(--ink); }
+  #drop .bub[hidden] { display: none; }
+  #drop .over { width: 250px; } #drop .got { width: 296px; }
+  #drop .zone { border: var(--bw) dashed var(--ink); padding: 9px 10px; text-align: center; }
+  #drop .zone.hot { background: var(--paper) var(--pat-25); } #drop .zone.hot span { background: var(--paper); }
+  #drop .dim { color: var(--quiet); font-size: 17px; }
+  #drop .chip { display: inline-flex; align-self: flex-start; border: var(--bw) solid var(--ink); }
+  #drop .chip b { font-weight: 400; padding: 1px 7px; } #drop .chip i { font-style: normal; padding: 1px 6px; border-left: var(--bw) solid var(--ink); }
+  #drop .fld { display: flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: var(--bw) solid var(--ink); color: var(--quiet); }
+  #drop .caret { width: 1px; height: 17px; background: var(--ink); }
+  #drop .ghost { left: 0; top: 0; z-index: 2; pointer-events: none; }
+  #drop .plus { position: absolute; left: 14px; top: 18px; width: 13px; height: 13px; display: grid; place-items: center; font-size: 14px; line-height: 13px;
+    background: var(--paper); border: var(--bw) solid var(--ink); }
+  #drop .arrow { left: 0; top: 0; z-index: 4; }
+  #drop .arrow path { fill: var(--ink); stroke: var(--paper); stroke-width: 1.4; stroke-linejoin: round; }
 </style></head>
 <body>
 <div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Meet Joey</span></div>
@@ -480,6 +520,27 @@
   <p class="note r">It’s on. You can turn it off in Settings → Meetings.</p>
 </section>
 
+<section class="page" id="drop">
+  <h2 class="r">Hand Joey a file</h2>
+  <p class="sub r">Drag a file up to the notch, let go, and ask about it.</p>
+  <div class="demo r" aria-hidden="true"><div class="scr">
+    <div class="bar"><span>File</span><span>Edit</span><span>View</span><span class="clock">9:41</span></div>
+    <div class="win"><header><span>Documents</span></header>
+      <div class="ico" style="left:6px"><svg class="doc" viewBox="0 0 14 17" shape-rendering="crispEdges"><path d="M.5.5h9l4 4v12H.5z"/><path d="M9.5.5v4h4"/><rect x="3" y="7" width="8" height="1"/><rect x="3" y="9" width="8" height="1"/><rect x="3" y="11" width="6" height="1"/><rect x="3" y="13" width="7" height="1"/></svg><b>Notes.pdf</b></div>
+      <div class="ico" style="left:88px"><svg class="doc" viewBox="0 0 14 17" shape-rendering="crispEdges"><path d="M.5.5h9l4 4v12H.5z"/><path d="M9.5.5v4h4"/><rect x="3" y="7" width="8" height="1"/><rect x="3" y="9" width="5" height="1"/><rect x="3" y="11" width="8" height="1"/></svg><b>Plan.txt</b></div>
+    </div>
+    <div class="say"><i class="tail"></i>
+      <div class="bub over"><div class="zone"><span>Ooh, a file? Let go, and ask me about it.</span></div></div>
+      <div class="bub got" hidden><div class="dim">Got it. What should I do with it?</div><div class="chip"><b>Notes.pdf</b><i>×</i></div>
+        <div class="fld">›<i class="caret"></i><span>Ask about Notes.pdf</span></div><div class="dim">Return asks · esc lets go of it</div></div>
+    </div>
+    <div class="ghost"><svg class="doc" viewBox="0 0 14 17" shape-rendering="crispEdges"><path d="M.5.5h9l4 4v12H.5z"/><path d="M9.5.5v4h4"/><rect x="3" y="7" width="8" height="1"/><rect x="3" y="9" width="8" height="1"/><rect x="3" y="11" width="6" height="1"/><rect x="3" y="13" width="7" height="1"/></svg><span class="plus">+</span></div>
+    <div class="notch"><svg viewBox="0 0 5 5" shape-rendering="crispEdges"></svg><svg viewBox="0 0 5 5" shape-rendering="crispEdges"></svg></div>
+    <svg class="arrow" width="17" height="25" viewBox="0 0 17 25"><path d="M1.5 1.5v18.2l4.4-4.3 2.9 6.9 2.9-1.2-2.9-6.8h6.2z"/></svg>
+  </div></div>
+  <p class="note r">One file, or up to 12 at once.</p>
+</section>
+
 <section class="page" id="improve">
   <div class="kicker r">Optional</div>
   <h2 class="r">Help make JoeyListens better</h2>
@@ -530,7 +591,7 @@
 <script type="module">
   const $ = id => document.getElementById(id);
   const post = m => window.webkit?.messageHandlers.ob.postMessage(m);
-  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done'];
+  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'drop', 'improve', 'done'];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let practice = null;
   let cur = '', orbWake = null, ahead = 0, arrivedReady = false, askedLocal = false, ideaTimer = 0, ideaAt = 0;
@@ -1305,6 +1366,77 @@
     }
   };
   const realOff = () => { clearTimeout(realTimer); if (demo.classList.contains('real')) { demo.classList.remove('real'); demoHold = null; } };
+
+  // Hand Joey a file: the same kind of loop. The mouse picks up Notes.pdf and carries it up to the notch; Joey's eyes open and look at it,
+  // the island widens and offers the dashed place to let go; on release the file goes into the notch and Joey says "Got it." (ui/notch.html's
+  // dragging and files states). Then the bubble folds, the eyes shut and the file is back in its window for the next loop.
+  {   // its own block: these names stay out of the rest of the script
+    const F = { to: 300, press: 850, drag: 1050, arrive: 2850, drop: 3100, gulp: 3360, got: 3380, away: 3500, fold: 6900, back: 7000, home: 7800, reset: 7500, loop: 8400, still: 5200,
+      start: [150, 250], file: [55, 166], zone: [320, 92], away2: [482, 156], mouth: [320, 14] };
+    const dropScene = $('drop').querySelector('.demo'), dropScr = dropScene.querySelector('.scr');
+    const dn = dropScr.querySelector('.notch'), [eyeL, eyeR] = dn.querySelectorAll('svg'), ghost = dropScr.querySelector('.ghost'), plus = ghost.querySelector('.plus');
+    const [icoA] = dropScr.querySelectorAll('.ico'), over = dropScr.querySelector('.over'), got = dropScr.querySelector('.got'), zone = over.querySelector('.zone');
+    const say = dropScr.querySelector('.say'), caret = got.querySelector('.caret');
+    let dropArrow = dropScr.querySelector('.arrow'), arrowTip = [2, 2];
+    if (window.obCursor) {   // the system arrow, as in Show me how
+      const img = Object.assign(document.createElement('img'), { className: 'arrow', src: obCursor.src, width: obCursor.w, height: obCursor.h });
+      arrowTip = [+obCursor.x || 2, +obCursor.y || 2]; dropArrow.replaceWith(img); dropArrow = img;
+    }
+    const PIX = { open: [[1, 1], [2, 1], [3, 1], [1, 2], [2, 2], [3, 2], [1, 3], [2, 3], [3, 3]], wide: [...Array(25)].map((_, i) => [i % 5, Math.floor(i / 5)]),
+      left: [[0, 1], [1, 1], [0, 2], [1, 2], [0, 3], [1, 3]], down: [[1, 3], [2, 3], [3, 3], [1, 4], [2, 4], [3, 4]] };   // notch.html's eyes
+    const lift = (a, b, c, d, u) => [0, 1].map(k => (1 - u) ** 3 * a[k] + 3 * (1 - u) ** 2 * u * b[k] + 3 * (1 - u) * u * u * c[k] + u ** 3 * d[k]);
+    const carry = (() => {   // the hand's path up to the notch, evenly along its length
+      const pts = Array.from({ length: 121 }, (_, i) => lift(F.file, [120, 104], [236, 66], F.zone, i / 120)), len = [0];
+      for (let i = 1; i < pts.length; i++) len.push(len[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+      return p => { const s = p * len.at(-1); let i = 1; while (i < len.length - 1 && len[i] < s) i++;
+        const u = (s - len[i - 1]) / ((len[i] - len[i - 1]) || 1); return [0, 1].map(k => pts[i - 1][k] + (pts[i][k] - pts[i - 1][k]) * u); };
+    })();
+    const mix = (a, b, u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+    const hand = t => {   // where the mouse is
+      if (t < F.press) return mix(F.start, F.file, travel(span(t, F.to, F.press - F.to - 100)));
+      if (t < F.drop) return carry(jerk(span(t, F.drag, F.arrive - F.drag)));
+      if (t < F.back) return mix(F.zone, F.away2, ease(span(t, F.away, 600)));
+      return mix(F.away2, F.start, travel(span(t, F.back, F.home - F.back)));
+    };
+    const near = p => Math.hypot(p[0] - F.mouth[0], p[1] - F.mouth[1]);
+    let opensAt = F.arrive, looksAt = F.arrive;   // when Joey first notices the file, and when the island opens for it
+    for (let t = F.drag; t < F.arrive; t += 10) { const d = near(hand(t)); if (d < 240 && looksAt === F.arrive) looksAt = t; if (d < 130) { opensAt = t; break; } }
+    const pop = (t, from, to) => {   // notch.html's bubble: clipped open in three steps, and closed the same way
+      const o = Math.floor(span(t, from, 180) * 3) / 3, c = Math.floor(span(t, to, 180) * 3) / 3, v = Math.min(o, 1 - c);
+      return v >= 1 ? 'none' : `inset(0 0 ${100 - 100 * v}% 0)`;
+    };
+    const eyesNow = {};
+    const eyes = kind => { if (eyesNow.k === kind) return; eyesNow.k = kind;
+      const html = kind ? PIX[kind].map(([x, y]) => `<rect x="${x}" y="${y}" width="1" height="1"/>`).join('') : '';
+      eyeL.innerHTML = eyeR.innerHTML = html; };
+    const drawDrop = t => {
+      const p = hand(t), held = t >= F.press && t < F.drop, gone = t >= F.drag && t < F.reset;
+      icoA.classList.toggle('sel', t >= F.press && t < F.reset); icoA.classList.toggle('left', gone);
+      // the notch: shut eyes at rest; it widens with a spring when the file comes close, gulps once when it takes it, and folds back
+      const open = spring(span(t, opensAt, 380)) * (1 - ease(span(t, F.fold, 320))), gulp = Math.sin(Math.PI * span(t, F.gulp, 260));
+      const w = 132 + 64 * open + 6 * gulp, h = 30 + 4 * open + 4 * gulp;
+      dn.style.width = w + 'px'; dn.style.height = h + 'px';
+      [eyeL, eyeR].forEach((e, i) => { e.style.left = (i ? w - 18 - 15 : 18) + 'px'; e.style.top = (h - 21) + 'px'; });
+      eyes(t >= F.fold + 120 || t < looksAt ? '' : t >= F.drop ? 'down' : t >= opensAt ? 'wide' : p[0] < 250 ? 'left' : 'open');
+      // the file: a copy rides under the arrow while held, then goes up into the notch
+      let g = p, scale = 1, show = held && t >= F.drag;
+      if (t >= F.drop && t < F.gulp + 40) { const u = travel(span(t, F.drop, F.gulp - F.drop)); g = mix(F.zone, F.mouth, u); scale = 1 - .7 * u; show = true; }
+      const lag = held ? hand(Math.max(F.drag, t - 45)) : g;   // a little behind the hand, as a carried thing is
+      const at = held ? lag : g;
+      ghost.style.display = show ? '' : 'none';
+      ghost.style.transform = `translate(${at[0] - 14}px, ${at[1] - 17}px) scale(${scale})`;
+      const hot = t >= opensAt && held && near(p) < 110;
+      plus.style.display = hot ? '' : 'none'; zone.classList.toggle('hot', hot);
+      // the bubble: "Ooh, a file?" while it hovers, "Got it." with its name above the field once dropped
+      over.hidden = !(t >= opensAt && t < F.got); got.hidden = !(t >= F.got && t < F.fold + 180);
+      say.style.display = over.hidden && got.hidden ? 'none' : '';
+      say.style.clipPath = t < F.got ? pop(t, opensAt, Infinity) : pop(t, F.got, F.fold);
+      caret.style.visibility = reduced.matches || Math.floor((t - F.got) / 530) % 2 === 0 ? 'visible' : 'hidden';
+      dropArrow.style.transform = `translate(${p[0] - arrowTip[0]}px, ${p[1] - arrowTip[1]}px)`;
+    };
+    demos.drop = [drawDrop, F];
+    new ResizeObserver(() => dropScene.style.setProperty('--s', dropScene.clientWidth / 640)).observe(dropScene);
+  }
 
   paintProv(); go(pages.includes(window.obStart) ? window.obStart : 'welcome');
   reduced.addEventListener('change', () => { orbWake?.(); orbWake = null; welcomeGeneration++; keys().forEach(k => k.classList.remove('down')); clearTimeout(ideaTimer); document.querySelectorAll('.idea').forEach(e => e.classList.remove('hi')); if (!reduced.matches) { setTimeout(press, 1200); if (cur === 'done') ideaTimer = setTimeout(shine, 1600); } if (demos[cur]) playDemo(); });

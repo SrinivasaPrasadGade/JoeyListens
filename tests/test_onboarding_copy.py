@@ -30,7 +30,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('if relaunch { relaunchSoon() }', finish)
 
     def test_setup_order_and_optional_consent(self):
-        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'improve', 'done']   # the first task right after the AI and Mac access
+        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'voice', 'show', 'meeting', 'drop', 'improve', 'done']   # the first task right after the AI and Mac access
         self.assertEqual(re.findall(r'<section class="page" id="(\w+)"', self.page), order)
         self.assertIn('const pages = ' + repr(order).replace('"', "'") + ';', self.page)
         self.assertNotIn('data-k="improve"', self.page)
@@ -65,7 +65,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
                    'Hold the shortcut anywhere.', 'Press the shortcut anywhere.', 'AI is ready',
                    'Press the shortcut, speak, press again to send. Your Mac does the rest.', '“Convert this JPEG to PNG”',
                    'Allow JoeyListens to hear you, see your screen and control your Mac.', 'Hears you while you hold the shortcut.', 'Turns your words into text.', 'Controls your apps for you.',
-                   'Try', '“Hey Joey, what’s up?”', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
+                   'Try', '“Hey Joey, what’s up?”', 'Hand Joey a file', 'Drag a file up to the notch, let go, and ask about it.', 'One file, or up to 12 at once.', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
                    'When a task fails, JoeyListens can tell its maker what went wrong, so the next version gets it right.', 'You can change this anytime.',
                    'What you asked, the steps JoeyListens took, and why it didn’t work.', 'A random ID. Never your name, your screen, your files or passwords.',
                    'Emails, numbers, file paths and anything typed for you are removed before it leaves your Mac.',
