@@ -1,0 +1,22 @@
+name: Swift typecheck
+# The Linux checks skip Swift (no Cocoa there). This compiles JoeyListens.swift on macOS so a branch that
+# can't build is caught before anyone runs ./build.sh.
+on:
+  push:
+    paths: ["JoeyListens.swift", ".github/workflows/swift-typecheck.yml"]
+  workflow_dispatch: {}
+permissions:
+  contents: read
+concurrency:
+  group: swift-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  typecheck:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sw_vers; swiftc --version; xcrun --show-sdk-version
+      - name: swiftc -typecheck (as build.sh compiles it)
+        run: swiftc -typecheck -target "$(uname -m)-apple-macos26.0" JoeyListens.swift
