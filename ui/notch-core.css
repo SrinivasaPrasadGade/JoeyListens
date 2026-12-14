@@ -1,0 +1,80 @@
+/* One-Bit: the notch in two inks. Black is the island (Swift draws it, springing), white is the ink; paper is white with black ink.
+   VT323 is the only face. No colour, no glow, no blur: state shows in shape, rhythm and inversion. */
+:root {
+  --ink: rgb(var(--white-rgb)); --void: rgb(var(--black-rgb));
+  --dim: rgba(var(--white-rgb),.62); --faint: rgba(var(--white-rgb),.38); --rule: rgba(var(--white-rgb),.32);
+  --paper: rgb(var(--white-rgb)); --paper-ink: rgb(var(--black-rgb)); --paper-dim: rgba(var(--black-rgb),.58);
+  --lift: 4px; --top: 4px; --band: 32px; --gap: 0px;
+  --font: 'VT323', ui-monospace, 'SF Mono', Menlo, monospace;
+  --step: 120ms steps(3,end);
+  --fs: 20px; --fs-ans: 20px; --fs-sm: 17px;
+  color-scheme: dark;
+}
+:root[data-text="a+"] { --fs: 22px; --fs-ans: 23px; --fs-sm: 19px; }   /* the app's A / A+ / A++ */
+:root[data-text="a++"] { --fs: 25px; --fs-ans: 27px; --fs-sm: 21px; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: transparent; overflow: hidden; width: 100%; height: 100%; }
+body { font: var(--fs)/1.05 var(--font); color: var(--ink); -webkit-font-smoothing: none; font-smooth: never; text-rendering: optimizeSpeed;
+  -webkit-user-select: none; user-select: none; cursor: default; letter-spacing: .2px; }
+::selection { background: var(--ink); color: var(--void); }
+/* tokens.css styles the app's paper windows; on the black its 14px scrollbars and thick focus ring would be wrong. */
+::-webkit-scrollbar { width: 5px; height: 5px; } ::-webkit-scrollbar-track { background: transparent; border: 0; } ::-webkit-scrollbar-thumb { background: var(--ink); border: 0; }
+:focus-visible { outline: none !important; } input:focus, input:focus-visible { outline: none !important; }
+#root { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+[data-island], [data-paper] { pointer-events: auto; }
+[data-island] { position: absolute; top: var(--lift); left: 50%; transform: translateX(-50%); }
+.nb { white-space: nowrap; overflow: hidden; text-overflow: clip; }
+.dim { color: var(--dim); } .faint { color: var(--faint); }
+.up { text-transform: uppercase; letter-spacing: 1px; }
+
+/* Buttons: an outlined key, inverted under the pointer (WebKit gets no :hover in the background, so .hover comes from Swift). */
+.key { font: inherit; color: var(--ink); background: var(--void); border: 1px solid var(--ink); padding: 1px 9px 2px; min-height: 26px;
+  display: inline-flex; align-items: center; gap: 6px; cursor: default; white-space: nowrap; line-height: 1; }
+.key.hover, .key:focus-visible { background: var(--ink); color: var(--void); outline: none; }
+.key.main { background: var(--ink); color: var(--void); box-shadow: 2px 2px 0 var(--dim); }
+.key.main.hover { background: var(--void); color: var(--ink); }
+.key .n { opacity: .7; }
+.key.sm { min-height: 20px; padding: 0 6px; font-size: var(--fs-sm); }
+a.link, .link { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+.link.hover { background: var(--ink); color: var(--void); text-decoration: none; }
+
+/* A text field: a block cursor, the way a terminal shows where your words go. */
+.field { display: flex; align-items: center; gap: 6px; border: 1px solid var(--ink); padding: 2px 8px; min-height: 28px; }
+.field .pr { color: var(--dim); }
+.field input { flex: 1; min-width: 0; font: inherit; color: var(--ink); background: transparent; border: 0; outline: none; caret-color: var(--ink);
+  -webkit-user-select: text; user-select: text; }
+.field input::placeholder { color: var(--faint); }
+
+/* Scrolling: a one-pixel rail, no rounded thumb. */
+.scroll { overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+.scroll::-webkit-scrollbar { width: 5px; }
+.scroll::-webkit-scrollbar-track { background: transparent; border-left: 1px dotted var(--rule); }
+.scroll::-webkit-scrollbar-thumb { background: var(--ink); }
+
+.rule { border-top: 1px dashed var(--rule); }
+.answer { font-size: var(--fs-ans); line-height: 1.08; white-space: pre-wrap; word-break: break-word; -webkit-user-select: text; user-select: text; cursor: text; }
+.answer code, .answer .code { background: var(--ink); color: var(--void); padding: 0 3px; }
+
+/* Paper: the white sheet a direction hangs below the black (Joey's bubble, a slip). Hard shadow, no blur. */
+.paper { background: var(--paper); color: var(--paper-ink); border: 1px solid var(--paper-ink); box-shadow: 3px 3px 0 var(--paper-ink); }
+.paper .key { color: var(--paper-ink); background: var(--paper); border-color: var(--paper-ink); }
+.paper .key.hover, .paper .key.main { background: var(--paper-ink); color: var(--paper); }
+.paper .dim { color: var(--paper-dim); }
+.paper .field { border-color: var(--paper-ink); }
+.paper .field input { color: var(--paper-ink); caret-color: var(--paper-ink); }
+.paper .field .pr, .paper .field input::placeholder { color: var(--paper-dim); }   /* on paper the white-ink prompt and hint vanished */
+.paper ::selection, .paper::selection { background: var(--paper-ink); color: var(--paper); }
+.paper .scroll::-webkit-scrollbar-thumb { background: var(--paper-ink); } .paper .scroll::-webkit-scrollbar-track { border-left-color: var(--paper-dim); }
+.paper .answer code, .paper .answer .code { background: var(--paper-ink); color: var(--paper); }
+
+/* Pixel marks: blink, march, bar meter. Two or three hard steps, never a smooth fade. */
+@keyframes blink { 50% { opacity: 0; } }
+@keyframes march { to { background-position: 8px 0; } }
+.blink { animation: blink 1.06s steps(1,end) infinite; }
+.cursor::after { content: '█'; margin-left: 1px; animation: blink 1.06s steps(1,end) infinite; }
+.march { height: 2px; background: repeating-linear-gradient(90deg, var(--ink) 0 4px, transparent 4px 8px); animation: march .5s steps(2,end) infinite; }
+.meter { display: inline-flex; gap: 2px; align-items: flex-end; height: 14px; }
+.meter i { display: block; width: 3px; background: var(--ink); height: 3px; }
+.dither { background-image: repeating-conic-gradient(var(--ink) 0 25%, transparent 0 50%); background-size: 2px 2px; }
+@media (prefers-reduced-motion: reduce) { .blink, .cursor::after, .march { animation: none !important; } }
+body.reduce .blink, body.reduce .cursor::after, body.reduce .march { animation: none !important; }
