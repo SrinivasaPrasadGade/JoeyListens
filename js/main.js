@@ -438,9 +438,9 @@
   const boot = $('#boot');
   const afterBoot = () => { startLenis(); if (heroTyper) setTimeout(() => typeOut(heroTyper), 80); mood = 'open'; flash('wide', 700); };
   const runBoot = () => {
-    let seen = false; try { seen = sessionStorage.getItem('hj-boot') === '1'; } catch (e) {}
+    let seen = false; try { seen = sessionStorage.getItem('jl-boot') === '1'; } catch (e) {}
     if (reduce || seen || location.hash || scrollY > 10) { afterBoot(); return; }
-    try { sessionStorage.setItem('hj-boot', '1'); } catch (e) {}
+    try { sessionStorage.setItem('jl-boot', '1'); } catch (e) {}
     boot.classList.add('on'); root.style.overflow = 'hidden';
     const face = $('.boot-face', boot), text = $('#boot-text'), bar = $('.boot-bar i', boot), line = 'Hi. I\'m Joey.';
     let done = false;
