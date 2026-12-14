@@ -88,14 +88,14 @@ SCENES['ui'].update({name: BOX_TURN + action for name, action in {
     'agent': "ui.agentDone({id:'fixture',title:'Fixture task',status:'done',result:'Ready.'})",
     'dictation': "ui.dictate(true);ui.dictated({text:'Fixture words',words:'Fixture words',history:true})",
     'model-choices': "ui.compose(true);ui.models({list:['cheapest','balanced','capable'],pick:'balanced'});document.getElementById('model').click()",
-    'support': "ui.line('i Support: Support Atticus')",
+    'support': "ui.line('i Support: Support JoeyListens')",
 }.items()})
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real mouse and windows: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real mouse and windows: VM only')
 class FirstClickTests(unittest.TestCase):
     def test_each_visible_control_receives_one_click_while_unfocused(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         match = re.search(r'(?:final )?class ClickWebView: WKWebView \{.*?\n\}\n', source, re.S)
         web_class = match.group(0) if match else ''
         with tempfile.TemporaryDirectory() as tmp:

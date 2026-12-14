@@ -1,4 +1,4 @@
-"""VM only: Atticus never sees itself. A page app sits under a window that has Atticus's own bundle id (an agent, setup or Settings
+"""VM only: JoeyListens never sees itself. A page app sits under a window that has JoeyListens's own bundle id (an agent, setup or Settings
 in front); every way of reading the screen or the current app must return the page, never that window."""
 import json
 import os
@@ -14,7 +14,7 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-ID = 'com.atticus.selftest'
+ID = 'com.joeylistens.selftest'
 FIXTURE = r'''import Cocoa
 let page = CommandLine.arguments[1] == "page"
 NSApplication.shared.setActivationPolicy(.regular)
@@ -58,11 +58,11 @@ def magenta(rgb): return rgb[0] > 200 and rgb[1] < 80 and rgb[2] > 200
 def cyan(rgb): return rgb[0] < 80 and rgb[1] > 150 and rgb[2] > 200
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM') == '1' and sys.platform == 'darwin', 'real windows and screen capture: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM') == '1' and sys.platform == 'darwin', 'real windows and screen capture: VM only')
 class SelfInvisibleTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='atticus-self-'); root = cls.root = Path(cls.tmp.name)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='joeylistens-self-'); root = cls.root = Path(cls.tmp.name)
         def build(name, source, ident):
             src = root / f'{name}.swift'; src.write_text(source)
             app = root / f'{name}.app' / 'Contents'; (app / 'MacOS').mkdir(parents=True)
@@ -71,19 +71,19 @@ class SelfInvisibleTests(unittest.TestCase):
             with open(app / 'Info.plist', 'wb') as f:
                 plistlib.dump({'CFBundleIdentifier': ident, 'CFBundleName': name, 'CFBundleExecutable': name, 'CFBundlePackageType': 'APPL'}, f)
             return str(app / 'MacOS' / name)
-        cls.binary = build('Atticus', (ROOT / 'Atticus.swift').read_text(), ID)
-        func = re.search(r'    static func shot\(.*?\n    \}\n', (ROOT / 'Atticus.swift').read_text(), re.S)
+        cls.binary = build('JoeyListens', (ROOT / 'JoeyListens.swift').read_text(), ID)
+        func = re.search(r'    static func shot\(.*?\n    \}\n', (ROOT / 'JoeyListens.swift').read_text(), re.S)
         cls.shot = build('Shot', SHOT.replace('FUNC', func.group(0) if func else ''), ID)
         cls.cover_bin = build('Cover', FIXTURE, ID)
-        page_bin = build('FixturePage', FIXTURE, 'com.atticus.fixture-page')
-        cls.env = {k: v for k, v in os.environ.items() if not k.startswith('ATTICUS_') or k == 'ATTICUS_VM'}
+        page_bin = build('FixturePage', FIXTURE, 'com.joeylistens.fixture-page')
+        cls.env = {k: v for k, v in os.environ.items() if not k.startswith('JOEYLISTENS_') or k == 'JOEYLISTENS_VM'}
         (root / 'config').mkdir()
-        cls.env.update(ATTICUS_DIR=str(root / 'config'), ATTICUS_APP=cls.binary, ATTICUS_RESOURCES_DIR=str(ROOT), ATTICUS_POSTHOG_KEY='')
+        cls.env.update(JOEYLISTENS_DIR=str(root / 'config'), JOEYLISTENS_APP=cls.binary, JOEYLISTENS_RESOURCES_DIR=str(ROOT), JOEYLISTENS_POSTHOG_KEY='')
         cls.page = subprocess.Popen([page_bin, 'page'], stdout=subprocess.PIPE, text=True)
         cls.page.stdout.readline(); time.sleep(1)
         cls.cover = subprocess.Popen([cls.cover_bin, 'cover'], stdout=subprocess.PIPE, text=True)
         cls.width, cls.height = map(int, cls.cover.stdout.readline().split()); time.sleep(1.5)
-        if 'Allow Atticus' in cls.run_app('--hands', 'see', '2147483647'):
+        if 'Allow JoeyListens' in cls.run_app('--hands', 'see', '2147483647'):
             raise unittest.SkipTest('Temporary binary lacks Accessibility permission; no permission changes made')
 
     @classmethod
@@ -103,18 +103,18 @@ class SelfInvisibleTests(unittest.TestCase):
     def setUp(self):
         front = subprocess.run(['osascript', '-l', 'JavaScript', '-e', 'ObjC.import("AppKit");$.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js'],
                                capture_output=True, text=True).stdout.strip()
-        self.assertEqual(front, ID, 'the Atticus-owned cover window must be the front app for this check')
+        self.assertEqual(front, ID, 'the JoeyListens-owned cover window must be the front app for this check')
 
-    def test_current_app_is_the_one_under_atticus(self):
+    def test_current_app_is_the_one_under_joeylistens(self):
         self.assertEqual(self.run_app('--user-app').strip(), 'FixturePage')
         seen = self.run_app('--hands', 'see')
         self.assertIn('Page button TAG', seen); self.assertNotIn('COVER', seen)
         target = json.loads(next((l for l in self.run_app('--draw-target').splitlines() if l.startswith('{')), '{}'))
         self.assertEqual(target.get('app'), 'FixturePage')
-        r = subprocess.run([sys.executable, '-c', 'import atticus; atticus.osa = lambda *a, **k: ""; print(atticus.front()[0])'], cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=30)
+        r = subprocess.run([sys.executable, '-c', 'import joeylistens; joeylistens.osa = lambda *a, **k: ""; print(joeylistens.front()[0])'], cwd=ROOT, env=self.env, capture_output=True, text=True, timeout=30)
         self.assertEqual(r.stdout.strip(), 'FixturePage', r.stderr[-2000:])
 
-    def test_pictures_leave_out_atticus_windows(self):
+    def test_pictures_leave_out_joeylistens_windows(self):
         out = self.root / 'look.jpg'
         x, y = self.top(300, 260)   # under the cover, on the page's background
         bx, by = self.top(500, 400)   # the page's button, under the cover
@@ -123,11 +123,11 @@ class SelfInvisibleTests(unittest.TestCase):
         said = self.run_app('--look', '1', str(out), '', json.dumps(gesture))
         self.assertTrue(out.exists(), said)
         self.assertTrue(cyan(pixel(out, x * scale, y * scale)), pixel(out, x * scale, y * scale))
-        self.assertIn('Page button TAG', said, 'the control under a gesture is the page\'s, not the Atticus window over it')
+        self.assertIn('Page button TAG', said, 'the control under a gesture is the page\'s, not the JoeyListens window over it')
 
         crop = self.root / 'crop.jpg'
         self.assertEqual(self.run_app(str(x - 20), str(y - 20), str(crop), binary=self.shot).strip(), 'ok')
-        self.assertTrue(cyan(pixel(crop, 20, 20)), 'a marked region leaves out Atticus windows')
+        self.assertTrue(cyan(pixel(crop, 20, 20)), 'a marked region leaves out JoeyListens windows')
         kept = self.root / 'kept.jpg'
         self.assertEqual(self.run_app(str(x - 20), str(y - 20), str(kept), 'keep', binary=self.shot).strip(), 'ok')
         self.assertTrue(magenta(pixel(kept, 20, 20)), 'the user\'s marks (kept windows) stay in the crop')

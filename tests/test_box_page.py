@@ -62,13 +62,13 @@ for (let i=0;i<10;i++) {
   out.turns.push([inView(turn.querySelector('.elapsed')), inView(turn.querySelector('.step.live')), !turn.querySelector('.elapsed span'), turn.querySelectorAll('.elapsed').length]);
   ui.line('✓ Finished the request.'); if(i===1)ui.line('i Learned: change the setting'); ui.finished(); settle();
 }
-ui.line('i Support: Atticus is free, leave a tip'); settle();
+ui.line('i Support: JoeyListens is free, leave a tip'); settle();
 const support=document.querySelector('.tip.kofi'), link=support.querySelector('button:not(.off)');
 link.scrollIntoView(); const lr=link.getBoundingClientRect(), bg=getComputedStyle(link).backgroundColor;
 out.support=[link.tagName, ui.pointer([lr.x+lr.width/2,lr.y+lr.height/2]), getComputedStyle(link).cursor]; settle();
 out.support.push(bg!==getComputedStyle(link).backgroundColor);
 link.click(); out.support.push(!support.isConnected); ui.pointer([]);
-ui.dictate(true); ui.learned('Atticus'); const dn = document.getElementById('dn');
+ui.dictate(true); ui.learned('JoeyListens'); const dn = document.getElementById('dn');
 out.learned = [dn.textContent, getComputedStyle(dn).display, dn.className];
 return out;
 '''
@@ -142,7 +142,7 @@ Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
 NSApplication.shared.run()
 """
 
-# The box in Atticus's own kind of panel, taking and returning the keyboard with the calls App.start and App.releaseKeys use (VM only).
+# The box in JoeyListens's own kind of panel, taking and returning the keyboard with the calls App.start and App.releaseKeys use (VM only).
 REAL_KEYS = r"""import Cocoa
 import WebKit
 final class H: NSObject, WKScriptMessageHandler {
@@ -252,7 +252,7 @@ return out;
         self.assertTrue(r['cleared'])
         self.assertEqual([p for p in got['posts'] if isinstance(p, dict) and p.get('updateReady')], [{'updateReady': True}])
 
-    @unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'a real window: VM only')
+    @unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'a real window: VM only')
     def test_a_long_streamed_answer_glides_to_its_start_and_stays_there(self):
         got = self.render(windowed=True, script=r'''
 const thread = document.getElementById('thread'), wait = ms => new Promise(r => setTimeout(r, ms)), out = {};
@@ -298,7 +298,7 @@ return [r.bottom - 2, document.getElementById('comp').classList.contains('open')
         self.assertGreater(got['result'][0], 42)   # outside native's corner, so only the page can see it
         self.assertFalse(got['result'][1])
         self.assertIn({'close': True}, got['posts'])
-        self.assertIn('if b["close"] != nil { close(clear: true) }', (ROOT / 'Atticus.swift').read_text())
+        self.assertIn('if b["close"] != nil { close(clear: true) }', (ROOT / 'JoeyListens.swift').read_text())
 
     def render(self, script, windowed=False):
         harness = HARNESS.replace('cfg.userContentController.add(h, name: "agents")', 'cfg.userContentController.add(h, name: "c"); cfg.userContentController.add(h, name: "h")')
@@ -321,7 +321,7 @@ return [r.bottom - 2, document.getElementById('comp').classList.contains('open')
         self.assertEqual([p for p in got['posts'] if isinstance(p, dict) and 'error' in p], [])
         return got
 
-    @unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real mouse events: VM only')
+    @unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real mouse events: VM only')
     def test_real_mouse_scrolls_code_selects_text_and_click_copies(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, src, binary = Path(tmp) / 'ui.html', Path(tmp) / 'page.swift', Path(tmp) / 'page'
@@ -423,7 +423,7 @@ return out;
         self.assertEqual(r['closed'], [False, False, True, False])
         self.assertEqual(len([p for p in got['posts'] if isinstance(p, dict) and p.get('type')]), 1)
 
-    @unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real keystrokes and a second app: VM only')
+    @unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real keystrokes and a second app: VM only')
     def test_type_right_away_keys_reach_the_box_not_the_users_app(self):
         with tempfile.TemporaryDirectory() as tmp:
             page, field = Path(tmp) / 'ui.html', Path(tmp) / 'field.txt'
@@ -503,7 +503,7 @@ return {text:q.textContent, listening:q.classList.contains('hear'), empty:q.clas
         self.assertEqual(out['dismissedDuringAsk'], [[True, True, 1, True, True]] * 3)
         self.assertEqual(out['support'], ['BUTTON', True, 'pointer', True, True])
         self.assertTrue(any(isinstance(p, dict) and p.get('kofi') for p in got['posts']))
-        self.assertEqual(out['learned'], ['Learned “Atticus” Undo', 'flex', 'dn tick'])
+        self.assertEqual(out['learned'], ['Learned “JoeyListens” Undo', 'flex', 'dn tick'])
 
     def test_minimize_keeps_live_work_and_restores_scroll(self):
         got = self.render(r'''

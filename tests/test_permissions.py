@@ -6,7 +6,7 @@ import unittest
 from tests import run_swift
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'Atticus.swift').read_text()
+SOURCE = (ROOT / 'JoeyListens.swift').read_text()
 
 
 def method(begin, end):
@@ -220,7 +220,7 @@ print("permission states and lifecycle ok")
         finish = SOURCE[start:SOURCE.index('    // Quitting closes setup too', start)]
         forget = SOURCE[SOURCE.index('    func windowShouldClose(', start):].split('\n', 1)[0]
         run_swift(self, '''import Foundation
-unsetenv("ATTICUS_DIR")   // the installed app, not a preview
+unsetenv("JOEYLISTENS_DIR")   // the installed app, not a preview
 struct UserDefaults {
  static let standard=UserDefaults();static var values:[String:Any]=[:]
  func set(_ value:Any?,forKey key:String){Self.values[key]=value}
@@ -292,7 +292,7 @@ precondition(voice.starts == 1 && voice.clickTalk && !voice.pinned && voice.voic
 precondition(voice.onboarding.requested == ["microphone", "speech"])
 let denied = Harness(); denied.onboarding.states = ["microphone":true, "speech":false]
 denied.voicePermissions(["microphone", "speech"], dictate: false, quiet: false); spin()
-precondition(denied.starts == 0 && denied.lines.last == "Allow Speech Recognition for Atticus to listen to you.")
+precondition(denied.starts == 0 && denied.lines.last == "Allow Speech Recognition for JoeyListens to listen to you.")
 denied.onboarding.states["speech"] = true; denied.handle(["permissionSettings":true]); denied.handle(["permissionSettings":true]); spin()
 precondition(denied.starts == 1 && denied.onboarding.settings == ["speech"])
 let dictate = Harness(); dictate.onboarding.states = ["accessibility":true, "microphone":true]

@@ -1,11 +1,11 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- Atticus settings. Atticus.swift calls st.load({prefs, state}) and gets {do:'set', k, v} and other actions back. -->
+<!-- JoeyListens settings. JoeyListens.swift calls st.load({prefs, state}) and gets {do:'set', k, v} and other actions back. -->
 <style>
 /*TOKENS*/
   :root {
     color-scheme: light dark;
-    /* motion: the same tokens in every page and in Atticus.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
+    /* motion: the same tokens in every page and in JoeyListens.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
     --t-fast: 120ms; --t-base: 200ms; --t-slow: 280ms; --ease: cubic-bezier(.32,.72,0,1);
     --spring: linear(0, .057, .184, .334, .48, .61, .717, .801, .865, .912, .946, .969, .984, .993, .999, 1.002, 1);
     --hover: color-mix(in srgb, var(--fg) 4%, var(--card)); --lift: .96;   /* --hover is opaque: floating row actions mask text with it */
@@ -52,7 +52,7 @@
   #asklist .hist > .x.copy { right:40px; }
   #notice { position:fixed;bottom:16px;left:208px;right:0;margin:0 auto;width:fit-content;max-width:420px;display:flex;align-items:center;gap:12px;
     padding:8px 8px 8px 14px;border-radius:11px;background:var(--pop);box-shadow:inset 0 0 0 .5px var(--line),0 6px 20px rgba(var(--black-rgb),.18);font-size:19px;animation:rise var(--t-base) var(--ease); }
-  /* Reduce Motion (the system's, or Atticus's own st.motion): crossfade only. Nothing slides or loops; what appears still fades */
+  /* Reduce Motion (the system's, or JoeyListens's own st.motion): crossfade only. Nothing slides or loops; what appears still fades */
   @keyframes fade { from { opacity:0; } }
   @media(prefers-reduced-motion:reduce) { *,*::before,*::after { animation-name:fade!important;animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color,box-shadow!important; } .flash { animation-name:flash!important; } }
   body.reduce *,body.reduce *::before,body.reduce *::after { animation-name:fade!important;animation-iteration-count:1!important;transition-property:opacity,color,background-color,border-color,box-shadow!important; }
@@ -61,7 +61,7 @@
   /* sidebar */
   nav { position: relative; width: 208px; flex: none; padding: 44px 10px 12px; box-sizing: border-box; background: var(--side);
     box-shadow: inset -.5px 0 0 var(--line); display: flex; flex-direction: column; gap: 1px; overflow-y: auto; }
-  nav > * { flex-shrink: 0; }   /* every row fits the window's smallest height (Atticus.swift's contentMinSize); shorter scrolls, never squashes */
+  nav > * { flex-shrink: 0; }   /* every row fits the window's smallest height (JoeyListens.swift's contentMinSize); shorter scrolls, never squashes */
   .me { display: flex; align-items: center; gap: 10px; padding: 4px 8px 12px; }
   .me img { width: 38px; height: 38px; }
   .me b { display: block; font: 600 21px var(--font); } .me span { color: var(--fg3); font-size: 16px; }
@@ -371,7 +371,7 @@
 <div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Settings</span><span class="ob-box end" title="Zoom"></span></div>
 
 <nav>
-  <div class="me"><img id="icon" alt=""><div><b>Atticus</b><span>Just ask.</span></div>
+  <div class="me"><img id="icon" alt=""><div><b>JoeyListens</b><span>Just ask.</span></div>
     <input type="search" id="setq" class="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" tabindex="-1">
     <button id="findbtn" aria-label="Search settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button></div>
   <i id="navsel" aria-hidden="true"></i>
@@ -385,7 +385,7 @@
   <div class="grp">You</div>
   <button data-s="memory"><i class="ni" style="background:rgb(var(--red-rgb))"><svg viewBox="0 0 24 24"><path d="M6 4h12v16l-6-4-6 4z"/></svg></i>Memory</button>
   <button data-s="usage"><i class="ni" style="background:rgb(var(--indigo-rgb))"><svg viewBox="0 0 24 24"><path d="M5 19V11M12 19V5M19 19v-6"/></svg></i>Usage</button>
-  <div class="grp">Atticus</div>
+  <div class="grp">JoeyListens</div>
   <button data-s="account"><i class="ni" style="background:rgb(var(--teal-rgb))"><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="3.5"/><path d="M5 20a7 7 0 0 1 14 0"/></svg></i>Account &amp; Access</button>
   <button data-s="about"><i class="ni" style="background:rgb(var(--coral-rgb))"><svg viewBox="0 0 24 24"><path d="M12 4v10M8 10l4 4 4-4M5 19h14"/></svg></i>About &amp; Updates</button>
   <div class="spacer"></div>
@@ -437,23 +437,23 @@
     </div>
     <h3>Scheduled routines</h3>
     <div class="group" id="routines"></div>
-    <h3>Atticus</h3>
+    <h3>JoeyListens</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Open at login</b></div><label class="sw"><input type="checkbox" data-k="login"></label></div>
       <div class="row"><div class="t"><b>Keep Claude ready</b><span>Keeps one Claude waiting so asks start faster. Uses about 250 MB of memory.</span></div><label class="sw"><input type="checkbox" data-k="keepReady" aria-label="Keep Claude ready"></label></div>
       <div class="row"><div class="t"><b>Show in menu bar</b><span>Hidden? Open it from Spotlight.</span></div><label class="sw"><input type="checkbox" data-k="menuIcon"></label></div>
       <div class="row"><div class="t"><b>Interface language</b></div><select data-k="uiLanguage"><option value="auto">Automatic</option><option value="en">English</option><option value="it">Italiano</option><option value="es">Español</option><option value="fr">Français</option><option value="de">Deutsch</option></select></div>
-      <div class="row"><div class="t"><b>Pause Atticus</b></div><label class="sw"><input type="checkbox" data-k="paused"></label></div>
-      <div class="row"><div class="t"><b>Quit Atticus</b></div><button class="btn red" data-do="quit">Quit</button></div>
+      <div class="row"><div class="t"><b>Pause JoeyListens</b></div><label class="sw"><input type="checkbox" data-k="paused"></label></div>
+      <div class="row"><div class="t"><b>Quit JoeyListens</b></div><button class="btn red" data-do="quit">Quit</button></div>
     </div>
   </section>
   <section id="voice">
     <h1>Voice &amp; Sound</h1>
-    <p class="lede">How Atticus hears you and talks back.</p>
+    <p class="lede">How JoeyListens hears you and talks back.</p>
     <h3>Listening</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Microphone</b></div><select data-k="microphone"></select></div>
-      <div class="row"><div class="t"><b>Wake word</b><span>Listen on this Mac. Close the box to end hands-free chat.</span></div><input class="field" style="flex:0 0 110px" data-k="wakeWordName" maxlength="40" placeholder="Atticus" spellcheck="false" aria-label="Wake word to say"><label class="sw"><input type="checkbox" data-k="wakeWord"></label></div>
+      <div class="row"><div class="t"><b>Wake word</b><span>Listen on this Mac. Close the box to end hands-free chat.</span></div><input class="field" style="flex:0 0 110px" data-k="wakeWordName" maxlength="40" placeholder="JoeyListens" spellcheck="false" aria-label="Wake word to say"><label class="sw"><input type="checkbox" data-k="wakeWord"></label></div>
       <div class="row"><div class="t"><b>Speech model</b><span>Speech is best for most people. All stay on this Mac. <i class="info" title="Pick a language under Interface language to use it for Speech and Dictation when supported. Automatic keeps speech in English (US). Whisper supports automatic language detection on this Mac.">i</i></span></div><div class="seg" data-k="speechModel"><button data-v="speech">Speech</button><button data-v="whisper">Whisper</button></div></div>
       <div class="row" data-w hidden><div class="t"><b>Whisper model <i class="info" title="Turbo: fast, very close to Large. Large v3: most accurate, slower. Small: lightest, least accurate. Downloaded once, then runs offline.">i</i></b></div><select data-k="whisperModel" aria-label="Whisper model"><option value="turbo">Turbo · 574 MB</option><option value="large">Large v3 · 1.1 GB</option><option value="small">Small · 190 MB</option></select></div>
       <div class="row" data-w hidden><div class="t"><b>Language</b></div><select data-k="whisperLanguage"><option value="auto">Auto-detect</option><option value="en">English</option><option value="id">Indonesian</option><option value="es">Spanish</option><option value="fr">French</option><option value="de">German</option><option value="pt">Portuguese</option><option value="it">Italian</option><option value="nl">Dutch</option><option value="ja">Japanese</option><option value="ko">Korean</option><option value="zh">Chinese</option><option value="hi">Hindi</option><option value="ar">Arabic</option><option value="ru">Russian</option><option value="tr">Turkish</option><option value="vi">Vietnamese</option><option value="th">Thai</option><option value="pl">Polish</option><option value="sv">Swedish</option><option value="uk">Ukrainian</option></select></div>
@@ -465,7 +465,7 @@
       <div class="row"><div class="t"><b>Conversation mode</b><span>The chat stays open between answers. Hold the shortcut to reply. <i class="info" title="It only listens while you hold the shortcut, never on its own. Esc or ✕ ends the chat, and a quiet chat ends after 90 seconds.">i</i></span></div><label class="sw"><input type="checkbox" data-k="conversation"></label></div>
       <div class="row"><div class="t"><b>Read answers aloud</b></div><label class="sw"><input type="checkbox" data-k="speak"></label><button class="btn" data-do="testVoice">Test voice</button></div>
       <div class="row"><div class="t"><b>Natural voices</b><span id="ktext" role="status" aria-live="polite">Lifelike voices that run on this Mac. About 340 MB.</span></div><div class="wacts"><button class="btn blue" id="kinstall">Install</button><button class="btn red" id="kremove" hidden>Remove</button></div></div>
-      <div class="row"><div class="t"><b>Voice</b><span>Premium voices sound best. <i class="info" title="Download more voices in System Settings → Accessibility → Spoken Content, then reopen Atticus.">i</i></span></div><select data-k="voice" aria-label="Voice"></select></div>
+      <div class="row"><div class="t"><b>Voice</b><span>Premium voices sound best. <i class="info" title="Download more voices in System Settings → Accessibility → Spoken Content, then reopen JoeyListens.">i</i></span></div><select data-k="voice" aria-label="Voice"></select></div>
       <div class="row"><div class="t"><b>Voice speed</b></div><input type="range" min="120" max="300" step="4" data-k="voiceRate"><span class="val" id="ratev"></span></div>
       <div class="row"><div class="t"><b>Sound volume</b></div><input type="range" min="0" max="0.6" step="0.02" data-k="volume"><span class="val" id="volv"></span></div>
     </div>
@@ -476,9 +476,9 @@
     <h3>Answer box</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Automatically minimize the box</b><span>Shrinks while working, opens when done.</span></div><label class="sw"><input type="checkbox" data-k="autoMinimize" aria-label="Automatically minimize the box"></label></div>
-      <div class="row"><div class="t"><b>Show preview window</b><span>A small live view of the app Atticus is working in.</span></div><label class="sw"><input type="checkbox" data-k="miniScreen" aria-label="Show preview window"></label></div>
+      <div class="row"><div class="t"><b>Show preview window</b><span>A small live view of the app JoeyListens is working in.</span></div><label class="sw"><input type="checkbox" data-k="miniScreen" aria-label="Show preview window"></label></div>
       <div class="row"><div class="t"><b>Follow my pointer</b><span>Moves to your pointer’s display. Off keeps it where you put it.</span></div><label class="sw"><input type="checkbox" data-k="followPointer" aria-label="Follow my pointer"></label></div>
-      <div class="row"><div class="t"><b>More info when minimized</b><span>A minimized box shows what Atticus is doing, not a small circle.</span></div><label class="sw"><input type="checkbox" data-k="fullFold" aria-label="More info when minimized"></label></div>
+      <div class="row"><div class="t"><b>More info when minimized</b><span>A minimized box shows what JoeyListens is doing, not a small circle.</span></div><label class="sw"><input type="checkbox" data-k="fullFold" aria-label="More info when minimized"></label></div>
       <div class="row"><div class="t"><b>Text size</b><span>Answers in the box and the notch.</span></div><div class="seg" data-k="textSize"><button data-v="a">A</button><button data-v="a+">A+</button><button data-v="a++">A++</button></div></div>
       <div class="row"><div class="t"><b>Show answers</b></div><div class="seg" data-k="showAnswers"><button data-v="stream">As they arrive</button><button data-v="once">All at once</button></div></div>
     </div>
@@ -487,10 +487,10 @@
       <div class="row"><div class="t"><b>Look at my screen</b><span>Only when you mean it, like “this”. <i class="info" title="The picture goes with that one ask.">i</i></span></div><div class="seg" data-k="screen"><button data-v="auto">Automatic</button><button data-v="never">Never</button></div></div>
       <div class="row"><div class="t"><b>Draw on screen to show you</b><span>Esc clears. To mark a spot yourself, use Point at your screen.</span></div><label class="sw"><input type="checkbox" data-k="draw" aria-label="Draw on screen to show you"></label></div>
       <div class="row"><div class="t"><b>Quick drawings</b><span>Draws and explains sooner, a little less exact.</span></div><label class="sw"><input type="checkbox" data-k="quickDraw" aria-label="Quick drawings"></label></div>
-      <div class="row"><div class="t"><b>Check sketches before explaining</b><span>Atticus fixes its drawing first. <i class="info" title="Adds up to a minute before the explanation.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchReview" aria-label="Check sketches before explaining"></label></div>
+      <div class="row"><div class="t"><b>Check sketches before explaining</b><span>JoeyListens fixes its drawing first. <i class="info" title="Adds up to a minute before the explanation.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchReview" aria-label="Check sketches before explaining"></label></div>
       <div class="row"><div class="t"><b>Trace real diagrams</b><span>Finds a free diagram on Wikimedia Commons when unsure of a shape. <i class="info" title="Only the search words are sent. The source is credited on the card.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchRefs" aria-label="Trace real diagrams"></label></div>
-      <div class="row"><div class="t"><b>Hide from screen sharing</b><span>Others won’t see Atticus when you share.</span></div><label class="sw"><input type="checkbox" data-k="hideWhenSharing"></label></div>
-      <div class="row"><div class="t"><b>Show status in the notch</b><span>What Atticus is doing shows in the notch.</span></div><label class="sw"><input type="checkbox" data-k="notch"></label></div>
+      <div class="row"><div class="t"><b>Hide from screen sharing</b><span>Others won’t see JoeyListens when you share.</span></div><label class="sw"><input type="checkbox" data-k="hideWhenSharing"></label></div>
+      <div class="row"><div class="t"><b>Show status in the notch</b><span>What JoeyListens is doing shows in the notch.</span></div><label class="sw"><input type="checkbox" data-k="notch"></label></div>
       <div class="row"><div class="t"><b>Notch haptics</b><span>A light tap on the trackpad when your pointer reaches the notch.</span></div><label class="sw"><input type="checkbox" data-k="notchHaptics"></label></div>
       <div class="row"><div class="t"><b>Preview the notch</b><span>Plays each state up in the notch, so you see a change instead of reading about it.</span></div><button class="btn" data-do="notchPreview">Play</button></div>
       <div class="row"><div class="t"><b>Stay out of full-screen video</b><span>While a video or game fills the screen, the notch keeps to its rest unless it is listening or needs you.</span></div><label class="sw"><input type="checkbox" data-k="notchHideFullScreen"></label></div>
@@ -508,7 +508,7 @@
 
   <section id="brain">
     <h1>Intelligence</h1>
-    <p class="lede" id="brainlede">Atticus thinks with Claude, on your Claude plan.</p>
+    <p class="lede" id="brainlede">JoeyListens thinks with Claude, on your Claude plan.</p>
     <div class="group">
       <div class="row"><div class="t"><b>AI provider</b><span id="clientwhy"></span></div><div class="seg" data-k="client"><button data-v="claude">Claude</button><button data-v="codex">Codex</button><button data-v="devin">Devin</button><button data-v="pi">Pi</button></div></div>
       <div class="row" id="clientplan"><div class="t"><b id="planname2">Codex</b><span class="status"><i class="dot" id="pdot2"></i><span id="ptext2">Checking…</span></span></div><button class="btn" data-do="setup" id="pbtn2">Set Up</button></div>
@@ -518,9 +518,9 @@
       <div class="row"><div class="t"><b>Intelligence</b></div><div class="seg" data-k="routing"><button data-v="cheapest">Cheapest</button><button data-v="balanced">Balanced</button><button data-v="capable">Most capable</button></div>
         <span id="routingwhy" aria-live="polite"></span></div>
       <div class="row"><div class="t"><b>Work model</b><span>Opus is stronger, uses more.</span></div><div class="seg" data-k="model"><button data-v="sonnet">Sonnet</button><button data-v="opus">Opus</button></div></div>
-      <div class="row"><div class="t"><b>Explanations and drawings</b><span>Used when Atticus explains or draws.</span></div><div class="seg" data-k="drawModel"><button data-v="sonnet">Sonnet</button><button data-v="opus">Opus</button></div></div>
+      <div class="row"><div class="t"><b>Explanations and drawings</b><span>Used when JoeyListens explains or draws.</span></div><div class="seg" data-k="drawModel"><button data-v="sonnet">Sonnet</button><button data-v="opus">Opus</button></div></div>
       <div class="row" id="codexModelRow" hidden><div class="t"><b>Work model</b><span>Codex models that can see your screen.</span></div><select data-k="codexModel" aria-label="Codex work model"><option value="">Codex default</option></select></div>
-      <div class="row" id="codexDrawRow" hidden><div class="t"><b>Explanations and drawings</b><span>Used when Atticus explains or draws.</span></div><select data-k="codexDrawModel" aria-label="Codex explanations and drawings model"><option value="">Same as work model</option></select></div>
+      <div class="row" id="codexDrawRow" hidden><div class="t"><b>Explanations and drawings</b><span>Used when JoeyListens explains or draws.</span></div><select data-k="codexDrawModel" aria-label="Codex explanations and drawings model"><option value="">Same as work model</option></select></div>
       <div class="row"><div class="t"><b>Suggest a stronger model</b><span>Offers a retry with a stronger model.</span></div><label class="sw"><input type="checkbox" data-k="modelSuggestions" aria-label="Suggest a stronger model"></label></div>
     </div>
     <h3 id="serverheading">Custom server</h3>
@@ -538,7 +538,7 @@
     <div class="profile-head"><h3>About you</h3><div class="wacts"><button class="btn" id="aiOpen" aria-expanded="false">Bring in from ChatGPT / Claude / Gemini</button><button class="btn blue" id="profileImport">Import from your Mac</button></div></div>
     <p class="lede" style="margin:0 2px 9px;font-size:17px">Only your name and answer style go with every ask.</p>
     <div class="group" id="aiImport" hidden>
-      <div class="row" id="aiPick"><div class="t"><b>Which AI knows you?</b><span>Atticus copies a question for it to answer.</span></div><div class="wacts"><button class="btn" data-ai="chatgpt">ChatGPT</button><button class="btn" data-ai="claude">Claude</button><button class="btn" data-ai="gemini">Gemini</button></div></div>
+      <div class="row" id="aiPick"><div class="t"><b>Which AI knows you?</b><span>JoeyListens copies a question for it to answer.</span></div><div class="wacts"><button class="btn" data-ai="chatgpt">ChatGPT</button><button class="btn" data-ai="claude">Claude</button><button class="btn" data-ai="gemini">Gemini</button></div></div>
       <div class="row" id="aiLine" hidden><div class="t"><b id="aiText" role="status" aria-live="polite"></b></div><div class="wacts"><button class="btn" id="aiCancel">Cancel</button><button class="btn blue" id="aiAdd" hidden>Add</button></div></div>
       <div id="aiFacts"></div>
     </div>
@@ -573,7 +573,7 @@
   <section id="apps">
     <button class="btn" id="appsback" onclick="st.tab('account')">← Account &amp; Access</button>
     <h1><i class="ni" style="background:rgb(var(--red-rgb))" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="4" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="4" width="6.5" height="6.5" rx="1.6"/><rect x="4" y="13.5" width="6.5" height="6.5" rx="1.6"/><rect x="13.5" y="13.5" width="6.5" height="6.5" rx="1.6"/></svg></i>Apps</h1>
-    <p class="lede">Tick the apps Atticus can control. Allow them now so it won’t stop to ask.</p>
+    <p class="lede">Tick the apps JoeyListens can control. Allow them now so it won’t stop to ask.</p>
     <div class="appbar"><div class="seg" id="appview" role="radiogroup" aria-label="App list"><button data-v="key" class="on" role="radio" aria-checked="true">Key Apps</button><button data-v="all" role="radio" aria-checked="false" tabindex="-1">All Apps</button></div>
       <input id="appq" class="search" placeholder="Search all apps" aria-label="Search all apps"><button class="btn blue" id="allow" disabled>Allow</button></div>
     <div id="applist"><div class="group"><div class="empty">Finding your apps…</div></div></div>
@@ -582,7 +582,7 @@
 
   <section id="account">
     <h1>Account &amp; Access</h1>
-    <p class="lede">What Atticus needs to work.</p>
+    <p class="lede">What JoeyListens needs to work.</p>
     <div class="group">
       <div class="row"><div class="t"><b id="planname">Claude</b><span class="status"><i class="dot" id="pdot"></i><span id="ptext">Checking…</span></span></div><button class="btn" data-do="setup" id="pbtn">Set Up</button></div>
     </div>
@@ -594,7 +594,7 @@
       <div class="row"><div class="t"><b>Screen Recording</b><span>Looks at your screen when you say “this”.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="screen">Allow</button></div>
       <div class="row"><div class="t"><b>Chrome Pages</b><span>Reads and clicks web pages in Chrome, in the background.</span></div><span class="pill ok">On</span><button class="btn" data-g="chrome">Turn On</button></div>
       <div class="row"><div class="t"><b>Automation</b><span>Lets agents script your apps.</span></div><span class="pill ok">Allowed</span><button class="btn" data-g="auto">Allow</button></div>
-      <div class="row"><div class="t"><b>Apps</b><span>Which apps Atticus can control.</span></div><button class="btn" onclick="st.tab('apps')">Choose</button><button class="btn blue" id="allowKey">Allow All</button></div>
+      <div class="row"><div class="t"><b>Apps</b><span>Which apps JoeyListens can control.</span></div><button class="btn" onclick="st.tab('apps')">Choose</button><button class="btn blue" id="allowKey">Allow All</button></div>
     </div>
     <h3>Agents</h3>
     <div class="group" id="agentsetup">
@@ -610,7 +610,7 @@
     <h3>Privacy</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Count me as a user</b><span>Anonymous feature, timing and error counts. <i class="info" title="A random ID, with no task text, dictated words, files or screen content.">i</i></span></div><label class="sw"><input type="checkbox" data-k="stats"></label></div>
-      <div class="row"><div class="t"><b>Help improve Atticus</b><span>If something breaks, send an anonymous report. <i class="info" title="Sends what you asked, the steps it took and why. Emails, numbers, file paths and anything typed for you are removed first.">i</i></span></div><label class="sw"><input type="checkbox" data-k="improve"></label></div>
+      <div class="row"><div class="t"><b>Help improve JoeyListens</b><span>If something breaks, send an anonymous report. <i class="info" title="Sends what you asked, the steps it took and why. Emails, numbers, file paths and anything typed for you are removed first.">i</i></span></div><label class="sw"><input type="checkbox" data-k="improve"></label></div>
     </div>
   </section>
 
@@ -643,17 +643,17 @@
   </section>
 
   <section id="about">
-    <div class="about"><img id="bigicon" alt=""><h1>Atticus</h1><p id="aboutver"></p></div>
+    <div class="about"><img id="bigicon" alt=""><h1>JoeyListens</h1><p id="aboutver"></p></div>
     <h3>Updates</h3>
     <div class="group">
       <div class="row" id="autoUpdateRow"><div class="t"><b>Update automatically</b><span>Restarts when you’re not using it.</span></div><label class="sw"><input type="checkbox" data-k="autoUpdate"></label></div>
       <div class="row"><div class="t"><b id="updateTitle">Check for updates</b><span id="upstatus">Never checked this session.</span></div><button class="btn" data-do="checkUpdate" id="checkUpdate">Check Now</button></div>
       <div class="row"><div class="t"><b>What’s new</b></div><button class="btn" data-do="whatsNew">Open</button></div>
     </div>
-    <h3>Atticus</h3>
+    <h3>JoeyListens</h3>
     <div class="group">
       <div class="row"><div class="t"><b>Source code</b></div><button class="btn" data-do="github">Open</button></div>
-      <div class="row"><div class="t"><b>Support Atticus</b></div><button class="btn" data-do="kofi">Leave a Tip</button></div>
+      <div class="row"><div class="t"><b>Support JoeyListens</b></div><button class="btn" data-do="kofi">Leave a Tip</button></div>
       <div class="row"><div class="t"><b>Tip reminders</b><span>Sometimes asks for a tip after an answer.</span></div><label class="sw"><input type="checkbox" data-k="support"></label></div>
       <div class="row"><div class="t"><b>Ideas when I’m away</b><span>After a day unused, suggests something to ask.</span></div><label class="sw"><input type="checkbox" data-k="comeBack"></label></div>
     </div>
@@ -677,9 +677,9 @@
   const esc = t => t.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));   // for text put into innerHTML
   const post = m => window.webkit?.messageHandlers.st.postMessage(m);
   let P = {};
-  let codexAsked = false, codexListed = false;   // Intelligence asked Atticus for Codex's model list on this page; it named at least one
+  let codexAsked = false, codexListed = false;   // Intelligence asked JoeyListens for Codex's model list on this page; it named at least one
   let hotkeyTaken = false, dictateHotkeyTaken = false;   // another app owns a saved shortcut, so it does nothing
-  const shortcutHint = () => hotkeyTaken ? 'Another app uses this shortcut. Change it to use Atticus.' : P.talkMode === 'toggle' ? 'Press to listen. Press again to send.' : 'Hold it, talk, let go.';
+  const shortcutHint = () => hotkeyTaken ? 'Another app uses this shortcut. Change it to use JoeyListens.' : P.talkMode === 'toggle' ? 'Press to listen. Press again to send.' : 'Hold it, talk, let go.';
   const set = (k, v) => { P[k] = v; post({ do: 'set', k, v }); paint(); if (k === 'uiLanguage') window.i18n?.setLanguage(v); };
   // One status line for the whole window, with an optional action. It fades on its own; a waiting deletion happens when it goes.
   let noticeTimer, pending = null;   // pending: {msg, sel}, a deletion its Undo can still take back
@@ -866,7 +866,7 @@
   let connected = false;   // Enable All opens claude.ai's connectors page only when none is connected
   document.getElementById('enableAll').onclick = () => post({ do: 'enableAll', connected: String(connected) });
 
-  // Shortcut: Atticus.swift records the keys; the label is like "⌃⌥Space" (modifier symbols, then the key)
+  // Shortcut: JoeyListens.swift records the keys; the label is like "⌃⌥Space" (modifier symbols, then the key)
   const capsOf = label => { const m = label.match(/^([⌃⌥⇧⌘]*)(.*)$/); return [...m[1]].concat(m[2] ? [m[2]] : []); };
   const showCaps = (label, hint) => $('caps').innerHTML = capsOf(label).map(c => `<i class="cap${c.length > 2 ? ' wide' : ''}">${c}</i>`).join('')
     + (hint ? `<span class="hint">${hint}</span>` : '');
@@ -994,8 +994,8 @@
     })[P.routing] || (codex ? 'Low effort for quick asks; medium otherwise.' : 'Haiku for quick asks; work model otherwise.');
     SERVER.forEach(k => { if (document.activeElement !== $(k)) $(k).value = P[k] || ''; });
     $('agentServerModel').hidden = !P.apiBase || other;
-    $('brainlede').textContent = codex ? 'Atticus thinks with Codex, on your ChatGPT plan.' : devin ? 'Atticus thinks with Devin, on your Devin plan.' : pi ? 'Atticus thinks with the provider and model selected in Pi.'
-      : P.apiBase ? 'Atticus thinks with the model on your custom server.' : 'Atticus thinks with Claude, on your Claude plan.';
+    $('brainlede').textContent = codex ? 'JoeyListens thinks with Codex, on your ChatGPT plan.' : devin ? 'JoeyListens thinks with Devin, on your Devin plan.' : pi ? 'JoeyListens thinks with the provider and model selected in Pi.'
+      : P.apiBase ? 'JoeyListens thinks with the model on your custom server.' : 'JoeyListens thinks with Claude, on your Claude plan.';
     $('clientwhy').textContent = codex ? 'Your ChatGPT plan, through the Codex CLI.' : devin ? 'Your Devin plan, through the Devin CLI.'
       : pi ? 'The provider and model set in the Pi CLI, including local models.'
       : P.apiBase ? 'Uses your server below.' : 'Your Claude Pro or Max plan, through Claude Code.';
@@ -1021,7 +1021,7 @@
 
   function paintRoutines() {
     const root = $('routines'); root.replaceChildren();
-    if (!P.routines?.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'No routines yet. Ask Atticus to schedule one.'; root.append(empty); return; }
+    if (!P.routines?.length) { const empty = document.createElement('div'); empty.className = 'empty'; empty.textContent = 'No routines yet. Ask JoeyListens to schedule one.'; root.append(empty); return; }
     for (const routine of P.routines) {
       const row = document.createElement('div'); row.className = 'row rule';
       const text = document.createElement('div'); text.className = 't';
@@ -1137,7 +1137,7 @@
     if (imported && !$('profileStatus').textContent) $('profileStatus').textContent = `${sourceCounts.contacts || 0} from Contacts · ${sourceCounts.mail || 0} from Mail`;
   }
   $('profileImport').onclick = () => { $('profileImport').disabled = true; $('profileStatus').textContent = 'Importing from Contacts and Mail…'; post({do:'profileImport'}); };
-  // Bring in from ChatGPT / Claude / Gemini: pick one, Atticus copies its question and opens it, then waits for the copied answer
+  // Bring in from ChatGPT / Claude / Gemini: pick one, JoeyListens copies its question and opens it, then waits for the copied answer
   let aiName = '';
   const aiLine = (text, add = false, done = false) => {
     $('aiPick').hidden = true; $('aiLine').hidden = false; $('aiText').textContent = text;
@@ -1163,7 +1163,7 @@
     e.onkeydown = ev => { if (ev.key === 'Enter') e.blur(); }; });
   ['apiModel', 'agentApiModel'].forEach(k => $(k).onfocus = () => { if (P.apiBase) post({ do: 'models' }); });
 
-  // Apps: every installed app; suggested ones start ticked. Atticus.swift asks macOS about the ticked ones in one go.
+  // Apps: every installed app; suggested ones start ticked. JoeyListens.swift asks macOS about the ticked ones in one go.
   let APPS = [], pick = null, asking = 0, total = 0, view = 'key', allowAll = false;
   // Account & Access › Apps › Allow All: every key app macOS hasn't asked about yet, asked in one go, so tasks never stop for it.
   $('allowKey').onclick = () => { allowAll = true; view = 'key'; st.tab('apps'); };
@@ -1326,7 +1326,7 @@
       document.querySelectorAll('[data-g]').forEach(b => { b.hidden = !!p[b.dataset.g]; b.previousElementSibling.hidden = !p[b.dataset.g]; });
     },
     notice(n) { showNotice(n.text); },
-    flush() { return flush(false); },   // the window is closing: Atticus.swift runs the waiting deletion
+    flush() { return flush(false); },   // the window is closing: JoeyListens.swift runs the waiting deletion
     tab(name) { openSection(name); },
     reveal(item) { want = item; reveal(); },
     apps(list) {
@@ -1356,7 +1356,7 @@
       $('shortcut').classList.remove('rec'); $('change').textContent = 'Change Shortcut'; $('dictatechange').classList.remove('rec');
       hotkeyTaken = !!d.hotkeyTaken; dictateHotkeyTaken = !!d.dictateHotkeyTaken; if ($('schint').className !== 'warn') $('schint').className = hotkeyTaken ? 'taken' : '';
       if (d.icon) $('icon').src = $('bigicon').src = d.icon;
-      $('ver').textContent = $('aboutver').textContent = d.version ? 'Version ' + d.version : 'Atticus';
+      $('ver').textContent = $('aboutver').textContent = d.version ? 'Version ' + d.version : 'JoeyListens';
       $('autoUpdateRow').hidden = $('checkUpdate').hidden = !!d.managedUpdates;
       $('updateTitle').textContent = d.managedUpdates ? 'Updates are managed by Nix' : 'Check for updates';
       $('upstatus').textContent = d.update || 'Never checked this session.';
@@ -1397,9 +1397,9 @@
       select.value = [...select.options].some(o => o.value === value) ? value : '';
     },
     rec(m) { if (recording === 'dictate') /^Add/.test(m) || !m ? showKeys('', m || 'Type Shortcut') : showKeys(m); else if (recording) /^Add/.test(m) ? showCaps('', m) : showCaps(m, m ? '' : 'Press your shortcut'); },   // held modifiers, live
-    taken(kind, own) {   // own: the keys are Atticus's other shortcut
+    taken(kind, own) {   // own: the keys are JoeyListens's other shortcut
       const dictate = kind === 'dictate', line = $(dictate ? 'dictatehint' : 'schint');
-      line.textContent = own ? `That’s already your ${dictate ? 'Atticus' : 'dictation'} shortcut. Kept your old one.` : 'Another app already uses that shortcut. Kept your old one.'; line.className = 'warn';
+      line.textContent = own ? `That’s already your ${dictate ? 'JoeyListens' : 'dictation'} shortcut. Kept your old one.` : 'Another app already uses that shortcut. Kept your old one.'; line.className = 'warn';
       setTimeout(() => { line.className = ''; paint(); if (!dictate) { $('schint').className = hotkeyTaken ? 'taken' : ''; $('schint').textContent = shortcutHint(); } }, 4000);
     },
     state,

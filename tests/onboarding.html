@@ -15,7 +15,7 @@ window.addEventListener('message',e=>messages.push(e.data));
 const posted=(test,name)=>until(()=>messages.some(test),name);
 const w=await load('preview',false),d=w.document,$=id=>d.getElementById(id);
 w.i18n.setLanguage('it');
-assert(d.querySelector('#welcome h1').textContent==='Scopri Atticus'&&d.querySelector('#p-ax b').textContent==='Accessibilità'&&$('start').textContent==='Inizia','Italian setup includes JS permission labels and new copy');
+assert(d.querySelector('#welcome h1').textContent==='Scopri JoeyListens'&&d.querySelector('#p-ax b').textContent==='Accessibilità'&&$('start').textContent==='Inizia','Italian setup includes JS permission labels and new copy');
 w.i18n.setLanguage('en');
 const on=()=>d.querySelector('.page.on')?.id;
 function page(id){
@@ -28,7 +28,7 @@ const SOME={mic:true,speech:true,ax:false,screen:false,auto:true,chrome:true,cal
 page('welcome');assert($('dots').hidden&&$('bar').hidden&&!$('skip').hidden,'Welcome has one big button and Skip Setup, no dots or bar');
 assert($('welkeys').children.length===3,'Welcome shows the shortcut gesture');
 w.ob.set(SOME);$('start').click();await until(()=>on()==='ai','ai');page('ai');
-w.ob.plan({ok:false,need:'upgrade',client:'claude',text:'Atticus needs a paid Claude plan (Pro or Max).'});w.ob.server({apiBase:'',apiModel:''});
+w.ob.plan({ok:false,need:'upgrade',client:'claude',text:'JoeyListens needs a paid Claude plan (Pro or Max).'});w.ob.server({apiBase:'',apiModel:''});
 assert($('p-claude').querySelector('.allow').textContent==='Upgrade'&&$('p-claude').textContent.includes('paid Claude plan')&&d.querySelector('.opt[data-p="claude"]').getAttribute('aria-checked')==='true','AI status says what is missing and offers the fix');
 $('p-claude').querySelector('.allow').click();await posted(m=>m.do==='grant'&&m.id==='claude','plan fix');assert(true,'The fix button runs the plan fix');
 await posted(m=>m.do==='localServers','local server check');w.ob.local([{name:'Ollama',base:'http://localhost:11434',models:['qwen3']}]);assert(!$('local-offer').hidden&&$('local-use').textContent==='Use Ollama','Running local server is offered');
@@ -73,7 +73,7 @@ w.ob.app('think');assert($('live-title').textContent==='Thinking…'&&$('live-sa
 for(const l of ['▸ Opening Calculator','· Looking at your screen','@ 320 240','▣ {"frame":1}'])w.ob.app('line',l);assert($('live-title').textContent==='Thinking…'&&$('live-said').textContent==='“open calculator”','Steps, points and the mini screen stay in the box');
 w.ob.app('line','… Sunny and 68°F.');assert($('live-title').textContent==='Answering…'&&$('live-said').textContent==='Sunny and 68°F.','The answer appears live');
 w.ob.app('line','✓ Opened Calculator.');w.ob.app('line','i Tip: say “undo” to put it back.');w.ob.app('finished');assert($('live').classList.contains('done')&&$('live-said').textContent==='Opened Calculator.','A finished ask says it worked');
-w.ob.app('listen');w.ob.app('msg','Allow Atticus in System Settings → Privacy & Security → Microphone.');w.ob.app('finished');assert($('live').classList.contains('error')&&$('live-said').textContent.includes('Microphone'),'A failed ask says why, even after the worker exits');
+w.ob.app('listen');w.ob.app('msg','Allow JoeyListens in System Settings → Privacy & Security → Microphone.');w.ob.app('finished');assert($('live').classList.contains('error')&&$('live-said').textContent.includes('Microphone'),'A failed ask says why, even after the worker exits');
 w.ob.app('listen','dict');assert($('live').classList.contains('error'),'Dictation does not drive the live line');
 $('next').click();await until(()=>on()==='dictate','dictate');page('dictate');
 w.ob.prefs({dictateHotkeyLabel:'fn'});$('dictate-field').focus();w.ob.dictationBegin(1);assert(w.ob.dictated(1,'Practice words')&&$('dictate-field').value==='Practice words','Dictation inserts in the practice field');
@@ -103,7 +103,7 @@ $('back').click();await until(()=>on()==='improve','back from tip');$('later').c
 $('kofi').click();await posted(m=>m.do==='kofi','tip');assert(on()==='tip','Tip leaves setup open');
 $('next').click();await until(()=>on()==='done','done');page('done');
 w.ob.app('listen');assert(!$('live').classList.contains('listen'),'The live line only follows the box on Try it');
-w.ob.set({...ALL,ax:false});assert($('done-title').textContent==='AI is ready'&&$('done-sub').textContent.includes('Accessibility')&&$('next').textContent==='Start Using Atticus','All set names what is still missing');
+w.ob.set({...ALL,ax:false});assert($('done-title').textContent==='AI is ready'&&$('done-sub').textContent.includes('Accessibility')&&$('next').textContent==='Start Using JoeyListens','All set names what is still missing');
 w.ob.set(ALL);assert($('done-title').textContent==='You’re all set'&&!$('skip').hidden&&d.querySelectorAll('#ideas li').length===15,'All set restores the floating ideas');
 assert($('done').scrollHeight<=$('done').clientHeight,'All set fits without scrolling');
 await until(()=>d.querySelectorAll('.idea.hi').length===1,'One idea lights up around the orb',3000);assert(true,'One idea lights up around the orb');
@@ -112,7 +112,7 @@ $('back').click();await until(()=>on()==='tip','back');
 for(const id of ['improve','meeting','show','dictate','try','perms','ai','welcome']){$('back').click();await until(()=>on()===id,'Back to '+id);}assert($('bar').hidden,'Back walks one page at a time to the start');
 d.querySelector('[data-to="done"]').click();await until(()=>on()==='done','dot jump');assert(true,'Back and the dots move between steps');
 for(const id of ['ai','perms','try','dictate','show','meeting','improve','tip','done']){d.querySelector(`[data-to="${id}"]`).click();await until(()=>on()===id,'dot '+id);const r=[...$('dots').children].map(b=>b.getBoundingClientRect());assert(Math.abs((r[0].left+r.at(-1).right)/2-w.innerWidth/2)<1,'Dots centered on the window on '+id);}
-$('next').click();await posted(m=>m.do==='done','finish');assert(true,'Start Using Atticus finishes setup');
+$('next').click();await posted(m=>m.do==='done','finish');assert(true,'Start Using JoeyListens finishes setup');
 await until(()=>w.getComputedStyle($('done-check').querySelector('circle')).opacity==='1','done check (it only reaches its last frame by animating)');assert(true,'Done check finishes');
 const reduced=await load('reduced',true);
 assert(reduced.framesRequested===0,'Reduced Motion renders orb once');

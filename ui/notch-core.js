@@ -8,7 +8,7 @@
 // Full screen: while a video or game fills the notch's screen (S.fullScreen), the notch keeps to its rest unless it is listening, needs you,
 // speaking, dictating, or you are typing or pointing at it. The direction never has to think about it.
 (() => {
-  const post = m => { try { window.webkit.messageHandlers.notch.postMessage(m); } catch (e) { /* not in Atticus */ } };
+  const post = m => { try { window.webkit.messageHandlers.notch.postMessage(m); } catch (e) { /* not in JoeyListens */ } };
   const root = () => document.getElementById('root');
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   let S = null, html = '', px = -1, py = -1, hot = [], fields = {}, lastSize = '';
@@ -43,7 +43,7 @@
   }
   const dir = () => window.NotchDirection;
 
-  // WebKit draws no :hover while Atticus is in the background: .hover follows the pointer Swift reports.
+  // WebKit draws no :hover while JoeyListens is in the background: .hover follows the pointer Swift reports.
   function hoverAt(x, y) {
     hot.forEach(e => e.classList.remove('hover')); hot = [];
     if (x < 0 || y < 0) return;

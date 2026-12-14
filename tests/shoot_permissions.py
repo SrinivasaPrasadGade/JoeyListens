@@ -36,8 +36,8 @@ class PermissionShots(unittest.TestCase):
         self.assertNotEqual(shoot_boxlook.SWIFT, old_swift)
         shoot_boxlook.SCENES = []
         for look in ('light', 'dark'):
-            script = "ui.reset();ui.permission('Allow Speech Recognition for Atticus to listen to you.');"
-            check = "document.querySelector('.permission b').textContent==='Allow Speech Recognition for Atticus to listen to you.' && !document.querySelector('.permission button').hidden ? 'ok missing permission and Settings' : 'bad missing permission'"
+            script = "ui.reset();ui.permission('Allow Speech Recognition for JoeyListens to listen to you.');"
+            check = "document.querySelector('.permission b').textContent==='Allow Speech Recognition for JoeyListens to listen to you.' && !document.querySelector('.permission button').hidden ? 'ok missing permission and Settings' : 'bad missing permission'"
             shoot_boxlook.SCENES.append(('missing-permission-' + look, look, script, check))
         try:
             shoot_boxlook.BoxLook.run_box(self, 'shots', 'box shots ok')

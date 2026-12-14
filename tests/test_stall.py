@@ -11,9 +11,9 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform == 'darwin', 'Swift request lifecycle fixture')
 class StallTests(unittest.TestCase):
     def test_cancelled_partials_then_release_tail_still_sends_final_request(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drop = source[source.index('    func dropAhead()'):source.index('    func stop()', source.index('    func dropAhead()'))]
-        finish = source[source.index('    func finish() {', source.index('    func typed(')):source.index('    // atticus.py --wait,')]
+        finish = source[source.index('    func finish() {', source.index('    func typed(')):source.index('    // joeylistens.py --wait,')]
         exited = next(line.strip() for line in source.splitlines() if 'if !self.ahead.isEmpty { self.proc = nil;' in line)
         result = run_swift(self, r'''import Foundation
 func transcriptKey(_ t: String) -> String { t.lowercased() }

@@ -10,7 +10,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests import scratch_dir
 from tests.test_scene3d import HARNESS, run_page
 
@@ -126,37 +126,37 @@ ANSWER = (OUTLINE + ' First the outline of the body. ' + LIVER + ' Now the liver
 
 class ReviewTagTests(unittest.TestCase):
     def test_a_part_tag_names_what_its_sentence_lights(self):
-        got = atticus.parse_draw('[DRAW:part Liver, Bile duct ; "Gall bladder"]')
+        got = joeylistens.parse_draw('[DRAW:part Liver, Bile duct ; "Gall bladder"]')
         self.assertEqual(got['screen'], 'card')
         self.assertEqual(got['shapes'], [{'kind': 'svgfocus', 'text': json.dumps(['Liver', 'Bile duct', 'Gall bladder'])}])
-        self.assertIsNone(atticus.parse_draw('[DRAW:part ]'))
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:part ]'))
 
     def test_fixes_are_whole_steps_by_number_and_anything_else_is_left_out(self):
         code = json.dumps({'code': "name('Liver', [270, 200]); svg('<g>]</g>');"})
         reply = (f'[DRAW:fix 2 {LIVER_FIXED}]\n[DRAW:fix 9 {LIVER_FIXED}]\n[DRAW:fix 1 nothing here]\n[DRAW:fix 3 {code}]')
-        got = atticus.parse_fixes(reply, 3)
+        got = joeylistens.parse_fixes(reply, 3)
         self.assertEqual(sorted(got), [2, 3])   # step 9 is past the sketch; step 1 had no picture
         self.assertIn('rx="48"', got[2])
         self.assertEqual(got[3], {'code': "name('Liver', [270, 200]); svg('<g>]</g>');"})   # a "]" inside the code's strings is no end
-        self.assertEqual(atticus.parse_fixes('[DONE]', 3), {})
+        self.assertEqual(joeylistens.parse_fixes('[DONE]', 3), {})
 
     def test_only_claude_on_the_app_checks_sketches_and_never_in_a_walkthrough(self):
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'pref', side_effect=lambda k, d=None: d):
-            self.assertTrue(atticus.sketch_review_on())
-            self.assertFalse(atticus.sketch_review_on(walkthrough=True))
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='codex'):
-            self.assertFalse(atticus.sketch_review_on())
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
-            self.assertFalse(atticus.sketch_review_on())
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'pref', side_effect=lambda k, d=None: d):
+            self.assertTrue(joeylistens.sketch_review_on())
+            self.assertFalse(joeylistens.sketch_review_on(walkthrough=True))
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='codex'):
+            self.assertFalse(joeylistens.sketch_review_on())
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
+            self.assertFalse(joeylistens.sketch_review_on())
 
 
 class ReviewFlowTests(unittest.TestCase):
     """The drawing steps go out with their short lines; the explanation waits for the look at the finished sketch."""
     def setUp(self):
         self.dir = scratch_dir(self)
-        for p in (patch.object(atticus, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
-                  patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}),
-                  patch.object(atticus, 'sketch_review_on', return_value=True)):
+        for p in (patch.object(joeylistens, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
+                  patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'}),
+                  patch.object(joeylistens, 'sketch_review_on', return_value=True)):
             p.start(); self.addCleanup(p.stop)
 
     def test_the_explanation_waits_for_the_look_and_the_card_ends_on_the_corrected_sketch(self):
@@ -164,8 +164,8 @@ class ReviewFlowTests(unittest.TestCase):
         def review(question, steps, captions):
             asked.append((question, steps, captions)); go.wait(5)
             return [steps[0], LIVER_FIXED]
-        with patch.object(atticus, 'sketch_review', side_effect=review), patch.object(atticus, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
-            inline = atticus.InlineDrawing('What is inside me?')
+        with patch.object(joeylistens, 'sketch_review', side_effect=review), patch.object(joeylistens, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
+            inline = joeylistens.InlineDrawing('What is inside me?')
             text, events = inline.feed(ANSWER)
             self.assertIn('Now the liver, under the ribs.', text)   # the drawing's own lines are spoken as it draws
             self.assertNotIn('biggest organ', text)   # the explanation waits
@@ -190,29 +190,29 @@ class ReviewFlowTests(unittest.TestCase):
         self.assertFalse(any('DRAW:part' in t for t in stored['tags']))
 
     def test_a_sketch_without_part_tags_is_still_checked_as_the_answer_ends(self):
-        with patch.object(atticus, 'sketch_review', return_value=None) as review, patch.object(atticus, 'say'):
-            inline = atticus.InlineDrawing('q')
+        with patch.object(joeylistens, 'sketch_review', return_value=None) as review, patch.object(joeylistens, 'say'):
+            inline = joeylistens.InlineDrawing('q')
             inline.feed(OUTLINE + ' The outline. ' + LIVER + ' The liver cleans blood.')
             review.assert_not_called()
             inline.wait_build(5)
             review.assert_called_once()
 
     def test_without_the_check_the_explanation_never_waits(self):
-        with patch.object(atticus, 'sketch_review_on', return_value=False), patch.object(atticus, 'sketch_review') as review:
-            text, events = atticus.InlineDrawing('q').feed(ANSWER)
+        with patch.object(joeylistens, 'sketch_review_on', return_value=False), patch.object(joeylistens, 'sketch_review') as review:
+            text, events = joeylistens.InlineDrawing('q').feed(ANSWER)
             self.assertIn('biggest organ', text)
             review.assert_not_called()
 
     def test_a_sketch_answer_may_take_24_steps(self):
         body = ''.join(sketch(f'<circle cx="{40 + i * 20}" cy="200" r="8"/>') + f' Step {i}.' for i in range(20)) + ' Done.'
-        with patch.object(atticus, 'sketch_review_on', return_value=False):
-            steps = atticus.InlineDrawing().feed(body, final=True)[1][-1][1]['steps']
+        with patch.object(joeylistens, 'sketch_review_on', return_value=False):
+            steps = joeylistens.InlineDrawing().feed(body, final=True)[1][-1][1]['steps']
         self.assertEqual(len(steps), 20)
 
 
 class SwiftCardKindTests(unittest.TestCase):
     def test_the_app_takes_sketch_code_and_lit_parts_and_long_sketch_answers(self):
-        src = (ROOT / 'Atticus.swift').read_text()
+        src = (ROOT / 'JoeyListens.swift').read_text()
         for kind in ('case "svgcode":', 'case "svgfocus":', 'static let cardKinds'):
             self.assertIn(kind, src)
         self.assertIn('(1...(r.card == nil ? 12 : 24))', src)
@@ -273,44 +273,44 @@ class SketchCodeTagTests(unittest.TestCase):
     def test_a_code_step_is_checked_json_with_its_newlines_and_brackets(self):
         code = 'for (let i = 0; i < 3; i++) {\n  path([[i, 0], [i, 9]]);\n}\nname("Rib [1]", [1, 2]);'
         tag = '[DRAW:sketch ' + json.dumps({'code': code}) + ']'
-        got = atticus.parse_draw(tag)
+        got = joeylistens.parse_draw(tag)
         self.assertEqual(got['shapes'][0]['kind'], 'svgcode')
         self.assertEqual(json.loads(got['shapes'][0]['text']), {'code': code})
-        self.assertEqual(atticus._draw_end(tag + ' After.'), len(tag))   # a "]" inside the code's strings is no end
-        self.assertIsNone(atticus._draw_end(tag[:40]))   # still arriving
-        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"code": ""}]'))
-        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"code": "' + 'x' * (atticus.SKETCH_CODE_MAX + 1) + '"}]'))
-        self.assertIsNone(atticus.parse_draw('[DRAW:sketch {"nocode": 1}]'))
+        self.assertEqual(joeylistens._draw_end(tag + ' After.'), len(tag))   # a "]" inside the code's strings is no end
+        self.assertIsNone(joeylistens._draw_end(tag[:40]))   # still arriving
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:sketch {"code": ""}]'))
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:sketch {"code": "' + 'x' * (joeylistens.SKETCH_CODE_MAX + 1) + '"}]'))
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:sketch {"nocode": 1}]'))
 
     def test_literal_newlines_in_the_code_are_fine(self):   # models often write the code across lines inside its JSON string
-        got = atticus.parse_draw('[DRAW:sketch {"code":"path([[1,1],[2,2]]);\nname(\'A\', [1,1]);"}]')
+        got = joeylistens.parse_draw('[DRAW:sketch {"code":"path([[1,1],[2,2]]);\nname(\'A\', [1,1]);"}]')
         self.assertEqual(json.loads(got['shapes'][0]['text'])['code'], "path([[1,1],[2,2]]);\nname('A', [1,1]);")
 
     def test_a_failed_code_step_is_told_to_the_next_prompt(self):
         scratch = scratch_dir(self)
         (scratch / 'sketch-errors.json').write_text(json.dumps([{'time': __import__('time').time(), 'step': 2, 'error': 'ReferenceError: foo is not defined', 'code': 'foo()'}]))
-        self.assertTrue(any('sketch step' in e and 'foo is not defined' in e for e in atticus.card_errors({'errors': []})))
+        self.assertTrue(any('sketch step' in e and 'foo is not defined' in e for e in joeylistens.card_errors({'errors': []})))
 
 
 class SketchTagTests(unittest.TestCase):
     def test_a_names_spot_survives_the_tag(self):
-        svg = atticus.parse_draw('[DRAW:sketch <svg viewBox="0 0 600 380"><text data-at="300,200" font-size="18">Liver</text></svg>]')['shapes'][0]['text']
+        svg = joeylistens.parse_draw('[DRAW:sketch <svg viewBox="0 0 600 380"><text data-at="300,200" font-size="18">Liver</text></svg>]')['shapes'][0]['text']
         self.assertIn('data-at="300,200"', svg)
 
 
 class RendererTests(unittest.TestCase):
     def test_the_app_renders_a_sketch_offscreen(self):
-        src = (ROOT / 'Atticus.swift').read_text()
+        src = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('"--render-sketch"', src)
         self.assertIn('sketch.paper(grid)', src)   # the card and, for a review, its grid
 
-    @unittest.skipUnless(os.environ.get('ATTICUS_BIN'), 'set ATTICUS_BIN to a built Atticus to render for real')
+    @unittest.skipUnless(os.environ.get('JOEYLISTENS_BIN'), 'set JOEYLISTENS_BIN to a built JoeyListens to render for real')
     def test_render_writes_a_picture_and_the_names(self):
         with tempfile.TemporaryDirectory() as tmp:
             spec, png = Path(tmp, 's.json'), Path(tmp, 'c.png')
             spec.write_text(json.dumps({'steps': [FIGURE, CROWD]}))
-            r = subprocess.run([os.environ['ATTICUS_BIN'], '--render-sketch', str(png), str(spec), '--grid'], capture_output=True, text=True,
-                               timeout=60, env={**os.environ, 'ATTICUS_RESOURCES_DIR': str(ROOT)})
+            r = subprocess.run([os.environ['JOEYLISTENS_BIN'], '--render-sketch', str(png), str(spec), '--grid'], capture_output=True, text=True,
+                               timeout=60, env={**os.environ, 'JOEYLISTENS_RESOURCES_DIR': str(ROOT)})
             self.assertEqual(r.returncode, 0, r.stderr)
             report = json.loads(r.stdout.strip().splitlines()[-1])
             self.assertEqual(len([n for n in report['names'] if 'at' in n]), 12)
@@ -332,70 +332,70 @@ PACK = {'id': 'r2', 'size': [400, 300], 'source': {'title': 'Lobes.svg', 'artist
 class RefTests(unittest.TestCase):
     def test_only_free_licenses_are_kept(self):
         for name in ('Public domain', 'PD-user', 'CC0', 'CC BY 2.5', 'CC BY-SA 4.0', 'CC BY-SA 3.0 de', 'cc-by-sa-2.0'):
-            self.assertTrue(atticus.ref_license_ok(name), name)
+            self.assertTrue(joeylistens.ref_license_ok(name), name)
         for name in ('', 'CC BY-NC 3.0', 'CC BY-NC-SA 4.0', 'CC BY-ND 4.0', 'GFDL', 'Attribution', 'All rights reserved', 'Fair use'):
-            self.assertFalse(atticus.ref_license_ok(name), name)
+            self.assertFalse(joeylistens.ref_license_ok(name), name)
 
     def test_downloads_come_only_from_wikimedia(self):
         for url in ('http://upload.wikimedia.org/x.svg', 'https://example.com/x.svg', 'https://upload.wikimedia.org.evil.com/x.svg', 'file:///etc/passwd'):
-            with self.assertRaises(ValueError): atticus._ref_get(url, 10, 1)
-        self.assertNotRegex(atticus.REF_AGENT, r'@|/Users/')   # nothing about the user
+            with self.assertRaises(ValueError): joeylistens._ref_get(url, 10, 1)
+        self.assertNotRegex(joeylistens.REF_AGENT, r'@|/Users/')   # nothing about the user
 
     def test_ranking_prefers_svg_matching_plain_english(self):
         c = lambda title, mime='image/svg+xml', size=1000: {'title': title, 'mime': mime, 'size': size}
         cands = [c('Heart diagram.png', 'image/png'), c('Heart diagram-de.svg'), c('Heart labelled.svg'), c('Heart diagram blank.svg', size=5000), c('Lung.svg')]
-        got = [x['title'] for x in sorted(cands, key=lambda x: atticus.ref_rank('heart diagram', x))]
+        got = [x['title'] for x in sorted(cands, key=lambda x: joeylistens.ref_rank('heart diagram', x))]
         self.assertEqual(got, ['Heart diagram blank.svg', 'Heart diagram-de.svg', 'Heart labelled.svg', 'Lung.svg', 'Heart diagram.png'])
 
     def test_a_code_step_gets_only_the_parts_it_uses(self):
-        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(atticus, 'DIR', home), patch.dict(os.environ, {'ATTICUS_ASK': ask}):
+        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(joeylistens, 'DIR', home), patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}):
             Path(ask, 'ref-2.json').write_text(json.dumps(PACK))
-            got = atticus.sketch_code(json.dumps({'code': "path(ref('r2', 3)); path(ref(\"r2\",4), {closed:true}); ref('r9', 1)", 'refs': ['r2', 'r9', 'bad', 7]}))
+            got = joeylistens.sketch_code(json.dumps({'code': "path(ref('r2', 3)); path(ref(\"r2\",4), {closed:true}); ref('r9', 1)", 'refs': ['r2', 'r9', 'bad', 7]}))
             self.assertEqual(list(got['refs']), ['r2'])   # r9 was never traced, bad and 7 are not references
             self.assertEqual([p['n'] for p in got['refs']['r2']['parts']], [3, 4])
             self.assertEqual(got['refs']['r2']['source']['license'], 'CC BY-SA 4.0')
-            every = atticus.sketch_code(json.dumps({'code': "for (const p of parts('r2')) path(ref('r2', p.n));", 'refs': ['r2']}))
+            every = joeylistens.sketch_code(json.dumps({'code': "for (const p of parts('r2')) path(ref('r2', p.n));", 'refs': ['r2']}))
             self.assertEqual(len(every['refs']['r2']['parts']), 4)
-            self.assertIsNone(atticus.sketch_code(json.dumps({'code': 'path([[1,1]]);'})).get('refs'))
+            self.assertIsNone(joeylistens.sketch_code(json.dumps({'code': 'path([[1,1]]);'})).get('refs'))
         # a follow-up ([DRAW:add]) in a new ask still finds the last card's reference, whole
-        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(atticus, 'DIR', home):
+        with tempfile.TemporaryDirectory() as ask, tempfile.TemporaryDirectory() as home, patch.object(joeylistens, 'DIR', home):
             Path(ask, 'ref-2.json').write_text(json.dumps(PACK))
-            with patch.dict(os.environ, {'ATTICUS_ASK': ask}): atticus.ref_pack_for('r2', "ref('r2', 2)")
-            with tempfile.TemporaryDirectory() as later, patch.dict(os.environ, {'ATTICUS_ASK': later}):
-                self.assertEqual([p['n'] for p in atticus.ref_pack_for('r2', "ref('r2', 4)")['parts']], [4])
+            with patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}): joeylistens.ref_pack_for('r2', "ref('r2', 2)")
+            with tempfile.TemporaryDirectory() as later, patch.dict(os.environ, {'JOEYLISTENS_ASK': later}):
+                self.assertEqual([p['n'] for p in joeylistens.ref_pack_for('r2', "ref('r2', 4)")['parts']], [4])
 
     def test_ref_lists_candidates_and_writes_them_for_the_pack(self):
         found = [{'title': f'Thing {i}.svg', 'page': '', 'url': f'https://upload.wikimedia.org/t{i}.svg', 'thumb': f'https://upload.wikimedia.org/t{i}.png',
                   'mime': 'image/svg+xml', 'size': 12000, 'license': 'CC0', 'artist': 'Someone'} for i in (1, 2)]
-        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'ATTICUS_ASK': ask}), patch.object(atticus, 'ref_search', return_value=found), \
-                patch.object(atticus, '_ref_get', return_value=b'\x89PNG'), patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
-                patch.object(atticus, 'log_draw_source'):
-            out = atticus.ref_cli('a  thing ')
+        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}), patch.object(joeylistens, 'ref_search', return_value=found), \
+                patch.object(joeylistens, '_ref_get', return_value=b'\x89PNG'), patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run, \
+                patch.object(joeylistens, 'log_draw_source'):
+            out = joeylistens.ref_cli('a  thing ')
             self.assertIn('1. Thing 1.svg (CC0, Someone; SVG, 12 KB)', out)
             self.assertIn('ref-sheet.png', out)
             self.assertEqual(run.call_args[0][0][1], '--ref-sheet')
             self.assertEqual(json.loads(Path(ask, 'refs.json').read_text())[1]['title'], 'Thing 2.svg')
-        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'ATTICUS_ASK': ask}), patch.object(atticus, 'ref_search', return_value=[]), patch.object(atticus, 'log_draw_source'):
-            self.assertIn('draw it from what you know', atticus.ref_cli('nothing'))
-            self.assertIn('first', atticus.ref_pack_cli('1'))
-            self.assertIn('usage', atticus.ref_pack_cli('9'))
+        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}), patch.object(joeylistens, 'ref_search', return_value=[]), patch.object(joeylistens, 'log_draw_source'):
+            self.assertIn('draw it from what you know', joeylistens.ref_cli('nothing'))
+            self.assertIn('first', joeylistens.ref_pack_cli('1'))
+            self.assertIn('usage', joeylistens.ref_pack_cli('9'))
 
     def test_the_commands_are_wired(self):
-        self.assertIn('--ref', atticus.DO_FLAGS)
-        self.assertIn('--ref', atticus.AGENT_READS)
-        self.assertIn(atticus.REF, atticus.QUIET)
-        self.assertEqual(atticus.label('Bash', {'command': atticus.REF + ' "heart"'}), 'Finding a reference diagram')
-        self.assertEqual(atticus.label('Bash', {'command': atticus.REF + '-pack 2'}), 'Tracing a reference diagram')
-        src = (ROOT / 'Atticus.swift').read_text()
+        self.assertIn('--ref', joeylistens.DO_FLAGS)
+        self.assertIn('--ref', joeylistens.AGENT_READS)
+        self.assertIn(joeylistens.REF, joeylistens.QUIET)
+        self.assertEqual(joeylistens.label('Bash', {'command': joeylistens.REF + ' "heart"'}), 'Finding a reference diagram')
+        self.assertEqual(joeylistens.label('Bash', {'command': joeylistens.REF + '-pack 2'}), 'Tracing a reference diagram')
+        src = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('allowsContentJavaScript = false', src)   # a reference's own scripts never run
         self.assertIn("default-src 'none'", src[src.index('enum RefTrace'):])   # and it loads nothing
 
-    @unittest.skipUnless(os.environ.get('ATTICUS_BIN'), 'set ATTICUS_BIN to a built Atticus to trace for real')
+    @unittest.skipUnless(os.environ.get('JOEYLISTENS_BIN'), 'set JOEYLISTENS_BIN to a built JoeyListens to trace for real')
     def test_trace_splits_a_reference_into_named_parts_with_its_script_off(self):
         with tempfile.TemporaryDirectory() as tmp:
             src, out, preview = Path(tmp, 'r.svg'), Path(tmp, 'r.json'), Path(tmp, 'r.png')
             src.write_text(REF_SVG)
-            r = subprocess.run([os.environ['ATTICUS_BIN'], '--trace', str(src), str(out), str(preview)], capture_output=True, text=True, timeout=60)
+            r = subprocess.run([os.environ['JOEYLISTENS_BIN'], '--trace', str(src), str(out), str(preview)], capture_output=True, text=True, timeout=60)
             self.assertEqual(r.returncode, 0, r.stderr)
             pack = json.loads(out.read_text())
             self.assertEqual(pack['size'], [400, 300])
@@ -414,7 +414,7 @@ class RefTests(unittest.TestCase):
 
 class SketchPromptTests(unittest.TestCase):
     def line(self):
-        return next(l for l in atticus.DRAWING.splitlines() if '[DRAW:sketch' in l)
+        return next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:sketch' in l)
 
     def test_the_prompt_draws_first_and_explains_after(self):
         line = self.line()
@@ -437,34 +437,34 @@ class SketchPromptTests(unittest.TestCase):
         api = page[page.index('const api = {'):page.index('};', page.index('const api = {'))]
         for helper in ('path', 'shape', 'circle', 'text', 'svg', 'name', 'ellipse', 'blob', 'arc', 'polar', 'mirror', 'lerp', 'bounds', 'center', 'around', 'row', 'ref', 'place', 'parts', 'S'):
             self.assertRegex(api, r'\b' + helper + r'\b', helper)
-            self.assertRegex(atticus.SKETCH_HELP, r'\b' + helper + r'\(|\bS\b', helper)
-        self.assertIn('--ref-pack <n>', atticus.SKETCH_HELP)
-        self.assertIn('--sketch-help', atticus.DO_FLAGS)
-        self.assertEqual(atticus.label('Bash', {'command': atticus.shlex.quote(atticus.ME) + ' --sketch-help'}), 'Getting ready to draw')
+            self.assertRegex(joeylistens.SKETCH_HELP, r'\b' + helper + r'\(|\bS\b', helper)
+        self.assertIn('--ref-pack <n>', joeylistens.SKETCH_HELP)
+        self.assertIn('--sketch-help', joeylistens.DO_FLAGS)
+        self.assertEqual(joeylistens.label('Bash', {'command': joeylistens.shlex.quote(joeylistens.ME) + ' --sketch-help'}), 'Getting ready to draw')
 
 
 class SettingsTests(unittest.TestCase):
     def test_both_switches_exist_and_default_on(self):
-        src, page = (ROOT / 'Atticus.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
+        src, page = (ROOT / 'JoeyListens.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
         self.assertIn('"sketchReview": true, "sketchRefs": true', src)
         self.assertIn('data-k="sketchReview"', page)
         self.assertIn('data-k="sketchRefs"', page)
 
     def test_references_off_never_searches(self):
-        with patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchRefs' else d), patch.object(atticus, 'ref_search') as search:
-            self.assertIn('off in Settings', atticus.ref_cli('heart'))
+        with patch.object(joeylistens, 'pref', side_effect=lambda k, d=None: False if k == 'sketchRefs' else d), patch.object(joeylistens, 'ref_search') as search:
+            self.assertIn('off in Settings', joeylistens.ref_cli('heart'))
             search.assert_not_called()
 
     def test_review_off_never_checks(self):
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), \
-                patch.object(atticus, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
-            self.assertFalse(atticus.sketch_review_on())
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='claude'), \
+                patch.object(joeylistens, 'pref', side_effect=lambda k, d=None: False if k == 'sketchReview' else d):
+            self.assertFalse(joeylistens.sketch_review_on())
 
     def test_a_follow_up_knows_the_sketch_names_and_references(self):
         tags = ['[DRAW:sketch <svg viewBox="0 0 600 380"><text x="30" y="50">Title</text><text data-at="1,2">Left part</text></svg>]',
                 '[DRAW:sketch {"code":"name(\'Middle\', [1,2]); name(\\"Right\\", [3,4]);","refs":["r2"]}]']
-        with patch.object(atticus, 'last_card', return_value={'layers': [], 'tags': tags}):
-            note = atticus.card_note()
+        with patch.object(joeylistens, 'last_card', return_value={'layers': [], 'tags': tags}):
+            note = joeylistens.card_note()
         self.assertIn('names: Left part, Middle, Right', note)
         self.assertIn('drawn on r2', note)
 
@@ -476,29 +476,29 @@ class InkTests(unittest.TestCase):
         self.assertIn("!t.closest('[fill]')", page)   # a colour the model gave, on the word or its group, is kept
 
     def test_the_prompt_leaves_room_for_names(self):
-        self.assertIn('the figure within x 150-450 so names fit beside it', atticus.DRAWING)
+        self.assertIn('the figure within x 150-450 so names fit beside it', joeylistens.DRAWING)
 
 
 class QuickDrawTests(unittest.TestCase):
     def quick(self, on):
-        return patch.object(atticus, 'pref', side_effect=lambda k, d=None: on if k == 'quickDraw' else d)
+        return patch.object(joeylistens, 'pref', side_effect=lambda k, d=None: on if k == 'quickDraw' else d)
 
     def test_quick_skips_the_check_the_references_and_the_3d_second_look(self):
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'):
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='claude'):
             with self.quick(False):
-                self.assertTrue(atticus.sketch_review_on()); self.assertTrue(atticus.scene_fix_on())
-            with self.quick(True), patch.object(atticus, 'ref_search') as search:
-                self.assertFalse(atticus.sketch_review_on()); self.assertFalse(atticus.scene_fix_on())
-                self.assertIn('draw it from what you know', atticus.ref_cli('heart')); search.assert_not_called()
+                self.assertTrue(joeylistens.sketch_review_on()); self.assertTrue(joeylistens.scene_fix_on())
+            with self.quick(True), patch.object(joeylistens, 'ref_search') as search:
+                self.assertFalse(joeylistens.sketch_review_on()); self.assertFalse(joeylistens.scene_fix_on())
+                self.assertIn('draw it from what you know', joeylistens.ref_cli('heart')); search.assert_not_called()
 
     def test_quick_writes_3d_with_sonnet(self):
         for on, model in ((False, 'opus'), (True, 'sonnet')):
-            with self.quick(on), patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, '_scene_call', return_value='') as call:
-                atticus.scene_build('A thing', 'a brief')
+            with self.quick(on), patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, '_scene_call', return_value='') as call:
+                joeylistens.scene_build('A thing', 'a brief')
                 self.assertEqual(call.call_args[0][2], model)
 
     def test_the_switch_is_in_settings_and_greys_the_two_it_overrides(self):
-        src, page = (ROOT / 'Atticus.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
+        src, page = (ROOT / 'JoeyListens.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
         self.assertIn('"quickDraw": false', src)
         self.assertIn('data-k="quickDraw"', page)
         self.assertIn("dim('sketchReview', !!P.quickDraw); dim('sketchRefs', !!P.quickDraw);", page)

@@ -83,7 +83,7 @@ NSApplication.shared.run()
 '''
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real panel and Settings: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real panel and Settings: VM only')
 class FoldPreviewTests(unittest.TestCase):
     def test_hovered_row_shows_the_real_minimized_box_and_leaving_puts_it_back(self):
         out = ROOT / 'test-artifacts' / 'fold-preview'; out.mkdir(parents=True, exist_ok=True)

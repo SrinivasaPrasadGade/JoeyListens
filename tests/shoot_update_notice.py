@@ -4,7 +4,7 @@ import unittest
 from tests import shoot_boxlook as box
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'VM only')
 class UpdateNoticeShots(box.BoxLook):
     test_measure_glass = None
 

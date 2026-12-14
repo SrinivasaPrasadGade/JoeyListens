@@ -5,7 +5,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 TOKENS = (ROOT / 'ui/tokens.css').read_text()
-SWIFT = (ROOT / 'Atticus.swift').read_text()
+SWIFT = (ROOT / 'JoeyListens.swift').read_text()
 
 
 class OneBitTests(unittest.TestCase):

@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import unittest
 from unittest.mock import patch
-import atticus
+import joeylistens
 from tests import run_swift
 
 FIXTURES = [
@@ -36,7 +36,7 @@ FIXTURES = [
 
 class SpokenTests(unittest.TestCase):
     def test_answer_fixtures(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         helpers = source[source.index('func spoken('):source.index('// Read-aloud uses')]
         checks = '\n'.join(
             f'precondition(readAloudText({json.dumps(text, ensure_ascii=False)}).components(separatedBy: .whitespacesAndNewlines).filter {{ !$0.isEmpty }}.joined(separator: " ") == {json.dumps(expected, ensure_ascii=False)}, {json.dumps(text, ensure_ascii=False)})'
@@ -51,15 +51,15 @@ class SpokenTests(unittest.TestCase):
         print(run_swift(self, 'import Foundation\n' + helpers + checks + '\nprint("spoken fixtures: OK")').strip())
 
     def test_prompt_is_voice_only(self):
-        with patch.object(atticus, 'pref', side_effect=lambda key, default: False if key == 'speak' else default):
-            quiet = atticus.system_prompt(atticus.NEVER)
-        with patch.object(atticus, 'pref', side_effect=lambda key, default: True if key == 'speak' else default):
-            aloud = atticus.system_prompt(atticus.NEVER)
-        self.assertEqual(aloud, quiet + atticus.READ_ALOUD)
+        with patch.object(joeylistens, 'pref', side_effect=lambda key, default: False if key == 'speak' else default):
+            quiet = joeylistens.system_prompt(joeylistens.NEVER)
+        with patch.object(joeylistens, 'pref', side_effect=lambda key, default: True if key == 'speak' else default):
+            aloud = joeylistens.system_prompt(joeylistens.NEVER)
+        self.assertEqual(aloud, quiet + joeylistens.READ_ALOUD)
         self.assertLessEqual(len(aloud), 10000)
 
     def test_toggle_discards_the_warm_prompt_and_only_off_stops_speech(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         toggle = next(line for line in source.splitlines() if 'if k == "speak"' in line)
         run_swift(self, 'import Foundation\n' + '\n'.join([
             'class FakeApp { var warmStops = 0, speechStops = 0; func unwarm() { warmStops += 1 }; func shush() { speechStops += 1 } }',

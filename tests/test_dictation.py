@@ -18,10 +18,10 @@ ROOT = Path(__file__).resolve().parents[1]
 class DictationCleanupTests(unittest.TestCase):
     def test_cleanup_chunks_without_truncating_and_uses_cheapest(self):
         sys.path.insert(0, str(ROOT))
-        import atticus
-        with patch.object(atticus, 'relevant_rules', return_value='Spell my name Saarth.'), \
-             patch.object(atticus, 'meeting_call', return_value=('<cleaned>Clean text.</cleaned>', {})) as call:
-            cleaned = atticus.dictate_cleanup('um Clean text. ' + 'x' * 7000)
+        import joeylistens
+        with patch.object(joeylistens, 'relevant_rules', return_value='Spell my name Saarth.'), \
+             patch.object(joeylistens, 'meeting_call', return_value=('<cleaned>Clean text.</cleaned>', {})) as call:
+            cleaned = joeylistens.dictate_cleanup('um Clean text. ' + 'x' * 7000)
         self.assertTrue(cleaned.startswith('Clean text. '))
         self.assertNotIn('\n', cleaned)
         self.assertTrue(cleaned.endswith('x' * 1000))
@@ -32,55 +32,55 @@ class DictationCleanupTests(unittest.TestCase):
             self.assertIn('Spell my name Saarth.', args[1])
             self.assertLessEqual(len(args[1]), 7100)
         paragraph = 'a ' * 3000 + '\n\n' + 'b ' * 3000
-        with patch.object(atticus, 'client', return_value='pi'):
-            self.assertEqual(atticus.dictate_cleanup(paragraph), paragraph.replace(' \n\n', '\n\n').strip())
-        with patch.object(atticus, 'meeting_call') as empty:
-            self.assertEqual(atticus.dictate_cleanup('   '), '')
+        with patch.object(joeylistens, 'client', return_value='pi'):
+            self.assertEqual(joeylistens.dictate_cleanup(paragraph), paragraph.replace(' \n\n', '\n\n').strip())
+        with patch.object(joeylistens, 'meeting_call') as empty:
+            self.assertEqual(joeylistens.dictate_cleanup('   '), '')
             empty.assert_not_called()
 
     def test_cleanup_failure_keeps_all_text_and_removes_fillers_locally(self):
-        import atticus
+        import joeylistens
         source = 'I um need this. ' + ('word ' * 1400) + 'Uh, final words.'
-        with patch.object(atticus, 'client', return_value='claude'), \
-             patch.object(atticus, 'relevant_rules', return_value=''), \
-             patch.object(atticus, 'meeting_call', side_effect=RuntimeError('offline')):
-            cleaned = atticus.dictate_cleanup(source)
+        with patch.object(joeylistens, 'client', return_value='claude'), \
+             patch.object(joeylistens, 'relevant_rules', return_value=''), \
+             patch.object(joeylistens, 'meeting_call', side_effect=RuntimeError('offline')):
+            cleaned = joeylistens.dictate_cleanup(source)
         self.assertIn('final words.', cleaned)
         self.assertNotRegex(cleaned.lower(), r'\b(?:um|uh)\b')
         self.assertGreater(len(cleaned), 6000)
 
     def test_cleanup_accepts_small_grammar_and_saved_spelling_edits(self):
-        import atticus
-        self.assertEqual(atticus.dictate_result('he go to school', '<cleaned>He goes to school.</cleaned>'), 'He goes to school.')
-        with patch.object(atticus, 'relevant_rules', return_value='Spell my name Saarth.'), \
-             patch.object(atticus, 'meeting_call', return_value=('<cleaned>My name is Saarth.</cleaned>', {})):
-            self.assertEqual(atticus.dictate_cleanup('My name is Sarth.'), 'My name is Saarth.')
+        import joeylistens
+        self.assertEqual(joeylistens.dictate_result('he go to school', '<cleaned>He goes to school.</cleaned>'), 'He goes to school.')
+        with patch.object(joeylistens, 'relevant_rules', return_value='Spell my name Saarth.'), \
+             patch.object(joeylistens, 'meeting_call', return_value=('<cleaned>My name is Saarth.</cleaned>', {})):
+            self.assertEqual(joeylistens.dictate_cleanup('My name is Sarth.'), 'My name is Saarth.')
 
     def test_hint_scan_is_bounded_at_the_largest_dictionary(self):
-        import atticus
+        import joeylistens
         words = ['s' + ''.join(chr(98 + i // 26 % 20) + chr(98 + i % 20) for _ in range(4)) for i in range(500)]
         text = ' '.join(f'sapphire{i}' for i in range(400))
         started = time.monotonic()
-        atticus.dictate_hints(text, words)
+        joeylistens.dictate_hints(text, words)
         self.assertLess(time.monotonic() - started, .25)
 
     def test_cleanup_rejects_scattered_extracts_but_keeps_one_restart(self):
-        import atticus
+        import joeylistens
         source = 'We should send the complete release report to everyone on the team before lunch today.'
         extract = '<cleaned>Send the report to the team.</cleaned>'
-        self.assertEqual(atticus.dictate_result(source, extract), source)
-        self.assertEqual(atticus.dictate_result(source, '<cleaned>Send the report to the team today.</cleaned>'), source)
+        self.assertEqual(joeylistens.dictate_result(source, extract), source)
+        self.assertEqual(joeylistens.dictate_result(source, '<cleaned>Send the report to the team today.</cleaned>'), source)
         retries = 'So, yeah, could you release it by this window? Um, Can you read you see by this Wednesday? We know, um, this Friday, actually. Um, and then we can get working on deployment.'
         fixed = 'Could you release it by this Friday? And then we can get working on deployment.'
-        self.assertEqual(atticus.dictate_result(retries, f'<cleaned>{fixed}</cleaned>'), fixed)
+        self.assertEqual(joeylistens.dictate_result(retries, f'<cleaned>{fixed}</cleaned>'), fixed)
         long = 'I tested the build this morning. It crashed twice when I opened settings, and the logs show a nil window. I want it fixed before Friday.'
-        self.assertEqual(atticus.dictate_result(long, '<cleaned>I tested the build this morning. I want it fixed before Friday.</cleaned>'), long)
+        self.assertEqual(joeylistens.dictate_result(long, '<cleaned>I tested the build this morning. I want it fixed before Friday.</cleaned>'), long)
         restart = 'Book the table for six, scratch that, book it for eight.'
-        self.assertEqual(atticus.dictate_result(restart, '<cleaned>Book the table for eight.</cleaned>'),
+        self.assertEqual(joeylistens.dictate_result(restart, '<cleaned>Book the table for eight.</cleaned>'),
                          'Book the table for eight.')
 
     def test_warmed_cleanup_ignores_malformed_stream_frames(self):
-        import atticus
+        import joeylistens
         result = json.dumps({'type': 'result', 'result': '<cleaned>I need this.</cleaned>'})
         process = type('Process', (), {
             'stdin': io.StringIO(),
@@ -88,35 +88,35 @@ class DictationCleanupTests(unittest.TestCase):
                             '{"type":"stream_event","event":{"type":"content_block_delta","delta":{"text":null}}}\n',
                             result + '\n'])
         })()
-        self.assertEqual(atticus.dictate_warmed(process, 'I um need this.', ''), 'I need this.')
+        self.assertEqual(joeylistens.dictate_warmed(process, 'I um need this.', ''), 'I need this.')
 
     def test_non_claude_cleanup_falls_back_without_starting_claude(self):
-        import atticus
-        with patch.object(atticus, 'client', return_value='pi'), patch.object(atticus, 'meeting_call') as call:
-            self.assertEqual(atticus.dictate_cleanup('Um, keep every word.'), 'keep every word.')
+        import joeylistens
+        with patch.object(joeylistens, 'client', return_value='pi'), patch.object(joeylistens, 'meeting_call') as call:
+            self.assertEqual(joeylistens.dictate_cleanup('Um, keep every word.'), 'keep every word.')
         call.assert_not_called()
-        with patch.object(atticus, 'client', return_value='pi'), patch.object(atticus, 'meeting_process') as process, \
+        with patch.object(joeylistens, 'client', return_value='pi'), patch.object(joeylistens, 'meeting_process') as process, \
              patch('sys.stdin', io.StringIO('Um, keep every word.')), patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.dictate_cleanup_wait()
+            joeylistens.dictate_cleanup_wait()
         process.assert_not_called()
         self.assertEqual(out.getvalue(), 'keep every word.\n')
 
     def test_short_dictation_skips_ai_and_cursor_text_reaches_cleanup(self):
-        import atticus
-        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'meeting_call') as call:
-            self.assertEqual(atticus.dictate_cleanup('Um, okay'), 'okay')
+        import joeylistens
+        with patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'meeting_call') as call:
+            self.assertEqual(joeylistens.dictate_cleanup('Um, okay'), 'okay')
         call.assert_not_called()
-        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'meeting_process'), \
-             patch.object(atticus, 'stop_claude'), patch.object(atticus, 'dictate_warmed') as warmed, \
+        with patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'meeting_process'), \
+             patch.object(joeylistens, 'stop_claude'), patch.object(joeylistens, 'dictate_warmed') as warmed, \
              patch('sys.stdin', io.StringIO('Notes from Saarth\0uh I')), patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.dictate_cleanup_wait()
+            joeylistens.dictate_cleanup_wait()
         warmed.assert_not_called()
         self.assertEqual(out.getvalue(), 'I\n')
-        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'meeting_process'), \
-             patch.object(atticus, 'stop_claude'), patch.object(atticus, 'relevant_rules', return_value=''), \
-             patch.object(atticus, 'dictate_warmed', return_value='Tell Saarth hi.') as warmed, \
+        with patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'meeting_process'), \
+             patch.object(joeylistens, 'stop_claude'), patch.object(joeylistens, 'relevant_rules', return_value=''), \
+             patch.object(joeylistens, 'dictate_warmed', return_value='Tell Saarth hi.') as warmed, \
              patch('sys.stdin', io.StringIO('Notes from Saarth\0tell sarth hi')), patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.dictate_cleanup_wait()
+            joeylistens.dictate_cleanup_wait()
         self.assertEqual(out.getvalue(), 'Tell Saarth hi.\n')
         _, text, corrections, hints = warmed.call_args.args
         self.assertEqual(text, 'tell sarth hi')
@@ -124,16 +124,16 @@ class DictationCleanupTests(unittest.TestCase):
         self.assertEqual(hints, {})
 
     def test_cleanup_start_failure_still_returns_local_cleanup(self):
-        import atticus
-        with patch.object(atticus, 'client', return_value='claude'), \
-             patch.object(atticus, 'meeting_process', side_effect=OSError('missing')), \
+        import joeylistens
+        with patch.object(joeylistens, 'client', return_value='claude'), \
+             patch.object(joeylistens, 'meeting_process', side_effect=OSError('missing')), \
              patch('sys.stdin', io.StringIO('I um need uh every word.')), \
              patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.dictate_cleanup_wait()
+            joeylistens.dictate_cleanup_wait()
         self.assertEqual(out.getvalue(), 'I need every word.\n')
 
     def test_warmed_cleanup_deadline_starts_before_hint_work(self):
-        import atticus
+        import joeylistens
         started = []
         class Timer:
             daemon = False
@@ -143,18 +143,18 @@ class DictationCleanupTests(unittest.TestCase):
         def hints(*_):
             self.assertTrue(started)
             return {}
-        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus, 'meeting_process'), \
-             patch.object(atticus, 'stop_claude'), patch.object(atticus.threading, 'Timer', Timer), \
-             patch.object(atticus, 'dictate_hints', side_effect=hints), patch.object(atticus, 'dictate_warmed', return_value='Keep every word.'), \
+        with patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens, 'meeting_process'), \
+             patch.object(joeylistens, 'stop_claude'), patch.object(joeylistens.threading, 'Timer', Timer), \
+             patch.object(joeylistens, 'dictate_hints', side_effect=hints), patch.object(joeylistens, 'dictate_warmed', return_value='Keep every word.'), \
              patch('sys.stdin', io.StringIO('keep every word')), patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.dictate_cleanup_wait()
+            joeylistens.dictate_cleanup_wait()
         self.assertEqual(out.getvalue(), 'Keep every word.\n')
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'macOS Swift regression')
 class DictationNativeTests(unittest.TestCase):
     def test_long_dictation_rollover_stitches_overlap_without_doubling(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         helper = source[source.index('func stitchTranscript'):source.index('final class SpeechInputs')]
         swift = 'import Foundation\n' + helper + r'''
 precondition(stitchTranscript("We should ship the release today", "the release today before lunch") == "We should ship the release today before lunch")
@@ -179,7 +179,7 @@ print("heard fixes ok")
         self.assertIn('if !dictating && held > askRecordingLimit', timer)
 
     def test_verbatim_skips_ai_cleanup_uses_one_call_and_cancel_drops_result(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         start = source[source.index('    func start(dictate: Bool, quiet: Bool = false)'):source.index('    func heard(')]
         self.assertIn('if !dictate && (!replying || drawingReply) { unwarm(); warm = spawn() }', start)
         self.assertIn('if dictateCleanup { warmDictationCleanup() }', start)
@@ -266,7 +266,7 @@ print("dictation routing ok")
         self.assertIn('dictation routing ok', run_swift(self, swift, timeout=30))   # the hung-cleanup case waits out the 8 s fallback
 
     def test_selection_is_replaced_only_while_original_app_stays_front(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         method = source[source.index('    func insertDictation('):source.index('    func typed(')]
         swift = r'''import Foundation
 
@@ -336,15 +336,15 @@ print("dictation target safety ok")
         self.assertIn('dictation target safety ok', run_swift(self, swift))
 
     def test_delivery_retries_only_a_proven_failure_and_keeps_failed_text(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         apply = source[source.index('    func apply(_ draft:'):source.index('    var value:', source.index('    func apply(_ draft:'))]
         insert = source[source.index('    func dictationDeliveryFailed('):source.index('    func typed(')]
         self.assertEqual(apply.count('.post(tap: .cghidEventTap)'), 1)
-        self.assertEqual(apply.count('postToPid'), 1)   # one send, never both: per-process only while Atticus holds the keyboard
+        self.assertEqual(apply.count('postToPid'), 1)   # one send, never both: per-process only while JoeyListens holds the keyboard
         self.assertIn('if NSApp.keyWindow == nil { e.post(tap: .cghidEventTap) } else { e.postToPid(', apply)
         self.assertIn('Saved to History', insert)
         self.assertNotIn('NSPasteboard', insert)   # dictation never leaves its words on the clipboard
-        # Oct 21, 2026: a paste into an Electron chat box landed but its field read back unchanged, so Atticus said "Couldn't insert".
+        # Oct 21, 2026: a paste into an Electron chat box landed but its field read back unchanged, so JoeyListens said "Couldn't insert".
         swift = r'''import Foundation
 func IsSecureEventInputEnabled() -> Bool { false }
 struct AppRef: Equatable { let id: Int; var isTerminated: Bool { false }; var processIdentifier: Int32 { 1 }; func activate() {} }
@@ -399,7 +399,7 @@ print("single delivery fallback ok")
 
     def test_release_waits_for_final_words_on_the_accurate_model(self):
         # Oct 19, 2026: a 0.35 s dictation guard inserted volatile words ("I", "I saw some stuff like.") before the final result.
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         at = source.index('    func stop()', source.index('final class App'))
         stop = source[at:source.index('    func applyReplacement(')]
         guard = stop[stop.index('Finalizing can hang'):]
@@ -412,7 +412,7 @@ print("single delivery fallback ok")
 
     def test_speech_falls_back_to_dictation_transcriber_when_speech_transcriber_cannot_serve(self):
         # Nov 26, 2026: macOS 26.6 in the VM lists 0 SpeechTranscriber locales but 20 DictationTranscriber ones.
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         serves = source[source.index('func speechTranscriberServes('):source.index('\nfunc applySharing')]
         module = source[source.index('    var speechDictation = false'):source.index('    func prepareSpeech(')]
         swift = 'import Speech\nenum Prefs { static func str(_ k: String) -> String { "speech" } }\n' \
@@ -435,7 +435,7 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
 
     def test_whisper_feeds_raw_samples_and_skips_apple_speech(self):
         # Oct 28, 2026: AnalyzerInput traps inside Speech.framework on a plain 16 kHz Float32 buffer, so Whisper gets raw samples.
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         start = source[source.index('    func start(dictate: Bool'):source.index('    func heard(')]
         self.assertIn('dictate || Prefs.str("speechModel") == "whisper" ? [] : ["speech"]', start)
         self.assertLess(start.index('guard !whisper || Whisper.shared.ready'), start.index('listenID += 1'))
@@ -446,7 +446,7 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
         self.assertLess(prepare.index('Whisper.shared.warm(); return'), prepare.index('AssetInventory'))
 
     def test_whisper_results_from_an_old_listen_are_dropped(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         tick = source[source.index('    func whisperTick('):source.index('    func start(dictate: Bool')]
         self.assertIn('guard let self, self.whisperAsk == ask else { return }', tick)
         self.assertIn('if let r, !Whisper.echo(r, prompt: prompt), r.count * 2 >= (self.speechText[segment]?.live.count ?? 0)', tick)   # Nov 20: a short prompt echo ("and") never replaces the live words
@@ -458,7 +458,7 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
         self.assertLess(stop.index('if whisperListen'), stop.index('Finalizing can hang'))
 
     def test_whisper_release_keeps_recording_before_draining_and_finalizing(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         stop = source[source.index('    func stop()', source.index('final class App')):source.index('    func applyReplacement(')]
         self.assertIn('!whisperReleasing', stop)  # repeated key-up/timer stops cannot submit twice
         self.assertIn('whisperReleasing = whisperListen && !clickTalk && !toggleTalk', stop)
@@ -473,7 +473,7 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
         self.assertIn('engine.isRunning, !whisperReleasing else { return t.invalidate() }', start)
 
     def test_whisper_empty_final_keeps_live_words(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         final = source[source.index('    func whisperFinal('):source.index('    func start(dictate: Bool')]
         self.assertIn("let r = r.map { $0.count * 2 < live.count || $0.contains(\",\") && Whisper.echo($0, prompt: prompt) ? live : $0 }", final)  # empty or prompt-echo final keeps shown words
         self.assertLess(final.index('let r = r.map'), final.index('self.speechPiece('))
@@ -482,10 +482,10 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
         # Nov 21, 2026: the first live words were "App, open" (the hint prompt said back), or an old dictated word
         import shutil, subprocess, tempfile
         if not shutil.which('swift'): self.skipTest('no swift')
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         fn = source[source.index('    static func echo('):source.index('    static func wav(')]
         code = 'enum Whisper {\n' + fn + '}\n' + '''
-let p = "Atticus, Saarth, AppCleaner, App Store, Apps, Open Ledger, Safari"
+let p = "JoeyListens, Saarth, AppCleaner, App Store, Apps, Open Ledger, Safari"
 assert(Whisper.echo("App, open.", prompt: p))
 assert(Whisper.echo("Safari", prompt: p))
 assert(!Whisper.echo("open Safari and find tabs", prompt: p))
@@ -497,7 +497,7 @@ print("ok")
         self.assertEqual(out.stdout.strip(), 'ok', out.stderr)
 
     def test_whisper_settings_bridge(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         settings = source[source.index('final class SettingsWindow'):]
         for case in ['case "whisperDownload"', 'case "whisperCancel"', 'case "whisperDelete"', 'case "whisperInstall"']:
             self.assertIn(case, settings)
@@ -506,8 +506,8 @@ print("ok")
         self.assertIn('if k == "whisperModel" { Whisper.shared.restart()', settings)
 
     def test_fn_and_modifier_only_shortcuts_use_flags_events(self):
-        source = (ROOT / 'Atticus.swift').read_text()
-        helpers = source[source.index('let atticusFnKey'):source.index('func configuredHotkey')]
+        source = (ROOT / 'JoeyListens.swift').read_text()
+        helpers = source[source.index('let joeylistensFnKey'):source.index('func configuredHotkey')]
         recorder = source[source.index('    // "Change shortcut"'):source.index('    func done(', source.index('    // "Change shortcut"'))]
         registration_start = source.index('var specialGlobalHotkeys')
         registration = source[registration_start:source.index('\nregisterHotkey()', registration_start)]
@@ -517,7 +517,7 @@ print("ok")
         self.assertIn('addLocalMonitorForEvents', registration)
         swift = 'import Cocoa\nimport Carbon\n' + helpers + r'''
 let chord: NSEvent.ModifierFlags = [.function, .control]
-precondition(shortcutModifiers(chord) & atticusFnKey != 0)
+precondition(shortcutModifiers(chord) & joeylistensFnKey != 0)
 precondition(shortcutModifiers(chord) & controlKey != 0)
 precondition(shortcutModifierLabel(chord) == "fn⌃")
 print("fn modifier shortcut ok")
@@ -525,11 +525,11 @@ print("fn modifier shortcut ok")
         self.assertIn('fn modifier shortcut ok', run_swift(self, swift))
 
     def test_fn_alone_ignores_arrow_flags_and_yields_to_fn_key_chords(self):
-        source = (ROOT / 'Atticus.swift').read_text()
-        helpers = source[source.index('let atticusFnKey'):source.index('func configuredHotkey')]
+        source = (ROOT / 'JoeyListens.swift').read_text()
+        helpers = source[source.index('let joeylistensFnKey'):source.index('func configuredHotkey')]
         matcher = source[source.index('func specialHotkey'):source.index('func handleSpecialHotkeys')]
         swift = 'import Cocoa\nimport Carbon\n' + helpers + '\nvar specialGlobalHotkeys: Any?, specialLocalHotkeys: Any?, specialMainDown = false, specialDictateDown = false\n' + matcher + r'''
-let fn = (code: -2, mods: atticusFnKey, flags: NSEvent.ModifierFlags.function)
+let fn = (code: -2, mods: joeylistensFnKey, flags: NSEvent.ModifierFlags.function)
 func key(_ type: NSEvent.EventType, _ flags: NSEvent.ModifierFlags, _ code: UInt16) -> NSEvent {
     NSEvent.keyEvent(with: type, location: .zero, modifierFlags: flags, timestamp: 0, windowNumber: 0, context: nil,
                      characters: type == .flagsChanged ? "" : "x", charactersIgnoringModifiers: type == .flagsChanged ? "" : "x", isARepeat: false, keyCode: code)!
@@ -556,10 +556,10 @@ print("fn alone ok")
         self.assertIn('!toggleTalk', chord)
 
     def test_paste_borrows_the_clipboard_and_restores_every_type(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         helper = source[source.index('func borrowPasteboard'):source.index('struct TextSelection {')]
         swift = 'import Cocoa\n' + helper + r'''
-let pb = NSPasteboard(name: NSPasteboard.Name("atticus-test-" + UUID().uuidString)), custom = NSPasteboard.PasteboardType("com.example.private")
+let pb = NSPasteboard(name: NSPasteboard.Name("joeylistens-test-" + UUID().uuidString)), custom = NSPasteboard.PasteboardType("com.example.private")
 let transient = NSPasteboard.PasteboardType("org.nspasteboard.TransientType")
 func snapshot() -> [[String: Data]] { (pb.pasteboardItems ?? []).map { i in Dictionary(uniqueKeysWithValues: i.types.compactMap { t in i.data(forType: t).map { (t.rawValue, $0) } }) } }
 let a = NSPasteboardItem(); a.setString("user copy", forType: .string); a.setData(Data("{\\rtf1 user}".utf8), forType: .rtf); a.setData(Data([1, 2, 3]), forType: custom)
@@ -586,16 +586,16 @@ print("clipboard borrow ok")
             self.assertNotIn('clearContents', body)
 
     def test_globe_key_conflict_only_for_fn_alone(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         check = source[source.index('func globeKeyTaken()'):source.index('func transcriptKey(')]
         self.assertIn('"AppleFnUsageType"', check)
-        self.assertIn('h.code < 0, h.mods == atticusFnKey', check)
+        self.assertIn('h.code < 0, h.mods == joeylistensFnKey', check)
         self.assertIn('?? 1) != 0', check)   # unset is the system's own action, not Do Nothing
         self.assertIn('"globeTaken": globeKeyTaken()', source[source.index('    func push()', source.index('final class SettingsWindow')):])
         self.assertIn('case "globeKey"', source)
 
     def test_overlay_states_follow_release_done_fallback_fail_and_cancel(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         at = source.index('    func stop()', source.index('final class App'))
         release = next(l for l in source[at:source.index('    func applyReplacement(')].splitlines() if 'js("finishing"' in l)
         self.assertIn('cue("soundRelease")', release)   # a sound when the key lets go and cleanup starts
@@ -668,7 +668,7 @@ precondition(off.words == ["history off"] && fallback.words.isEmpty, "unsaved wo
 Prefs.on = ["dictateHistory"]; pasteHotkeyRegistered = false   // another app (Willow Voice) holds ⌃⌘V
 let taken = Harness(); taken.dictateSelection = Target(user); NSWorkspace.shared.frontmostApplication = AppRef(); taken.insertDictation("raw words")
 NSWorkspace.shared.frontmostApplication = user
-precondition(taken.log == ["dictated Couldn’t insert. Saved to History. false"] && saved == ["raw words"], "a shortcut Atticus does not own was offered: \(taken.log)")
+precondition(taken.log == ["dictated Couldn’t insert. Saved to History. false"] && saved == ["raw words"], "a shortcut JoeyListens does not own was offered: \(taken.log)")
 pasteHotkeyRegistered = true
 let late = Target(user); late.deferred = true
 let cancelled = Harness(); cancelled.dictateSelection = late; cancelled.release(); cancelled.insertDictation("never"); cancelled.cancel(); late.pending?()
@@ -680,7 +680,7 @@ print("dictation states ok")
 
     def test_pill_over_a_box_that_must_stay_gives_the_box_back(self):
         # A pinned, placed or drawing-holding box blocked hide(), so the pill sat on its green check and hid the answer.
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         hide = source[source.index('    func hide(after s: Double)'):source.index('    func defaultKey(')]
         clickout = source.split('NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown])', 1)[1].split('var grab:', 1)[0]
         self.assertIn('!handsFree', clickout)
@@ -709,10 +709,10 @@ let hover = Harness(); hover.pinned = true; hover.hovering = true; hover.hide(af
 precondition(hover.log.isEmpty, "a hovered pill changed: \(hover.log)")
 let box = Harness(); box.pillOn = false; box.pinned = true; box.hide(after: 0); settle()
 precondition(box.log.isEmpty, "a pinned box changed: \(box.log)")
-for words in ["Atticus", "HEY ATTICUS!", "hello, Atticus, help", "atticus’s"] { precondition(Harness.hasWakeWord(words), words) }
-for words in ["hey", "attic", "atticuses", "xatticus", "atticus2", "éatticus", "atticus_foo"] { precondition(!Harness.hasWakeWord(words), words) }
+for words in ["JoeyListens", "HEY JOEYLISTENS!", "hello, JoeyListens, help", "joeylistens’s"] { precondition(Harness.hasWakeWord(words), words) }
+for words in ["hey", "attic", "joeylistenses", "xjoeylistens", "joeylistens2", "éjoeylistens", "joeylistens_foo"] { precondition(!Harness.hasWakeWord(words), words) }
 for words in ["hey Jarvis", "JARVIS!"] { precondition(Harness.hasWakeWord(words, word: "jarvis"), words) }
-for words in ["Atticus", "jarvisx"] { precondition(!Harness.hasWakeWord(words, word: "jarvis"), words) }
+for words in ["JoeyListens", "jarvisx"] { precondition(!Harness.hasWakeWord(words, word: "jarvis"), words) }
 precondition(Harness.hasWakeWord("ok hey computer now", word: "hey computer") && !Harness.hasWakeWord("heyxcomputer", word: "hey.computer"), "phrases match as plain text")
 print("pill gives the box back")
 '''
@@ -778,7 +778,7 @@ if (!answer.classList.contains('old')) process.exit(console.error('a real ask no
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_pill_morphs_with_transform_and_opacity_and_cross_fades_under_reduce_motion(self):
-        page, source = self.page, (ROOT / 'Atticus.swift').read_text()
+        page, source = self.page, (ROOT / 'JoeyListens.swift').read_text()
         for name, props in (('morph', {'opacity', 'transform'}), ('fade', {'opacity'})):
             frames = re.search(r'@keyframes ' + name + r' \{(.*?)\}\s*\}?\n', page, re.S).group(1)
             self.assertEqual(set(re.findall(r'([a-z-]+):', frames)), props, name)
@@ -804,7 +804,7 @@ if (!answer.classList.contains('old')) process.exit(console.error('a real ask no
     def test_pill_is_sized_by_the_page_and_shows_no_transcript_or_divider(self):
         # Oct 20, 2026: the pill had empty space between the wave and the lock, live words, and a line at finish
         # (the thread's .turn + .turn divider on a later dictation, and a shimmer swept across the words).
-        page, source = self.page, (ROOT / 'Atticus.swift').read_text()
+        page, source = self.page, (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn("document.body.classList.contains('dictate') ? [card.offsetWidth, card.offsetHeight] : card.offsetHeight", page)
         card = re.search(r'body\.dictate #card \{(.*?)\}', page).group(1)
         self.assertIn('width: max-content', card)

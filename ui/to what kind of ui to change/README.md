@@ -1,4 +1,4 @@
-# Things to change: Atticus (HeyJoey) in One-Bit Desktop
+# Things to change: JoeyListens (JoeyListens) in One-Bit Desktop
 
 This folder is a plan, not code. Nothing in the app changes until the work below is done on its own branch.
 
@@ -46,7 +46,7 @@ Every surface the user can see is listed here, with the sheet that covers it:
 
 ### Today
 - `ui/tokens.css` holds about 60 palette channels (`--blue-rgb`, `--sky-rgb`, `--glow-rgb`...) and the semantic tokens (`--fg`, `--fg2`, `--card`, `--line`, `--accent`, `--glow`...), with a light set and a `prefers-color-scheme: dark` set.
-- `loadPage` (Atticus.swift:1120) pastes the file into every page at the `/*TOKENS*/` marker.
+- `loadPage` (JoeyListens.swift:1120) pastes the file into every page at the `/*TOKENS*/` marker.
 - The overlay pages (`ui.html`, `agents.html`, `meeting.html`) are always dark and map their own `--fg`, `--card`... in their `:root`.
 - `tests/test_design_ratchet.py` lets the count of raw colour literals in `ui/*.html` only go down (baseline 39).
 
@@ -71,7 +71,7 @@ Every surface the user can see is listed here, with the sheet that covers it:
 
 ### The font
 - Bundle **VT323** (SIL Open Font License 1.1). Put `OFL.txt` in `licenses/` next to `Plip.txt`.
-- Pages are loaded with `loadHTMLString(..., baseURL: nil)` (Atticus.swift:1127), so a page cannot fetch a font file by URL. Two options:
+- Pages are loaded with `loadHTMLString(..., baseURL: nil)` (JoeyListens.swift:1127), so a page cannot fetch a font file by URL. Two options:
   1. Inline it: a `@font-face` with a base64 subset in `tokens.css` (about 46 KB for Latin, which is what these sheets use).
   2. Register it once in Swift with `CTFontManagerRegisterFontsForURL` from `Contents/Resources`, and use `font-family: "VT323"` in CSS. This also makes it available to native views. **Recommended**, because the Swift views need it too.
 - `build.sh:26` copies `ui/*.html ui/*.js ui/*.css` only. Add a line to copy the font into `Contents/Resources`. (This folder, `ui/things-to-change/`, is not copied, so it never ships.)
@@ -89,12 +89,12 @@ Every surface the user can see is listed here, with the sheet that covers it:
 ![The answer box today and in One-Bit](02-answer-box.svg)
 
 ### Today
-- Native glass: `NSVisualEffectView`, `.hudWindow`, forced dark, 18px corners with a mask image (Atticus.swift:4324 to 4330), plus a tint view.
+- Native glass: `NSVisualEffectView`, `.hudWindow`, forced dark, 18px corners with a mask image (JoeyListens.swift:4324 to 4330), plus a tint view.
 - Inside, `#card` holds `#head` (the orb canvas, `#status`, `#agents-pill`, `#mode` "Full access", `#fold`, `#x`), `#updated`, `#dictwave`, `#thread`, `#lock`, `#check`, `#pointbar`, `#comp` and `#modewhy` (ui.html:459 to 471).
 - Asks are blue bubbles with 16/16/5/16 corners. Steps are 5px round dots. Font is `-apple-system` 13px.
 
 ### Change (numbers match the sheet)
-1. **Window.** Remove the glass, mask and tint in Swift. Make the panel opaque white, square, with a 1px black border and a 2px black shadow drawn in CSS (turn off the native `hasShadow`, which is soft). Draw a 22px striped title bar in HTML with the title "Atticus" (later "HeyJoey") in the middle, the close box on the left (was `#x` on the right) and the fold box on the right (was `#fold`). The title bar is also the drag handle.
+1. **Window.** Remove the glass, mask and tint in Swift. Make the panel opaque white, square, with a 1px black border and a 2px black shadow drawn in CSS (turn off the native `hasShadow`, which is soft). Draw a 22px striped title bar in HTML with the title "JoeyListens" (later "JoeyListens") in the middle, the close box on the left (was `#x` on the right) and the fold box on the right (was `#fold`). The title bar is also the drag handle.
 2. **Status.** The orb becomes an 8-square busy ring: eight small squares round a circle, one filled square walking round in steps. `orbs.js` (1152 lines) is replaced by a much smaller pixel version that keeps the same states: breathing, listening, thinking, done.
 3. **Mode.** `#mode` becomes a tag: white with a 1px border for Safe mode, solid black with white text for Full access. `#agents-pill` becomes an outlined tag "1 agent".
 4. **Ask bubbles.** `.q` loses the blue fill and odd corners. It becomes a white box, 1px border, 2px hard shadow, right aligned.
@@ -130,14 +130,14 @@ Rules: no blur, no glow, no colour. Animations use `steps()` or SVG `calcMode="d
 ![Screen drawings](04-screen-drawings.svg)
 
 ### Today
-- `DrawingView` (Atticus.swift:1465) draws the `[DRAW:…]` shapes over any app.
-- Colours come from a map at Atticus.swift:1942: red, blue, green, yellow and white become system colours.
-- Text is written in Noteworthy-Bold (Atticus.swift:1946), with STIX for maths symbols.
-- The prompt in `atticus.py` gives the colours meaning: green is right, red is a mistake, yellow is look here, white is axes, blue is everything else.
-- Fills are translucent tints. `DrawingCalloutView` (Atticus.swift:1762) is a dark card with a notch and Back/Next.
+- `DrawingView` (JoeyListens.swift:1465) draws the `[DRAW:…]` shapes over any app.
+- Colours come from a map at JoeyListens.swift:1942: red, blue, green, yellow and white become system colours.
+- Text is written in Noteworthy-Bold (JoeyListens.swift:1946), with STIX for maths symbols.
+- The prompt in `joeylistens.py` gives the colours meaning: green is right, red is a mistake, yellow is look here, white is axes, blue is everything else.
+- Fills are translucent tints. `DrawingCalloutView` (JoeyListens.swift:1762) is a dark card with a notch and Back/Next.
 
 ### Change
-Keep the five colour words in the prompt, so `atticus.py` does not change and old drawings still work. Change only how Swift draws them:
+Keep the five colour words in the prompt, so `joeylistens.py` does not change and old drawings still work. Change only how Swift draws them:
 
 | Colour | Means | One-Bit stroke | Fill |
 |---|---|---|---|
@@ -157,13 +157,13 @@ Keep the five colour words in the prompt, so `atticus.py` does not change and ol
 
 ---
 
-## 6. The menu bar (Swift: `MenuBar`, Atticus.swift:7488)
+## 6. The menu bar (Swift: `MenuBar`, JoeyListens.swift:7488)
 
 ![Menu bar](05-menu-bar.svg)
 
 ### Today
-- The status item uses the SF Symbol `waveform` (Atticus.swift:7492). "Ask Atticus" in the menu uses it too (Atticus.swift:7516).
-- The menu is a native `NSMenu`. Its first line reads "Atticus is paused" or "Hold {keys} and talk". Items include Ask Atticus, Paste Last Dictation, Dictation History…, Agents…, Meeting Copilot…, Pause/Resume Atticus, Settings…, Report Feedback… and Quit Atticus.
+- The status item uses the SF Symbol `waveform` (JoeyListens.swift:7492). "Ask JoeyListens" in the menu uses it too (JoeyListens.swift:7516).
+- The menu is a native `NSMenu`. Its first line reads "JoeyListens is paused" or "Hold {keys} and talk". Items include Ask JoeyListens, Paste Last Dictation, Dictation History…, Agents…, Meeting Copilot…, Pause/Resume JoeyListens, Settings…, Report Feedback… and Quit JoeyListens.
 
 ### Change
 - Replace the symbol with the 16 x 14 pixel icon in this folder. Export PNGs at @1x (16 x 14) and @2x (32 x 28), set `isTemplate = true`, no anti-aliasing. macOS then paints it black on a light menu bar and white on a dark one by itself.
@@ -182,10 +182,10 @@ Keep the five colour words in the prompt, so `atticus.py` does not change and ol
 
 ![Other windows](06-other-windows.svg)
 
-### Settings (`ui/settings.html`, window at Atticus.swift:7706)
+### Settings (`ui/settings.html`, window at JoeyListens.swift:7706)
 - Today: under-window glass behind a web view; a sidebar `<nav>` with coloured `.ni` icons; groups of `.row`s with `.sw` switches and `.seg` segmented controls; follows light and dark.
 - Change:
-  - Remove the glass (`NSVisualEffectView` at Atticus.swift:7712). Opaque white window.
+  - Remove the glass (`NSVisualEffectView` at JoeyListens.swift:7712). Opaque white window.
   - Draw the striped title bar in HTML: the native title bar is already transparent and hidden, so keep the traffic lights hidden and draw a close box and zoom box instead, or keep the native buttons over the stripes (decide in step 1 of the order below).
   - Sidebar rows: pixel icon in a small square plus the name; the selected row is inverted.
   - Groups are 1px boxes with dotted row dividers.
@@ -194,32 +194,32 @@ Keep the five colour words in the prompt, so `atticus.py` does not change and ol
   - `.btn` becomes the rounded One-Bit button; the main action on a page gets the thick ring.
   - The settings rows shown on the sheet are an example of the look, not the exact list on that page.
   - Usage and Memory pages: stats in large VT323 numbers, bars as 50% dither fills.
-  - The "Atticus" about page: the pixel face instead of the colour app icon.
+  - The "JoeyListens" about page: the pixel face instead of the colour app icon.
 
-### Setup (`ui/onboarding.html`, window at Atticus.swift:6638)
-- Remove the glass (Atticus.swift:6644). "Meet Atticus" becomes the window title in the stripes.
+### Setup (`ui/onboarding.html`, window at JoeyListens.swift:6638)
+- Remove the glass (JoeyListens.swift:6644). "Meet JoeyListens" becomes the window title in the stripes.
 - The pixel face sits above "Pick an AI".
 - `.opt` choices (Claude, Codex, Devin, Pi, Custom server) become boxed rows with round radio buttons; the picked row gets a 2px border.
 - "Get Started" and "Continue" are default buttons; "Skip Setup" is an underlined text button.
 - Permission rows ("Allow") use the same boxed rows and plain buttons.
 
-### Agent shelf (`ShelfPanel`, Atticus.swift:6076, and `ui/agents.html`)
+### Agent shelf (`ShelfPanel`, JoeyListens.swift:6076, and `ui/agents.html`)
 - Glass chips become white cards with a 1px border and 2px shadow. Running agents show the busy ring; finished ones a tick box.
 - The Agents page uses the same window, groups and buttons as settings.
 
-### Meeting Copilot (`ui/meeting.html`, panel at Atticus.swift:8450)
-- Remove the hudWindow glass and 18px corners (Atticus.swift:8457 to 8458). One-Bit window with the title in the stripes.
+### Meeting Copilot (`ui/meeting.html`, panel at JoeyListens.swift:8450)
+- Remove the hudWindow glass and 18px corners (JoeyListens.swift:8457 to 8458). One-Bit window with the title in the stripes.
 - The header orb becomes the barber-pole strip while listening and the busy ring while preparing. Pause is a plain button with two bars; End is an inverted button.
 - The minimized "pillow" (`#pillow`) becomes the same pill as dictation.
 - Suggestions are quiet grey under the transcript line they answer.
 
-### Notice (Atticus.swift:7136 to 7141)
+### Notice (JoeyListens.swift:7136 to 7141)
 - Keep the 72px height and position. Remove the glass. White box, 1px border, 2px shadow, pixel face on the left, a title line and a quiet second line.
 
 ### Other glass and gradients to remove
-- Radial orb disc and glow gradients: Atticus.swift:2982, 3574 and 6333.
-- The faint-to-full ink gradient on the pointer line: Atticus.swift:7347. Becomes a solid haloed line.
-- The guide `hudWindow` glass: Atticus.swift:6363.
+- Radial orb disc and glow gradients: JoeyListens.swift:2982, 3574 and 6333.
+- The faint-to-full ink gradient on the pointer line: JoeyListens.swift:7347. Becomes a solid haloed line.
+- The guide `hudWindow` glass: JoeyListens.swift:6363.
 
 ---
 
@@ -246,7 +246,7 @@ Each step leaves the app working, so it can stop after any step.
 8. **Tests and screenshots.** Re-shoot, compare with these sheets, lower the ratchet baseline.
 9. **Later, separately:** Option B menu, if wanted.
 
-The rename from Atticus to HeyJoey (window titles, menu items, "Ask Atticus…", "Meet Atticus") is a separate change. It touches the same strings, so doing it right after step 8 avoids two rounds of screenshots.
+The rename from JoeyListens to JoeyListens (window titles, menu items, "Ask JoeyListens…", "Meet JoeyListens") is a separate change. It touches the same strings, so doing it right after step 8 avoids two rounds of screenshots.
 
 ---
 

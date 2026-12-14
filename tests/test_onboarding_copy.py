@@ -22,7 +22,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn("['improve', 'tip', 'done'].includes(cur) ? post({ do: 'done' }) : go('improve')", self.page)   # improve, tip and done still show; done says what is missing
         self.assertIn("$('skip').hidden = false;", self.page)
         self.assertIn("cur === 'done' ? post({ do: 'done' })", self.page)
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('if b["do"] == "done" { return finish() }', swift)
         finish = swift.split('    func finish() {', 1)[1].split('    func windowWillClose', 1)[0]
         self.assertIn('set(true, forKey: "onboarded")', finish)
@@ -35,21 +35,21 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('const pages = ' + repr(order).replace('"', "'") + ';', self.page)
         self.assertNotIn('data-k="improve"', self.page)
         self.assertIn("post({ do: 'set', k: 'improve', v: String(value) })", self.page)
-        self.assertIn('"dictateHotkeyLabel": Prefs.str("dictateHotkeyLabel")', (ROOT / 'Atticus.swift').read_text())
-        handler = (ROOT / 'Atticus.swift').read_text().split('if b["do"] == "set" {', 1)[1].split('            return\n        }', 1)[0]
-        self.assertIn('if b["k"] == "improve" { Atticus.settings.apply("improve", b["v"] == "true")', handler)   # setup sets only failure reports and the work model
-        self.assertIn('if b["k"] == "model", let v = b["v"], ["sonnet", "opus"].contains(v) { Atticus.settings.apply("model", v)', handler)
-        self.assertEqual(handler.count('Atticus.settings.apply('), 2)
+        self.assertIn('"dictateHotkeyLabel": Prefs.str("dictateHotkeyLabel")', (ROOT / 'JoeyListens.swift').read_text())
+        handler = (ROOT / 'JoeyListens.swift').read_text().split('if b["do"] == "set" {', 1)[1].split('            return\n        }', 1)[0]
+        self.assertIn('if b["k"] == "improve" { JoeyListens.settings.apply("improve", b["v"] == "true")', handler)   # setup sets only failure reports and the work model
+        self.assertIn('if b["k"] == "model", let v = b["v"], ["sonnet", "opus"].contains(v) { JoeyListens.settings.apply("model", v)', handler)
+        self.assertEqual(handler.count('JoeyListens.settings.apply('), 2)
 
     def test_welcome_uses_original_shortcut_gesture_and_only_system_events_is_asked_in_setup(self):
         self.assertIn('id="welcome-talk">Hold the shortcut, speak, release to send.', self.page)
         self.assertIn('id="welkeys"', self.page)
         self.assertIn('id="start">Get Started', self.page)
         self.assertIn("['auto', 'System Events', 'Controls your apps for you.'", self.page)   # System Events is asked here; other apps when first used
-        self.assertIn('"auto": "automation"][b["id"] ?? ""]', (ROOT / 'Atticus.swift').read_text())
-        self.assertIn('request(need, app: need == "automation" ? "System Events" : "", settingsOnRefusal: true,', (ROOT / 'Atticus.swift').read_text())
+        self.assertIn('"auto": "automation"][b["id"] ?? ""]', (ROOT / 'JoeyListens.swift').read_text())
+        self.assertIn('request(need, app: need == "automation" ? "System Events" : "", settingsOnRefusal: true,', (ROOT / 'JoeyListens.swift').read_text())
         self.assertIn('P.every(([k]) => last[k])', self.page)
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('AEDeterminePermissionToAutomateTarget(&d, typeWildCard, typeWildCard, ask)', swift)
         self.assertIn('check(id, ask: true)', swift)
         self.assertIn('Apps.allow([id]) { _, s in granted = s == "allowed" }', swift)   # opens a closed app hidden so macOS can ask
@@ -57,19 +57,19 @@ class OnboardingMatchesAppTests(unittest.TestCase):
     def test_restored_copy_is_translated_in_every_language(self):
         source = (ROOT / 'ui/i18n.js').read_text()
         maps = json.loads(source.split('  const maps = ')[1].split(';\n  let language')[0])
-        strings = ['Get Started', 'Optional', 'Help make Atticus better', 'Only what failed', 'Anonymous', 'Cleaned first',
-                   'Not Now', 'Help Improve', 'Atticus is free and open source', 'Leave a Tip', 'Next',
+        strings = ['Get Started', 'Optional', 'Help make JoeyListens better', 'Only what failed', 'Anonymous', 'Cleaned first',
+                   'Not Now', 'Help Improve', 'JoeyListens is free and open source', 'Leave a Tip', 'Next',
                    'Set up Mac access', 'Screen & System Audio Recording', 'Mac access is ready.',
                    'Dictation practice', 'Try dictating here', 'Automatically minimize the box',
-                   'Go use Atticus.', 'Be great.', 'Start Using Atticus', 'Report feedback ↗',
+                   'Go use JoeyListens.', 'Be great.', 'Start Using JoeyListens', 'Report feedback ↗',
                    'Hold the shortcut anywhere.', 'Press the shortcut anywhere.', 'AI is ready',
                    'Press the shortcut, speak, press again to send. Your Mac does the rest.', '“Convert this JPEG to PNG”',
-                   'Allow Atticus to hear you, see your screen and control your Mac.', 'Hears you while you hold the shortcut.', 'Turns your words into text.', 'Controls your apps for you.',
-                   'Try', '“Hey Atticus, what’s up?”', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
-                   'When a task fails, Atticus can tell its maker what went wrong, so the next version gets it right.', 'You can change this anytime.',
-                   'What you asked, the steps Atticus took, and why it didn’t work.', 'A random ID. Never your name, your screen, your files or passwords.',
+                   'Allow JoeyListens to hear you, see your screen and control your Mac.', 'Hears you while you hold the shortcut.', 'Turns your words into text.', 'Controls your apps for you.',
+                   'Try', '“Hey JoeyListens, what’s up?”', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
+                   'When a task fails, JoeyListens can tell its maker what went wrong, so the next version gets it right.', 'You can change this anytime.',
+                   'What you asked, the steps JoeyListens took, and why it didn’t work.', 'A random ID. Never your name, your screen, your files or passwords.',
                    'Emails, numbers, file paths and anything typed for you are removed before it leaves your Mac.',
-                   'It’s on. You can turn it off in Settings → Meetings.', 'Pick a work model', 'Atticus uses it for bigger asks.', 'Asked', '“Teach me the Pythagorean theorem.”',
+                   'It’s on. You can turn it off in Settings → Meetings.', 'Pick a work model', 'JoeyListens uses it for bigger asks.', 'Asked', '“Teach me the Pythagorean theorem.”',
                    'Quick, clear answers.', 'More detail, more steps.', 'Lighter on your plan', 'About 2× more of your plan',
                    'The two small squares add up to the big one.', '✎ Draws the triangle', '✎ Draws all three squares',
                    '9 + 16 = 25: the squares on the short sides fill the one on the long side.']
@@ -78,7 +78,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
                 self.assertTrue(translations.get(text), f'{language}: {text}')
 
     def test_show_me_how_is_built_from_the_real_box_and_trail(self):
-        box, swift = (ROOT / 'ui/ui.html').read_text(), (ROOT / 'Atticus.swift').read_text()
+        box, swift = (ROOT / 'ui/ui.html').read_text(), (ROOT / 'JoeyListens.swift').read_text()
         # One-Bit Desktop replaced the glass box (sizes, tint, 18 pt corners); the loop's pen and trail still match the app's
         self.assertIn('class="flip"', box)
         self.assertIn('(edgeFill, edge, contrast ? 0.6 : 0.3), (inkFill, ink, 0.95)', swift)
@@ -95,7 +95,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('let reach = (Double(max(radii[i],radii[i+1]))+4)/2', swift); self.assertIn('c.lineWidth = 2 * (Math.max(r[i], r[i + 1]) + 4)', self.page)   # 4 points past the stroke
         self.assertIn('(size.width/2).rounded(.up)', swift); self.assertIn('f.width = 320; f.height = 150', self.page)   # half resolution
         # the snap: the gesture reader's circle, the ring's look, the margin to replace it and its morph
-        reader = (ROOT / 'atticus.py').read_text()
+        reader = (ROOT / 'joeylistens.py').read_text()
         for constant in ('CLOSE = 36.0', 'MIN_LOOP_AREA = 1600.0', 'ROUND = 0.55', 'SMOOTH = 0.1'): self.assertIn(constant, reader)
         self.assertIn('static let close = 36.0, minLoopArea = 1600.0, roundness = 0.55, gestureSmooth = 0.1', swift)
         self.assertIn('const CLOSE = 36, MIN_LOOP_AREA = 1600, ROUND = .55, SMOOTH = .1', self.page)
@@ -122,50 +122,50 @@ class OnboardingMatchesAppTests(unittest.TestCase):
 
     def test_read_aloud_defaults_on_and_preserves_saved_choices(self):
         from tests import run_swift
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         prefs = source[source.index('enum Prefs {'):source.index('// Only an explicit language choice')]
         for choice in (None, False, True):
             with tempfile.TemporaryDirectory() as folder:
                 if choice is not None:
                     Path(folder, 'settings.json').write_text(json.dumps({'speak': choice}))
-                prefix = 'import Cocoa\nimport Carbon\nsetenv("ATTICUS_DIR", ' + json.dumps(folder) + ', 1)\n'
+                prefix = 'import Cocoa\nimport Carbon\nsetenv("JOEYLISTENS_DIR", ' + json.dumps(folder) + ', 1)\n'
                 run_swift(self, prefix + prefs + '\nprecondition(Prefs.bool("speak") == ' + str(choice is not False).lower() + ')')
 
     def test_automation_denial_points_the_ask_at_the_permission_card(self):
-        import atticus
+        import joeylistens
         from unittest.mock import patch
         denied = 'execution error: Not authorized to send Apple events to Spotify. (-1743)'
-        with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', denied)) as run, \
-             patch.object(atticus.sys, 'stderr', new_callable=io.StringIO) as err:
-            self.assertEqual(atticus.osa('fixture script'), '')
+        with patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 1, '', denied)) as run, \
+             patch.object(joeylistens.sys, 'stderr', new_callable=io.StringIO) as err:
+            self.assertEqual(joeylistens.osa('fixture script'), '')
         run.assert_called_once()   # a refused, possibly changing Apple event is never replayed
         self.assertIn('Apple events to Spotify', err.getvalue())   # the tool output names the app for the hook
         with patch.dict(os.environ):
-            os.environ.pop('ATTICUS_ASK', None)
-            hint = atticus.automation_hint({'hook_event_name': 'PostToolUse', 'tool_response': {'stdout': '', 'stderr': denied}})
+            os.environ.pop('JOEYLISTENS_ASK', None)
+            hint = joeylistens.automation_hint({'hook_event_name': 'PostToolUse', 'tool_response': {'stdout': '', 'stderr': denied}})
             self.assertIn('--need automation', hint)
             self.assertIn('--need automation "To control Spotify for this task." Spotify and', hint)
-            self.assertIn(' Spotify and', atticus.automation_hint({'tool_response': 'Could not control Spotify: macOS denied Automation permission.'}))
-            self.assertEqual(atticus.automation_hint({'tool_response': {'stdout': 'Opened Notes.'}}), '')
-        out = subprocess.run(['/bin/sh', str(ROOT / 'atticus.py'), '--step-result'], input=json.dumps({'hook_event_name': 'PostToolUseFailure', 'tool_name': 'Bash',
+            self.assertIn(' Spotify and', joeylistens.automation_hint({'tool_response': 'Could not control Spotify: macOS denied Automation permission.'}))
+            self.assertEqual(joeylistens.automation_hint({'tool_response': {'stdout': 'Opened Notes.'}}), '')
+        out = subprocess.run(['/bin/sh', str(ROOT / 'joeylistens.py'), '--step-result'], input=json.dumps({'hook_event_name': 'PostToolUseFailure', 'tool_name': 'Bash',
                              'tool_input': {'command': 'osascript -e x'}, 'error': denied}), capture_output=True, text=True, timeout=30,
-                             env={k: v for k, v in os.environ.items() if k != 'ATTICUS_ASK'})
+                             env={k: v for k, v in os.environ.items() if k != 'JOEYLISTENS_ASK'})
         self.assertEqual(json.loads(out.stdout)['hookSpecificOutput']['hookEventName'], 'PostToolUseFailure', out.stderr)
-        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'ATTICUS_ASK': ask}):
+        with tempfile.TemporaryDirectory() as ask, patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}):
             event = {'tool_response': {'stderr': denied}}
-            self.assertIn('--need automation', atticus.automation_hint(event))
-            again = atticus.automation_hint(event)   # after "Not now", the next refusal in the same ask
+            self.assertIn('--need automation', joeylistens.automation_hint(event))
+            again = joeylistens.automation_hint(event)   # after "Not now", the next refusal in the same ask
             self.assertNotIn('--need', again)
             self.assertIn('Do not ask again', again)
-            self.assertIn('--need automation', atticus.automation_hint({'tool_response': {'stderr': denied.replace('Spotify', 'Notes')}}))
+            self.assertIn('--need automation', joeylistens.automation_hint({'tool_response': {'stderr': denied.replace('Spotify', 'Notes')}}))
 
     def test_setup_chrome_row_shows_a_refused_automation_switch(self):
-        chrome = (ROOT / 'Atticus.swift').read_text().split('case "chrome":   // verifies page scripting')[1].split('default: break')[0]
+        chrome = (ROOT / 'JoeyListens.swift').read_text().split('case "chrome":   // verifies page scripting')[1].split('default: break')[0]
         self.assertIn('Apps.check($0.0, ask: false) == OSStatus(errAEEventNotPermitted)', chrome)
         self.assertIn('self.settings("Automation", point: app)', chrome)
 
     def test_try_it_follows_the_box(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         js = swift.split('    func js(_ call: String, _ arg: Any? = nil) {', 1)[1].split('\n    }', 1)[0]
         self.assertIn('callJS(web, "ui." + call', js)
         self.assertIn('if onboarding.win != nil { callJS(onboarding.web, "ob.app", [call]', js)   # only while setup is open
@@ -183,8 +183,8 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn("arrivedReady === null) arrivedReady = ready(id);", ahead)   # a status that lands after you is how you found it
 
     def test_privacy_help_drags_a_bundle_and_cleans_up(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
-        helper = swift.split('final class PermissionIcon:', 1)[1].split('// `Atticus --look', 1)[0]
+        swift = (ROOT / 'JoeyListens.swift').read_text()
+        helper = swift.split('final class PermissionIcon:', 1)[1].split('// `JoeyListens --look', 1)[0]
         self.assertIn('NSDraggingItem(pasteboardWriter: Bundle.main.bundleURL as NSURL)', helper)
         self.assertIn('beginDraggingSession(with: [item], event: event, source: self)', helper)
         self.assertIn('if self.panel === w, allowed { self.close("permission on") }', helper)
@@ -193,7 +193,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertLess(helper.index('let allowed = granted()'), helper.index('guard let frame'))
         self.assertIn('timer?.invalidate(); timer = nil; panel = nil\n    }', helper)
         self.assertIn('styleMask: [.titled, .closable, .nonactivatingPanel]', helper)
-        # Nov 18, his rule: Accessibility and Screen Recording always offer the icon, even when Atticus is already listed
+        # Nov 18, his rule: Accessibility and Screen Recording always offer the icon, even when JoeyListens is already listed
         self.assertIn('drag: ["Accessibility", "ScreenCapture"].contains(p), listed: prompted.contains(p)', swift)
         self.assertNotIn('fill(w, drag: false)', helper)
         for pane in ('Accessibility', 'ScreenCapture', 'Microphone', 'SpeechRecognition', 'Calendars', 'Automation'):
@@ -202,7 +202,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
 
     def test_setup_is_a_regular_app_while_open(self):
         # Nov 18: after Allow on the Microphone and Speech popups, macOS gave focus to System Settings, the last regular app
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         onboarding = swift.split('final class Onboarding:', 1)[1].split('final class PermissionIcon:', 1)[0]
         opened = onboarding[onboarding.index('win = w; web = v'):]
         self.assertLess(opened.index('NSApp.setActivationPolicy(.regular)'), opened.index('NSApp.activate(ignoringOtherApps: true)'))
@@ -217,7 +217,7 @@ const want = {'⌃⌥Space': ['⌃', '⌥', 'Space'], 'fn': ['fn'], 'fn⌃': ['f
 for (const [label, keys] of Object.entries(want)) if (JSON.stringify(capsOf(label)) !== JSON.stringify(keys)) { console.error(label, capsOf(label)); process.exit(1); }'''
         result = subprocess.run(['node', '-e', script], capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('"hotkeyLabel": Prefs.str("hotkeyLabel")', swift)   # setup draws the keys the user set
         self.assertIn('call("ob.keys", held)', swift)
         self.assertIn('CGEventSource.keyState(.combinedSessionState', swift)   # the main key lights as well as modifiers
@@ -228,7 +228,7 @@ for (const [label, keys] of Object.entries(want)) if (JSON.stringify(capsOf(labe
         self.assertNotIn('Checking your Claude sign-in', self.page)
 
     def test_failed_asks_only_open_setup_automatically_once_per_launch(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         opening = swift.split('    func open(automatic: Bool = false) {', 1)[1].split('        screenInitiallyGranted', 1)[0]
         self.assertIn('if automatic && setupShown { return }', opening)
         self.assertLess(opening.index('if automatic && setupShown'), opening.index('setupShown = true'))
@@ -252,31 +252,31 @@ for (const [saved, page] of want) if (pick(saved) !== page) { console.error(save
         self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_setup_opens_settings_for_invalid_configuration_before_signin(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         fix = swift.split('    func fixPlan() {', 1)[1].split('    func tried()', 1)[0]
-        self.assertIn('if need.isEmpty, c["ok"] as? Bool == false { Atticus.settings.open(); return }', fix)
+        self.assertIn('if need.isEmpty, c["ok"] as? Bool == false { JoeyListens.settings.open(); return }', fix)
         self.assertLess(fix.index('if need.isEmpty'), fix.index('var cmd ='))
 
     def test_setup_checks_one_provider_process_at_a_time(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         check = swift.split('    func checkPlan() {', 1)[1].split('\n    }', 1)[0]
         self.assertIn('guard !checkingPlan else { return }', check)
         self.assertLess(check.index('checkingPlan = true'), check.index('Onboarding.plan'))
         self.assertIn('self.checkingPlan = false', check)
 
-    def test_signin_is_noticed_quickly_and_brings_atticus_back(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+    def test_signin_is_noticed_quickly_and_brings_joeylistens_back(self):
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         fix = swift.split('    func fixPlan() {', 1)[1].split('    func tried()', 1)[0]
         check = swift.split('    func checkPlan() {', 1)[1].split('\n    }\n', 1)[0]
         self.assertLess(fix.index('NSWorkspace.shared.open(URL(fileURLWithPath: f))'), fix.index('self?.signingIn = Date()'))
         self.assertIn('tick % (signingIn == nil ? 100 : 40) == 1', swift)   # 2 s checks while Terminal and the browser are open, 5 s otherwise
         self.assertLess(check.index('self.call("ob.plan", c)'), check.index('NSApp.activate(ignoringOtherApps: true)'))   # the row turns green as setup comes forward
-        self.assertIn('Atticus.settings.refresh()', check)   # Settings → Account updates as well
+        self.assertIn('JoeyListens.settings.refresh()', check)   # Settings → Account updates as well
         self.assertIn('> 300', check)   # an abandoned sign-in stops the fast checks
 
     @unittest.skipUnless(shutil.which('zsh'), 'runs the sign-in command in zsh, like the app')
     def test_signin_clears_failure_only_after_success(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         fix = swift.split('    func fixPlan() {', 1)[1].split('    func tried()', 1)[0]
         self.assertIn('if !devin && !pi && !codex && !server {', fix)
         self.assertIn('replacingOccurrences(of: "\'", with: "\'\\\\\'\'")', fix)
@@ -291,7 +291,7 @@ for (const [saved, page] of want) if (pick(saved) !== page) { console.error(save
                 self.assertEqual(marker.exists(), result != 0)
 
     def test_voice_asks_use_only_engine_supported_languages(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         speech = swift.split('    func speechModule(', 1)[1].split('    func prepareSpeech()', 1)[0]
         self.assertIn('supportedSpeechLocale(speechLocales[Prefs.str("speechModel")] ?? [])', speech)
         self.assertNotIn('Locale.current', speech)   # SpeechTranscriber rejected the Mac's locale: every voice ask died in 1.5.0

@@ -8,7 +8,7 @@ from pathlib import Path
 from tests import run_swift
 from tests.shoot_box_move import SCENARIO, box_move_source
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
 
 
 def move(test, reduced, load=False):

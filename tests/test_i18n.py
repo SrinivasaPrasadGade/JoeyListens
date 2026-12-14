@@ -18,7 +18,7 @@ class I18nTests(unittest.TestCase):
         script = r"""
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
-global.window = {atticusLanguage:'it',atticusAutoLanguage:'de'};
+global.window = {joeylistensLanguage:'it',joeylistensAutoLanguage:'de'};
 global.navigator = {language:'en-US'};
 global.Node = {TEXT_NODE:3};
 let mutate;
@@ -28,7 +28,7 @@ function element(text, personal=false, attrs={}) {
     matches:()=>false, hasAttribute:k=>k in attrs, getAttribute:k=>attrs[k], setAttribute:(k,v)=>attrs[k]=v};
 }
 const label=element('  General  '), dynamic=element('Continue'), personal=element('General',true);
-const ask=element('',false,{placeholder:'Ask Atticus…'}), answer=element('General');
+const ask=element('',false,{placeholder:'Ask JoeyListens…'}), answer=element('General');
 let elements=[label,dynamic,personal,ask];
 global.document={documentElement:{},body:{},querySelectorAll(selector){
   if(selector==='body,body *') return elements;
@@ -54,7 +54,7 @@ for(const [lang,expected] of [['es','General'],['fr','Général'],['de','Allgeme
 }
 i18n.setLanguage('auto'); assert.equal(label.childNodes[0].nodeValue,'  Allgemein  ');
 i18n.setLanguage('it'); elements.push(answer); i18n.start('labels');
-assert.equal(ask.getAttribute('placeholder'),'Chiedi ad Atticus…');
+assert.equal(ask.getAttribute('placeholder'),'Chiedi ad JoeyListens…');
 assert.equal(answer.childNodes[0].nodeValue,'General');
 i18n.setLanguage('de'); assert.equal(answer.childNodes[0].nodeValue,'General');
 console.log('translation engine passed');
@@ -64,7 +64,7 @@ console.log('translation engine passed');
         self.assertIn('translation engine passed', result.stdout)
 
     def test_automatic_speech_stays_english_and_wake_word_is_unchanged(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         helper = swift[swift.index('func supportedSpeechLocale('):swift.index('\nfunc applySharing')]
         self.assertIn('language: String = Prefs.str("uiLanguage") == "auto" ? "en" : Prefs.uiLanguage', helper)
         prepare = swift[swift.index('    func prepareSpeech()'):swift.index('    var text =')]
@@ -75,7 +75,7 @@ console.log('translation engine passed');
         self.assertEqual(swift.count('SFSpeechRecognizer(locale: Locale(identifier: "en-US"))'), 2)
 
     def test_speech_uses_exact_engine_locale_or_english(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         helper = swift[swift.index('func supportedSpeechLocale('):swift.index('\nfunc applySharing')]
         resolver = swift[swift.index('    static func resolveUILanguage('):swift.index('    static func num(')]
         temp = tempfile.TemporaryDirectory(); self.addCleanup(temp.cleanup)

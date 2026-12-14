@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import atticus
+import joeylistens
 from tests.test_stream import message
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,9 +29,9 @@ class GuideTests(unittest.TestCase):
         self.root.joinpath('settings.json').write_text(json.dumps({'speak': True}))
         self.root.joinpath('draw-screens.json').write_text(json.dumps({'target': TARGET, 'screens': {
             '1': {'frame': [0, 0, 800, 600], 'pixels': [800, 600], 'name': 'Fixture'}}}))
-        for p in (patch.multiple(atticus, DIR=str(self.root), PREFS=str(self.root/'settings.json')),
-                  patch.dict(os.environ, ATTICUS_UI='1', ATTICUS_COMMIT='', ATTICUS_ASK=str(self.root)),
-                  patch.object(atticus.threading, 'Thread'), patch.object(atticus.threading, 'Timer')):
+        for p in (patch.multiple(joeylistens, DIR=str(self.root), PREFS=str(self.root/'settings.json')),
+                  patch.dict(os.environ, JOEYLISTENS_UI='1', JOEYLISTENS_COMMIT='', JOEYLISTENS_ASK=str(self.root)),
+                  patch.object(joeylistens.threading, 'Thread'), patch.object(joeylistens.threading, 'Timer')):
             p.start(); self.addCleanup(p.stop)
 
     def fake(self, text):
@@ -40,16 +40,16 @@ class GuideTests(unittest.TestCase):
         return p
 
     def start(self):
-        reply, _, _ = atticus.run('Context: fixture', self.fake(FIRST), request='teach me how to use Orca')
+        reply, _, _ = joeylistens.run('Context: fixture', self.fake(FIRST), request='teach me how to use Orca')
         return reply
 
     def test_teach_stream_change_checkin_second_step_done(self):
-        with patch.object(atticus, 'start_ai', side_effect=[self.fake('[STEPS:2][PLAN:New | Plan]' + SECOND), self.fake(LAST)]) as start, \
-             patch.object(atticus, 'look', return_value=[('fixture.jpg', 'Screen 1')]) as look, \
-             patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0, stdout='changed')) as watch, \
+        with patch.object(joeylistens, 'start_ai', side_effect=[self.fake('[STEPS:2][PLAN:New | Plan]' + SECOND), self.fake(LAST)]) as start, \
+             patch.object(joeylistens, 'look', return_value=[('fixture.jpg', 'Screen 1')]) as look, \
+             patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0, stdout='changed')) as watch, \
              contextlib.redirect_stdout(io.StringIO()) as out:
             reply = self.start()
-            final, costs, steps = atticus.follow_walkthrough('teach me how to use Orca', reply, 'opus')
+            final, costs, steps = joeylistens.follow_walkthrough('teach me how to use Orca', reply, 'opus')
         self.assertEqual(final, 'Your terminal is ready.')
         self.assertEqual(costs, [.001, .001]); self.assertEqual(steps, [])
         self.assertEqual(start.call_args_list, [unittest.mock.call('opus', walkthrough=True), unittest.mock.call('opus', walkthrough=True)])
@@ -63,37 +63,37 @@ class GuideTests(unittest.TestCase):
         self.assertTrue(all(m['cancelFile'] == str(self.root/'guide-cancelled') for m in marks))
         self.assertFalse(any('[PLAN' in l or '[STEP' in l or '[DONE' in l for l in lines))
         self.assertLess(next(i for i,l in enumerate(lines) if l.startswith('☷ ')), next(i for i,l in enumerate(lines) if l.startswith('✎ ')))
-        self.assertEqual(atticus.run.ran, [])
-        checkin = atticus.guide_followup(1, 2, PLAN)
+        self.assertEqual(joeylistens.run.ran, [])
+        checkin = joeylistens.guide_followup(1, 2, PLAN)
         self.assertIn('"Open workspace"', checkin); self.assertIn('"Pick terminal"', checkin)
 
     def test_timeout_and_dismissal_never_make_another_ask(self):
         for cancel in (False, True):
-            with self.subTest(cancel=cancel), patch.object(atticus, 'start_ai') as start, \
-                 patch.object(atticus, 'look') as look, patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0,stdout='stopped')), \
+            with self.subTest(cancel=cancel), patch.object(joeylistens, 'start_ai') as start, \
+                 patch.object(joeylistens, 'look') as look, patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0,stdout='stopped')), \
                  contextlib.redirect_stdout(io.StringIO()) as out:
                 reply = self.start()
                 if cancel: self.root.joinpath('guide-cancelled').touch()
-                atticus.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
+                joeylistens.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
             start.assert_not_called(); look.assert_not_called()
             self.assertIn('"phase": "stopped"', out.getvalue())
 
     def test_missing_done_is_bounded(self):
         for total in (2, 8):
-            with self.subTest(total=total), patch.object(atticus, 'start_ai', side_effect=lambda *a, **k: self.fake(SECOND)) as start, \
-                 patch.object(atticus, 'look', return_value=[('fixture.jpg','Screen 1')]) as look, \
-                 patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')) as watch, \
+            with self.subTest(total=total), patch.object(joeylistens, 'start_ai', side_effect=lambda *a, **k: self.fake(SECOND)) as start, \
+                 patch.object(joeylistens, 'look', return_value=[('fixture.jpg','Screen 1')]) as look, \
+                 patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')) as watch, \
                  contextlib.redirect_stdout(io.StringIO()) as out:
                 first = f'[STEPS:{total}][PLAN:' + '|'.join(f'Step {i}' for i in range(total)) + ']' + SECOND
-                reply, _, _ = atticus.run('Context: fixture', self.fake(first), request='teach me how to use Orca')
-                atticus.follow_walkthrough('teach me how to use Orca',reply,'sonnet')
+                reply, _, _ = joeylistens.run('Context: fixture', self.fake(first), request='teach me how to use Orca')
+                joeylistens.follow_walkthrough('teach me how to use Orca',reply,'sonnet')
             self.assertEqual(start.call_count,min(total+4,16)-1)   # room to show a failed step again
             self.assertEqual(look.call_count,start.call_count); self.assertEqual(watch.call_count,start.call_count)
             self.assertIn('"phase": "stopped"',out.getvalue())
 
     def test_split_controls_and_malformed_plan(self):
         for size in (1, 7, 40):
-            stream = atticus.InlineDrawing()
+            stream = joeylistens.InlineDrawing()
             for end in range(size, len(FIRST), size):
                 text, _ = stream.feed(FIRST[:end])
                 self.assertNotIn('[', text)
@@ -101,21 +101,21 @@ class GuideTests(unittest.TestCase):
             self.assertEqual(text, ' Open the workspace.' if text.startswith(' ') else 'Open the workspace.')
             self.assertEqual(stream.walkthrough['plan'], PLAN)
         for raw in ('[STEPS:99][PLAN: one | two] text', '[STEPS:3][PLAN: one | two] text'):   # a miscounted plan still runs, by its own count
-            stream = atticus.InlineDrawing(); stream.feed(raw, True)
-            atticus.run.guide = stream.walkthrough
-            with patch.dict(os.environ, {'ATTICUS_UI': '1', 'ATTICUS_ASK': tempfile.mkdtemp()}), \
-                 patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0, stdout='stopped')) as watch, \
+            stream = joeylistens.InlineDrawing(); stream.feed(raw, True)
+            joeylistens.run.guide = stream.walkthrough
+            with patch.dict(os.environ, {'JOEYLISTENS_UI': '1', 'JOEYLISTENS_ASK': tempfile.mkdtemp()}), \
+                 patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0, stdout='stopped')) as watch, \
                  contextlib.redirect_stdout(io.StringIO()):
-                atticus.follow_walkthrough('teach me', 'text', 'sonnet')
+                joeylistens.follow_walkthrough('teach me', 'text', 'sonnet')
             watch.assert_called_once()
-        stream = atticus.InlineDrawing(); stream.feed('[STEP:1] text', True); atticus.run.guide = stream.walkthrough
-        with patch.object(atticus.subprocess, 'run') as watch: atticus.follow_walkthrough('teach me', 'text', 'sonnet')
+        stream = joeylistens.InlineDrawing(); stream.feed('[STEP:1] text', True); joeylistens.run.guide = stream.walkthrough
+        with patch.object(joeylistens.subprocess, 'run') as watch: joeylistens.follow_walkthrough('teach me', 'text', 'sonnet')
         watch.assert_not_called()   # no plan and no count: an ordinary answer
 
     def test_quick_and_single_action_asks_pay_no_loop(self):
         with contextlib.redirect_stdout(io.StringIO()):
-            reply, _, _ = atticus.run('fixture', self.fake('Open Notes from the Dock.'), request='How do I open Notes?')
-        self.assertIsNone(atticus.run.guide)
+            reply, _, _ = joeylistens.run('fixture', self.fake('Open Notes from the Dock.'), request='How do I open Notes?')
+        self.assertIsNone(joeylistens.run.guide)
         self.assertEqual(reply, 'Open Notes from the Dock.')
 
     def test_quoted_protocol_stays_text_in_the_answer(self):
@@ -125,11 +125,11 @@ class GuideTests(unittest.TestCase):
                      'Use `[DONE]` when finished, or `[DRAW:dot 80,80]` to point.',
                      'Use `` `[DONE]` `` as a literal example.'):
             with self.subTest(text=text), contextlib.redirect_stdout(io.StringIO()) as out:
-                reply, _, _ = atticus.run('Context: fixture', self.fake(text), request='Explain this protocol')
+                reply, _, _ = joeylistens.run('Context: fixture', self.fake(text), request='Explain this protocol')
             self.assertEqual(reply, text)
-            self.assertIsNone(atticus.run.guide)
+            self.assertIsNone(joeylistens.run.guide)
             self.assertFalse(any(l.startswith(('✎ ', '☷ ')) for l in out.getvalue().splitlines()))
-            stream = atticus.InlineDrawing()
+            stream = joeylistens.InlineDrawing()
             for end in range(1, len(text) + 1):
                 _, marks = stream.feed(text[:end])
                 self.assertEqual(marks, [])
@@ -141,13 +141,13 @@ class GuideTests(unittest.TestCase):
         for request in ('Enséñame a usar Orca', 'Orcaの使い方を教えて', 'Show me Orca'):
             with self.subTest(request=request), contextlib.redirect_stdout(io.StringIO()):
                 raw = FIRST.replace('Open workspace', 'ワークスペースを開く').replace('Pick terminal', 'ターミナルを選ぶ').replace('Open the workspace.', 'ワークスペースを開いてください。')
-                atticus.run('Context: fixture', self.fake(raw), request=request)
-            self.assertEqual(atticus.run.guide['plan'], ['ワークスペースを開く', 'ターミナルを選ぶ'])
+                joeylistens.run('Context: fixture', self.fake(raw), request=request)
+            self.assertEqual(joeylistens.run.guide['plan'], ['ワークスペースを開く', 'ターミナルを選ぶ'])
 
     def test_split_done_stops_and_hides_following_marks(self):
         raw = '完了しました。[DONE][DRAW:dot 80,80] ignored'
         for end in range(1, len(raw) + 1):
-            stream = atticus.InlineDrawing()
+            stream = joeylistens.InlineDrawing()
             text, marks = stream.feed(raw[:end], final=end == len(raw))
             self.assertNotIn('[', text)
             self.assertEqual(marks, [])
@@ -155,10 +155,10 @@ class GuideTests(unittest.TestCase):
         self.assertTrue(stream.walkthrough['done'])
 
     def test_checkins_have_no_tools(self):
-        with patch.object(atticus.shutil, 'which', return_value='/fixture/claude'), \
-             patch.object(atticus.subprocess, 'Popen') as launch, \
-             patch.object(atticus.signal, 'signal'), patch.object(atticus.atexit, 'register'):
-            process = atticus.start_ai('sonnet', walkthrough=True)
+        with patch.object(joeylistens.shutil, 'which', return_value='/fixture/claude'), \
+             patch.object(joeylistens.subprocess, 'Popen') as launch, \
+             patch.object(joeylistens.signal, 'signal'), patch.object(joeylistens.atexit, 'register'):
+            process = joeylistens.start_ai('sonnet', walkthrough=True)
             process.errors.close()
         args = launch.call_args.args[0]
         self.assertEqual(args[args.index('--tools') + 1], '')
@@ -167,29 +167,29 @@ class GuideTests(unittest.TestCase):
         process = self.fake(FIRST)
         process.stdout = map(json.dumps,[{'type':'result','result':FIRST,'total_cost_usd':.001}])
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            atticus.run('Context: fixture',process,request='Show me Orca')
+            joeylistens.run('Context: fixture',process,request='Show me Orca')
         lines = out.getvalue().splitlines()
         self.assertLess(next(i for i,l in enumerate(lines) if l.startswith('☷ ')),next(i for i,l in enumerate(lines) if l.startswith('✎ ')))
-        self.assertEqual(atticus.run.guide['plan'],PLAN)
+        self.assertEqual(joeylistens.run.guide['plan'],PLAN)
 
     def test_abandoned_streamed_plan_clears_early_escape_state(self):
         process = self.fake('A plain final answer.')
         process.stdout = map(json.dumps, message(FIRST, tool=('read','echo fixture')) +
                             message('A plain final answer.') + [{'type':'result','result':'A plain final answer.','total_cost_usd':.001}])
         with contextlib.redirect_stdout(io.StringIO()) as out:
-            atticus.run('Context: fixture', process, request='Show me Orca')
+            joeylistens.run('Context: fixture', process, request='Show me Orca')
         events = [json.loads(l[2:]) for l in out.getvalue().splitlines() if l.startswith('☷ ')]
         self.assertEqual([e['phase'] for e in events], ['starting','stopped'])
-        self.assertIsNone(atticus.run.guide)
+        self.assertIsNone(joeylistens.run.guide)
 
     def test_recovery_and_missing_progress_do_not_complete_plan_rows(self):
         recovery = '[STEP:1] The workspace is not open yet; click Workspace.'
         for progress in ('', '[STEP:8]'):
-            with self.subTest(progress=progress), patch.object(atticus, 'start_ai', side_effect=[self.fake(recovery),self.fake(progress+'Try Workspace again.'),self.fake(LAST)]) as start, \
-                 patch.object(atticus, 'look', return_value=[('fixture.jpg','Screen 1')]), \
-                 patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')), \
+            with self.subTest(progress=progress), patch.object(joeylistens, 'start_ai', side_effect=[self.fake(recovery),self.fake(progress+'Try Workspace again.'),self.fake(LAST)]) as start, \
+                 patch.object(joeylistens, 'look', return_value=[('fixture.jpg','Screen 1')]), \
+                 patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')), \
                  contextlib.redirect_stdout(io.StringIO()) as out:
-                atticus.follow_walkthrough('teach me how to use Orca',self.start(),'sonnet')
+                joeylistens.follow_walkthrough('teach me how to use Orca',self.start(),'sonnet')
             events = [json.loads(l[2:]) for l in out.getvalue().splitlines() if l.startswith('☷ ')]
             self.assertTrue(all(e['index']==0 for e in events if e['phase'] in ('waiting','checking')))
             self.assertEqual(start.call_count,3)
@@ -198,38 +198,38 @@ class GuideTests(unittest.TestCase):
         def capture():
             self.root.joinpath('guide-cancelled').touch()
             return [('fixture.jpg', 'Screen 1')]
-        with patch.object(atticus, 'look', side_effect=capture), patch.object(atticus, 'start_ai') as start, \
-             patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0, stdout='changed')), \
+        with patch.object(joeylistens, 'look', side_effect=capture), patch.object(joeylistens, 'start_ai') as start, \
+             patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0, stdout='changed')), \
              contextlib.redirect_stdout(io.StringIO()):
             reply = self.start()
-            atticus.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
+            joeylistens.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
         start.assert_not_called()
 
     def test_screen_never_disables_automatic_watcher_and_checkins(self):
         self.root.joinpath('settings.json').write_text(json.dumps({'screen': 'never'}))
-        with patch.object(atticus, 'look') as look, patch.object(atticus.subprocess, 'run') as watch, \
+        with patch.object(joeylistens, 'look') as look, patch.object(joeylistens.subprocess, 'run') as watch, \
              contextlib.redirect_stdout(io.StringIO()):
             reply = self.start()
-            atticus.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
+            joeylistens.follow_walkthrough('teach me how to use Orca', reply, 'sonnet')
         look.assert_not_called(); watch.assert_not_called()
 
     def test_checkin_cannot_make_a_second_call_to_retry_handoff(self):
         handoff = '[agent {"title":"Research Orca","brief":"Read the Orca documentation and summarize it."}]'
-        with patch.object(atticus, 'start_ai', return_value=self.fake(handoff)) as start, \
-             patch.object(atticus, 'start_claude') as retry, patch.object(atticus, 'stop_claude'), \
-             patch.object(atticus, 'look', return_value=[('fixture.jpg','Screen 1')]), \
-             patch.object(atticus.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')), \
+        with patch.object(joeylistens, 'start_ai', return_value=self.fake(handoff)) as start, \
+             patch.object(joeylistens, 'start_claude') as retry, patch.object(joeylistens, 'stop_claude'), \
+             patch.object(joeylistens, 'look', return_value=[('fixture.jpg','Screen 1')]), \
+             patch.object(joeylistens.subprocess, 'run', return_value=Mock(returncode=0,stdout='changed')), \
              contextlib.redirect_stdout(io.StringIO()):
-            atticus.follow_walkthrough('teach me how to use Orca',self.start(),'sonnet')
+            joeylistens.follow_walkthrough('teach me how to use Orca',self.start(),'sonnet')
         self.assertEqual(start.call_count,1); retry.assert_not_called()
-        self.assertFalse(atticus.run.ok)
+        self.assertFalse(joeylistens.run.ok)
 
     def test_checkin_broken_input_does_not_restart_with_tools(self):
         process = self.fake('')
         process.stdin = Mock(); process.stdin.write.side_effect = BrokenPipeError
-        with patch.object(atticus, 'start_claude') as retry, contextlib.redirect_stdout(io.StringIO()):
-            atticus.run('fixture', process, main_only=True, walkthrough=True)
-        retry.assert_not_called(); self.assertFalse(atticus.run.ok)
+        with patch.object(joeylistens, 'start_claude') as retry, contextlib.redirect_stdout(io.StringIO()):
+            joeylistens.run('fixture', process, main_only=True, walkthrough=True)
+        retry.assert_not_called(); self.assertFalse(joeylistens.run.ok)
 
     def test_checkin_rejects_effectful_final_answer_controls(self):
         for control in ('[insert]Changed text', '[replace]Changed text', '[draft]Changed text',
@@ -240,30 +240,30 @@ class GuideTests(unittest.TestCase):
                     process.errors = io.StringIO()
                     if result_only:
                         process.stdout = iter([json.dumps({'type':'result','result':control+' [DONE]','total_cost_usd':.001})])
-                    reply, _, _ = atticus.run('fixture', process, main_only=True, walkthrough=True)
-                self.assertFalse(atticus.run.ok)
-                self.assertFalse(atticus.replacement_reply(reply, True)[0])
+                    reply, _, _ = joeylistens.run('fixture', process, main_only=True, walkthrough=True)
+                self.assertFalse(joeylistens.run.ok)
+                self.assertFalse(joeylistens.replacement_reply(reply, True)[0])
                 self.assertNotIn(control, reply)
 
     def test_checkin_cannot_steer_agents_or_change_profiles(self):
         for directive in ('[steer {"id":"fixture","text":"Do more work"}]', '[agent-profile {"action":"list"}]'):
-            with self.subTest(directive=directive), patch.object(atticus, 'named_agent_action') as action, \
-                 patch.object(atticus, 'persist_handoff') as handoff, patch.object(atticus, 'start_claude') as retry, \
-                 patch.object(atticus, 'stop_claude'), contextlib.redirect_stdout(io.StringIO()):
-                atticus.run('fixture', self.fake(directive), main_only=True, walkthrough=True)
+            with self.subTest(directive=directive), patch.object(joeylistens, 'named_agent_action') as action, \
+                 patch.object(joeylistens, 'persist_handoff') as handoff, patch.object(joeylistens, 'start_claude') as retry, \
+                 patch.object(joeylistens, 'stop_claude'), contextlib.redirect_stdout(io.StringIO()):
+                joeylistens.run('fixture', self.fake(directive), main_only=True, walkthrough=True)
             action.assert_not_called(); handoff.assert_not_called(); retry.assert_not_called()
-            self.assertFalse(atticus.run.ok)
+            self.assertFalse(joeylistens.run.ok)
 
     def test_checkin_image_rejection_stops_instead_of_retrying_blind(self):
         process = self.fake('')
         process.errors = io.StringIO()
         process.stdout = map(json.dumps,[{'type':'result','is_error':True,'result':'Multimodal input is not supported.','total_cost_usd':0}])
         shot = self.root/'fixture.jpg'; shot.write_bytes(b'fixture')
-        with patch.object(atticus, 'server', return_value={'ANTHROPIC_BASE_URL':'fixture'}), \
-             patch.object(atticus, 'models', return_value=[]), \
-             patch.object(atticus, 'start_claude') as retry, contextlib.redirect_stdout(io.StringIO()):
-            atticus.run('Walkthrough request: fixture',process,[(str(shot),'Screen 1')],main_only=True,walkthrough=True)
-        retry.assert_not_called(); self.assertFalse(atticus.run.ok)
+        with patch.object(joeylistens, 'server', return_value={'ANTHROPIC_BASE_URL':'fixture'}), \
+             patch.object(joeylistens, 'models', return_value=[]), \
+             patch.object(joeylistens, 'start_claude') as retry, contextlib.redirect_stdout(io.StringIO()):
+            joeylistens.run('Walkthrough request: fixture',process,[(str(shot),'Screen 1')],main_only=True,walkthrough=True)
+        retry.assert_not_called(); self.assertFalse(joeylistens.run.ok)
 
     def test_prompt_budget_against_base(self):
         baseline = {'cheapest': '1b1b50b631d2690693b72e6c48bf01f3a858d3764fcd082ab19f830c0e4dc073',
@@ -271,30 +271,30 @@ class GuideTests(unittest.TestCase):
         # the one charts line; the rest is the a3e1175 prompt with one same-length handoff phrase: "unwatched look-act loops" (Nov 18),
         # the helper path named once, its flags bare after it (Nov 20), same-length memory/workflow learning guards (Nov 26),
         # a corrected fact replacing the fact, not a rule (+12 chars, Nov 26), and "; all math, never a/b" (Nov 30); refreshed Dec 12, 2026 after the 3D and beside drawing rules
-        graphs = next(l for l in atticus.SYSTEM.splitlines() if l.startswith('Graphs: ')) + '\n'
+        graphs = next(l for l in joeylistens.SYSTEM.splitlines() if l.startswith('Graphs: ')) + '\n'
         for mode, model in [('cheapest','haiku'), ('balanced','haiku'), ('capable','sonnet')]:
-            with patch.object(atticus, 'pref', side_effect=lambda k,d:d), patch.object(atticus, 'routing_mode', return_value=mode):
-                system = atticus.system_prompt(atticus.ASK_FIRST, model).replace(atticus.ME, '/fixture/atticus.py')
-                content = atticus.user_content('Context: fixture' + (atticus.MODEL_OFFER if mode == 'balanced' else ''), request='what time is it')
-            self.assertTrue(system.endswith(atticus.READ_ALOUD)); system = system[:-len(atticus.READ_ALOUD)]   # read aloud is on by default (Nov 17, 2026); the base had it off
+            with patch.object(joeylistens, 'pref', side_effect=lambda k,d:d), patch.object(joeylistens, 'routing_mode', return_value=mode):
+                system = joeylistens.system_prompt(joeylistens.ASK_FIRST, model).replace(joeylistens.ME, '/fixture/joeylistens.py')
+                content = joeylistens.user_content('Context: fixture' + (joeylistens.MODEL_OFFER if mode == 'balanced' else ''), request='what time is it')
+            self.assertTrue(system.endswith(joeylistens.READ_ALOUD)); system = system[:-len(joeylistens.READ_ALOUD)]   # read aloud is on by default (Nov 17, 2026); the base had it off
             if mode in baseline:
                 self.assertEqual(system.count(graphs), 1)
                 self.assertEqual(hashlib.sha256((system.replace(graphs, '')+json.dumps(content,ensure_ascii=False)).encode()).hexdigest(),baseline[mode])
             else:
-                self.assertIn(atticus.WALKTHROUGH,system)
+                self.assertIn(joeylistens.WALKTHROUGH,system)
                 self.assertLessEqual(len(system)-10025,6000)  # b1418a9 with the same helper path and default prefs; +21 math in LaTeX (Nov 30); raised Dec 12, 2026 for 3D scenes and [DRAW:beside] (~1.5k tokens, cached)
-            installed = str(Path.home()/'Applications/Atticus.app/Contents/Resources/atticus.py')
+            installed = str(Path.home()/'Applications/JoeyListens.app/Contents/Resources/joeylistens.py')
             print('PROMPT-FINAL', mode, 'system_utf8_bytes', len(system.encode()),
                   'user_utf8_bytes', len(json.dumps(content, ensure_ascii=False).encode()),
-                  'installed_system_utf8_bytes', len(system.replace('/fixture/atticus.py', installed).encode()),
-                  'walkthrough_chars', len(atticus.WALKTHROUGH), 'walkthrough_utf8_bytes', len(atticus.WALKTHROUGH.encode()))
-        self.assertLessEqual(len(atticus.WALKTHROUGH),800)   # raised Dec 12, 2026: it had grown to 769
+                  'installed_system_utf8_bytes', len(system.replace('/fixture/joeylistens.py', installed).encode()),
+                  'walkthrough_chars', len(joeylistens.WALKTHROUGH), 'walkthrough_utf8_bytes', len(joeylistens.WALKTHROUGH.encode()))
+        self.assertLessEqual(len(joeylistens.WALKTHROUGH),800)   # raised Dec 12, 2026: it had grown to 769
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'VM only')
 class GuideWebKitTests(unittest.TestCase):
     def test_native_change_settle_timeout_and_cancel(self):
-        source = (ROOT/'Atticus.swift').read_text()
+        source = (ROOT/'JoeyListens.swift').read_text()
         watch = source[source.index('    static func guideWatch('):source.index('    // The foreground route:')]
         pixels = source[source.index('    static func pixelsChanged('):source.index('    // Plip ScreenWatcher:')]
         fixture = r'''import Foundation
@@ -343,7 +343,7 @@ print("change, settle, timeout, cancel, unavailable, click: OK")
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
 
     def test_reply_during_the_wait_ends_the_wait_not_the_run_and_esc_still_cancels(self):
-        source = (ROOT/'Atticus.swift').read_text()
+        source = (ROOT/'JoeyListens.swift').read_text()
         release = source[source.index('    func releaseWalkthrough()'):source.index('    func cancel() {')]
         start = source[source.index('    func start(dictate: Bool'):source.index('        dictating = dictate   // hush invalidates')]
         self.assertLess(start.index('releaseWalkthrough()'), start.index('hush(keepReply: true)'))

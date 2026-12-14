@@ -2,9 +2,9 @@
 
 This branch is one of four notch directions, each on its own branch, all cut from `ui-rennovation`:
 `island`, `drawer`, `quiet-wings`, `joeys-home`. They share the same notch core (`notch-core`) and differ in
-`ui/notch.html`, a few constants at the top of the notch section in `Atticus.swift`, their settings rows and prefs.
+`ui/notch.html`, a few constants at the top of the notch section in `JoeyListens.swift`, their settings rows and prefs.
 
-Build and run as usual: `git checkout joeys-home && ./build.sh`. Every branch builds the same `Atticus.app`, so the
+Build and run as usual: `git checkout joeys-home && ./build.sh`. Every branch builds the same `JoeyListens.app`, so the
 last one you build is the one installed.
 
 ## The idea
@@ -20,7 +20,7 @@ notch, white paper bubbles. Text size (A, A+, A++) grows the bubble and its word
 | # | Screen | State |
 |---|--------|-------|
 | 01 | First run | Built. Wide eyes and a bubble: "Oh! Hello. I’m Joey. I live in your notch." with the shortcut and a "Hi, Joey" key. Joey says it out loud once (Settings, "Say hello out loud"). |
-| 02 | Permissions | Built. Eyes look up at the menu bar; the bubble lists Microphone, Speech, Accessibility and Screen Recording, and ticks each one (□ to ✓) the moment it is turned on. Show me how opens that permission's pane in System Settings with Atticus's switch pointed at (setup's own helper). |
+| 02 | Permissions | Built. Eyes look up at the menu bar; the bubble lists Microphone, Speech, Accessibility and Screen Recording, and ticks each one (□ to ✓) the moment it is turned on. Show me how opens that permission's pane in System Settings with JoeyListens's switch pointed at (setup's own helper). |
 | 03 | Rest and peek | Built. Shut eyes at rest (plain notch); on hover the eyes open and look toward the pointer. Click to talk. |
 | 04 | Listening | Built. Wide eyes, your words in the bubble, a meter on the right wing. |
 | 05 | Typing | Built. A bubble with a field; Joey looks down at it. |
@@ -52,13 +52,13 @@ notch, white paper bubbles. Text size (A, A+, A++) grows the bubble and its word
 - ⌘↩ pins the answer (or the chat you're reading) to the desktop; in a meeting it asks what to say.
 - ⌃⌥↩ moves the running ask to Agents. ⌘O opens Chats. esc closes the bubble.
 
-## Nothing here needed a change in atticus.py
+## Nothing here needed a change in joeylistens.py
 
-Keep working in Agents calls the app's existing move (the box's ⌃⌥↩, `MainMove` in atticus.py). Show me how calls setup's
+Keep working in Agents calls the app's existing move (the box's ⌃⌥↩, `MainMove` in joeylistens.py). Show me how calls setup's
 existing permission helper. Both were already there; the notch now reaches them.
 
 ## What was not checked here
 
-The branch was built without a Mac. `Atticus.swift` passes `swiftc -typecheck` on macOS 26 in GitHub Actions
+The branch was built without a Mac. `JoeyListens.swift` passes `swiftc -typecheck` on macOS 26 in GitHub Actions
 (`.github/workflows/swift-typecheck.yml`), and `ui/notch.html` runs through every state in a headless DOM without
 errors. Nobody has looked at it on a real screen yet, so spacing and timing may need a pass.

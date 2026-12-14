@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en"><meta charset="utf-8"><title>Atticus UI regression checks</title>
+<html lang="en"><meta charset="utf-8"><title>JoeyListens UI regression checks</title>
 <style>
   body { background: #141416; color: #f5f5f7; font: 14px system-ui; margin: 32px; }
   iframe { width: 460px; height: 540px; border: 0; border-radius: 18px; background: #262629; }
   pre { white-space: pre-wrap; line-height: 1.8; } .pass { color: #30d158; } .fail { color: #ff453a; }
 </style>
-<h1>Atticus UI regression checks</h1><p>Local fixture. No microphone, Claude, clipboard, or Mac actions.</p>
-<pre id="results">Running…</pre><iframe id="preview" title="Atticus overlay preview"></iframe>
+<h1>JoeyListens UI regression checks</h1><p>Local fixture. No microphone, Claude, clipboard, or Mac actions.</p>
+<pre id="results">Running…</pre><iframe id="preview" title="JoeyListens overlay preview"></iframe>
 <script type="module">
 const results = document.getElementById('results'), frame = document.getElementById('preview');
 const messages = [], checks = [];
@@ -32,7 +32,7 @@ try {
   ui.autoMinimize(false);   // expanded-box interactions; the default-on lifecycle has its own native regression
   ui.language('it'); ui.listen(); ui.words('General'); ui.think(); ui.line('✓ General');
   await new Promise(r=>setTimeout(r,30));
-  assert(d.getElementById('ask').placeholder==='Chiedi ad Atticus…' && d.querySelector('#thread .a').textContent.trim()==='General','Italian fixed labels leave a matching model answer unchanged');
+  assert(d.getElementById('ask').placeholder==='Chiedi ad JoeyListens…' && d.querySelector('#thread .a').textContent.trim()==='General','Italian fixed labels leave a matching model answer unchanged');
   ui.language('en'); ui.reset();
   await new Promise(r => { let n = 0; const f = () => ++n >= 3 ? r() : w.requestAnimationFrame(f); w.requestAnimationFrame(f); setTimeout(r, 3000); });   // a fresh page draws its first frames late on a slow Mac or VM: timed checks start once frames run
   const tap = el => { const r = el.getBoundingClientRect(); ui.tap([r.x + r.width / 2, r.y + r.height / 2]); };
@@ -166,7 +166,7 @@ try {
   ui.pick({q: 'Which song?', options: [{label: 'Yellow', sub: '', img: ''}, {label: 'Fix You', sub: '', img: ''}]});
   tap(choice(1)); await new Promise(resolve => setTimeout(resolve, 30));
   assert(messages.some(m => m.pick === '1'), 'Without previews one click picks');
-  const long = 'Claude Code — monitoring atticus-agents live round 3 VM fixtures and reporting back to the main worktree';
+  const long = 'Claude Code — monitoring joeylistens-agents live round 3 VM fixtures and reporting back to the main worktree';
   ui.pick({q: 'Which Orca chat?', options: Array.from({length: 12}, (_, i) => ({label: i + 1 + ' ' + long, sub: '', img: ''}))}); await new Promise(resolve => setTimeout(resolve, 60));
   const grid = d.querySelector('.pk .g'), card = d.querySelector('.pk').getBoundingClientRect(), th = d.getElementById('thread').getBoundingClientRect();
   assert(grid.scrollHeight > grid.clientHeight && card.height <= th.height + 1 && grid.scrollWidth <= grid.clientWidth, 'Many long choices scroll inside the card, which fits the box');

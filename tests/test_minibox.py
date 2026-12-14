@@ -9,7 +9,7 @@ import unittest
 from tests import swift_motion
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'Atticus.swift').read_text()
+SOURCE = (ROOT / 'JoeyListens.swift').read_text()
 
 
 def harness(source):
@@ -105,7 +105,7 @@ SCENARIOS = {
 }
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'a real panel: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'a real panel: VM only')
 class MinimizedBoxTests(unittest.TestCase):
     def test_minimized_panel_hugs_the_folded_row(self):
         with tempfile.TemporaryDirectory() as tmp:

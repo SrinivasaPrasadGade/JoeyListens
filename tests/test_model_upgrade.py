@@ -11,7 +11,7 @@ import time
 import unittest
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests.test_shelf_page import HARNESS, ROOT
 
 
@@ -32,8 +32,8 @@ class ModelUpgradeTests(unittest.TestCase):
             def choose(*args):
                 pending.append(list(events))
                 return choice
-            with patch.dict(atticus.TURN, {}, clear=True), \
-                 patch.multiple(atticus, licensed=lambda:True,ping=lambda:None,fast=lambda _:None,
+            with patch.dict(joeylistens.TURN, {}, clear=True), \
+                 patch.multiple(joeylistens, licensed=lambda:True,ping=lambda:None,fast=lambda _:None,
                     front=lambda:('Fixture','Scratch'),osa=lambda *a:'',screens=lambda:[],
                     describe=lambda *a:'',me_line=lambda:'',selection_context=lambda:'',
                     relevant_rules=lambda _:'',recent=lambda:[],workflows=lambda *a:'',
@@ -42,10 +42,10 @@ class ModelUpgradeTests(unittest.TestCase):
                     remember_workflow=lambda task,reply,*a:(reply,False),learn=lambda *a:False,tip=lambda *a:None,
                     main_model=lambda:'haiku',upgrade_needed=lambda *a,**k:True,upgrade_available=lambda *a:True,
                     ask_user=choose,posthog=lambda name,data: events.append(data) if name=='ask_done' else None), \
-                 patch.object(atticus.threading,'Thread'), \
-                 patch.dict(os.environ,{'ATTICUS_UI':'1','ATTICUS_ASK':str(root),'ATTICUS_COMMIT':''}), \
-                 patch('sys.argv',['atticus.py','Explain the fixture']), contextlib.redirect_stdout(io.StringIO()):
-                atticus.main()
+                 patch.object(joeylistens.threading,'Thread'), \
+                 patch.dict(os.environ,{'JOEYLISTENS_UI':'1','JOEYLISTENS_ASK':str(root),'JOEYLISTENS_COMMIT':''}), \
+                 patch('sys.argv',['joeylistens.py','Explain the fixture']), contextlib.redirect_stdout(io.StringIO()):
+                joeylistens.main()
                 self.assertEqual(pending, [[]], 'provisional answer finalized telemetry while retry was still offered')
                 self.assertEqual(len(events), 1)
                 self.assertEqual(events[0]['model'], 'opus' if choice=='r' else 'sonnet')
@@ -54,57 +54,57 @@ class ModelUpgradeTests(unittest.TestCase):
                 self.assertEqual(events[0]['steps'], 2 if choice=='r' else 1)
 
     def test_general_signals_and_independent_preference(self):
-        with patch.dict(os.environ, {'ATTICUS_UI': '1'}), patch.object(atticus, 'client', return_value='claude'), \
-             patch.object(atticus, 'server', return_value={}), patch.object(atticus, 'pref', side_effect=lambda k, d: False if k == 'tips' else d), \
-             patch.dict(atticus.TURN, {}, clear=True), patch.object(atticus.run, 'ok', True, create=True), \
-             patch.object(atticus.run, 'why', '', create=True), \
-             patch.object(atticus.run, 'work', False, create=True), patch.object(atticus.run, 'ran', [], create=True), \
-             patch.object(atticus.run, 'observed', [], create=True):
-            self.assertFalse(atticus.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
-            with patch.object(atticus, 'upgrade_available', side_effect=AssertionError('no preference reads for a successful answer')), \
-                 patch.object(atticus, 'plain', side_effect=AssertionError('no normalization without a previous ask')):
-                self.assertFalse(atticus.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
-            self.assertTrue(atticus.upgrade_needed('Explain division', 'I cannot finish this.', 'haiku'))
-            with patch.object(atticus.run, 'ok', False):
-                self.assertTrue(atticus.upgrade_needed('Explain division', 'No result', 'haiku'))
-                self.assertFalse(atticus.upgrade_needed('Explain division', 'No result', 'opus'))
-                with patch.object(atticus.run, 'why', 'rate_limited'):
-                    self.assertFalse(atticus.upgrade_needed('Explain division', 'No result', 'haiku'))
-            with patch.dict(atticus.TURN, {'outcome': 'unverified'}):
-                self.assertTrue(atticus.upgrade_needed('Explain division', 'Here is how.', 'sonnet'))
-            with patch.object(atticus.run, 'observed', [{'error': True, 'result': 'tool error'}]):
-                self.assertTrue(atticus.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1'}), patch.object(joeylistens, 'client', return_value='claude'), \
+             patch.object(joeylistens, 'server', return_value={}), patch.object(joeylistens, 'pref', side_effect=lambda k, d: False if k == 'tips' else d), \
+             patch.dict(joeylistens.TURN, {}, clear=True), patch.object(joeylistens.run, 'ok', True, create=True), \
+             patch.object(joeylistens.run, 'why', '', create=True), \
+             patch.object(joeylistens.run, 'work', False, create=True), patch.object(joeylistens.run, 'ran', [], create=True), \
+             patch.object(joeylistens.run, 'observed', [], create=True):
+            self.assertFalse(joeylistens.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
+            with patch.object(joeylistens, 'upgrade_available', side_effect=AssertionError('no preference reads for a successful answer')), \
+                 patch.object(joeylistens, 'plain', side_effect=AssertionError('no normalization without a previous ask')):
+                self.assertFalse(joeylistens.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
+            self.assertTrue(joeylistens.upgrade_needed('Explain division', 'I cannot finish this.', 'haiku'))
+            with patch.object(joeylistens.run, 'ok', False):
+                self.assertTrue(joeylistens.upgrade_needed('Explain division', 'No result', 'haiku'))
+                self.assertFalse(joeylistens.upgrade_needed('Explain division', 'No result', 'opus'))
+                with patch.object(joeylistens.run, 'why', 'rate_limited'):
+                    self.assertFalse(joeylistens.upgrade_needed('Explain division', 'No result', 'haiku'))
+            with patch.dict(joeylistens.TURN, {'outcome': 'unverified'}):
+                self.assertTrue(joeylistens.upgrade_needed('Explain division', 'Here is how.', 'sonnet'))
+            with patch.object(joeylistens.run, 'observed', [{'error': True, 'result': 'tool error'}]):
+                self.assertTrue(joeylistens.upgrade_needed('Explain division', 'Here is how.', 'haiku'))
             turns = [{'q': 'Explain synthetic division', 't': time.time()}]
-            self.assertTrue(atticus.upgrade_needed('Explain synthetic division again', 'Here.', 'haiku', turns))
-            self.assertFalse(atticus.upgrade_needed('Open Calendar', 'Here.', 'haiku', turns))
-            self.assertTrue(atticus.upgrade_needed('No, on my screen', 'Here.', 'haiku', turns, correction=True))
+            self.assertTrue(joeylistens.upgrade_needed('Explain synthetic division again', 'Here.', 'haiku', turns))
+            self.assertFalse(joeylistens.upgrade_needed('Open Calendar', 'Here.', 'haiku', turns))
+            self.assertTrue(joeylistens.upgrade_needed('No, on my screen', 'Here.', 'haiku', turns, correction=True))
             # Read-only replay: Nov 13 17:36:44 -> 17:37:13, the saved 29-second correction.
             previous = [{'q': 'can you show me how you did or how to do problem 36 using synthetic division', 't': time.time()-29}]
-            self.assertTrue(atticus.upgrade_needed('no can you show me on my screen', 'Steps are on screen.', 'haiku', previous, correction=True))
+            self.assertTrue(joeylistens.upgrade_needed('no can you show me on my screen', 'Steps are on screen.', 'haiku', previous, correction=True))
             turns[0]['t'] -= 100
-            self.assertFalse(atticus.upgrade_needed('Explain synthetic division', 'Here.', 'haiku', turns))
-            with patch.object(atticus, 'pref', return_value=False):
-                self.assertFalse(atticus.upgrade_available('haiku'))
-            with patch.object(atticus, 'server', return_value={'ANTHROPIC_BASE_URL': 'local'}):
-                self.assertFalse(atticus.upgrade_available('haiku'))
+            self.assertFalse(joeylistens.upgrade_needed('Explain synthetic division', 'Here.', 'haiku', turns))
+            with patch.object(joeylistens, 'pref', return_value=False):
+                self.assertFalse(joeylistens.upgrade_available('haiku'))
+            with patch.object(joeylistens, 'server', return_value={'ANTHROPIC_BASE_URL': 'local'}):
+                self.assertFalse(joeylistens.upgrade_available('haiku'))
 
     def test_final_turn_replaces_provisional_history(self):
         from tests import scratch_dir
         root = scratch_dir(self)
-        with patch.object(atticus, 'RECENT', str(root/'recent.jsonl')):
-            first = atticus.remember_turn('Same ask', 'First answer')
-            atticus.remember_turn('Same ask', 'Opus answer', replacing=first['t'])
-            self.assertEqual([r['a'] for r in atticus.recent()], ['Opus answer'])
+        with patch.object(joeylistens, 'RECENT', str(root/'recent.jsonl')):
+            first = joeylistens.remember_turn('Same ask', 'First answer')
+            joeylistens.remember_turn('Same ask', 'Opus answer', replacing=first['t'])
+            self.assertEqual([r['a'] for r in joeylistens.recent()], ['Opus answer'])
 
     def test_retry_preserves_request_images_and_receipts_without_saving_preferences(self):
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {'ATTICUS_ASK': root}), \
-             patch.object(atticus, 'run', return_value=('Better answer', .2, ['Read'])) as run, \
-             patch.object(atticus, 'ask_user', return_value='r'), patch.object(atticus, 'say') as say, \
-             patch.object(atticus, 'checkpoint') as checkpoint, patch.object(atticus, 'start_ai', return_value='opus-worker') as start, \
-             patch.object(atticus, 'save_pref') as save:
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, {'JOEYLISTENS_ASK': root}), \
+             patch.object(joeylistens, 'run', return_value=('Better answer', .2, ['Read'])) as run, \
+             patch.object(joeylistens, 'ask_user', return_value='r'), patch.object(joeylistens, 'say') as say, \
+             patch.object(joeylistens, 'checkpoint') as checkpoint, patch.object(joeylistens, 'start_ai', return_value='opus-worker') as start, \
+             patch.object(joeylistens, 'save_pref') as save:
             run.ok, run.ran, run.observed = True, ['--type hello'], [{'action': '--type hello', 'result': 'unverified'}]
             pictures = [('same.jpg', 'same screen')]
-            result = atticus.retry_capable('same context', 'same ask', 'First answer', pictures, True)
+            result = joeylistens.retry_capable('same context', 'same ask', 'First answer', pictures, True)
             self.assertEqual(result, ('Better answer', .2, ['Read']))
             checkpoint.assert_called_once_with(status='running', outcome=None, model='opus', escalated=True, escalate_why='user')
             say.assert_any_call('♧', 'retry')
@@ -117,16 +117,16 @@ class ModelUpgradeTests(unittest.TestCase):
             self.assertEqual(json.loads(Path(root, 'prior-work.json').read_text())['observations'], run.observed)
             save.assert_not_called()
             run.reset_mock(); start.reset_mock()
-            with patch.object(atticus, 'ask_user', return_value='n'):
-                self.assertIsNone(atticus.retry_capable('context', 'ask', 'Answer', [], False))
+            with patch.object(joeylistens, 'ask_user', return_value='n'):
+                self.assertIsNone(joeylistens.retry_capable('context', 'ask', 'Answer', [], False))
             run.assert_not_called(); start.assert_not_called()
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'VM WebKit only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'VM WebKit only')
 class ModelUpgradePageTests(unittest.TestCase):
     def test_native_bridge_binds_the_ask_and_suppresses_meetings(self):
         from tests import run_swift
-        source = (ROOT/'Atticus.swift').read_text()
+        source = (ROOT/'JoeyListens.swift').read_text()
         start = source.index('            if let choice = b["upgrade"]')
         action = source[start:source.index('            if let t = b["send"]', start)]
         start = source.index('                    if line == "♧ retry"')
@@ -141,7 +141,7 @@ final class Settings {
     func apply(_ key:String,_ value:Any) { changed[key] = String(describing:value) }
     func push() {}
 }
-enum Atticus { static let settings = Settings() }
+enum JoeyListens { static let settings = Settings() }
 final class Worker { var isRunning = true }
 struct SpeechSentences { var consumed = 0 }
 final class Harness {
@@ -175,23 +175,23 @@ precondition(h.speechSentences.consumed==0 && h.spokenSoFar.isEmpty)   // the st
 try! "unchanged".write(toFile:one,atomically:true,encoding:.utf8)
 h.receive(message(one,"try"))
 precondition(try! String(contentsOfFile:one,encoding:.utf8)=="unchanged")
-precondition(Atticus.settings.changed.isEmpty)
+precondition(JoeyListens.settings.changed.isEmpty)
 h.receive(message(one,"keep"))
-precondition(Atticus.settings.changed==["model":"opus","routing":"capable"])
-Atticus.settings.changed=[:]; Prefs.client="codex"; h.upgradeKeep=one
+precondition(JoeyListens.settings.changed==["model":"opus","routing":"capable"])
+JoeyListens.settings.changed=[:]; Prefs.client="codex"; h.upgradeKeep=one
 h.receive(message(one,"keep"))
-precondition(Atticus.settings.changed==["routing":"capable"])   // Codex keeps its high effort; Claude's own model stays
+precondition(JoeyListens.settings.changed==["routing":"capable"])   // Codex keeps its high effort; Claude's own model stays
 Prefs.client="claude"
-Atticus.settings.changed=[:]; h.calls=[]; meeting.running=true
+JoeyListens.settings.changed=[:]; h.calls=[]; meeting.running=true
 let two=path("meeting")
 h.line("♧ " + String(data:try! JSONSerialization.data(withJSONObject:["id":two]),encoding:.utf8)!)
 precondition(!h.calls.contains("upgrade") && h.upgradeFile.isEmpty)
 precondition(try! String(contentsOfFile:two,encoding:.utf8)=="n")
 h.upgradeFile=path("meeting-click"); h.receive(message(h.upgradeFile,"try"))
-precondition(Atticus.settings.changed.isEmpty && !h.calls.contains("upgradeStarted"))
+precondition(JoeyListens.settings.changed.isEmpty && !h.calls.contains("upgradeStarted"))
 meeting.running=false; let off=path("off"); h.upgradeFile=off
 h.receive(message(off,"off"))
-precondition(Atticus.settings.changed==["modelSuggestions":"false"])
+precondition(JoeyListens.settings.changed==["modelSuggestions":"false"])
 precondition(try! String(contentsOfFile:off,encoding:.utf8)=="n")
 let stale=path("stale"); h.upgradeFile=stale; h.proc?.isRunning=false
 h.receive(message(stale,"try"))

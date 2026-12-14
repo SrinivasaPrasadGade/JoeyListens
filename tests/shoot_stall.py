@@ -9,7 +9,7 @@ class StallLook(unittest.TestCase):
         old = shoot_boxlook.SCENES
         old_swift = shoot_boxlook.SWIFT
         shoot_boxlook.SWIFT = old_swift.replace('panel.level = .floating', 'panel.level = .screenSaver')
-        native = (shoot_boxlook.ROOT / 'Atticus.swift').read_text()
+        native = (shoot_boxlook.ROOT / 'JoeyListens.swift').read_text()
         release = native.split('else if offerText == nil { js("think"); ', 1)[1].split(' }', 1)[0]
         waiting = native.split('if !speculative { js("think"); ', 1)[1].split(' }', 1)[0]
         # Use the actual native bridge calls, translated literally to page calls.

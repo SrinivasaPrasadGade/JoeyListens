@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class TapTests(unittest.TestCase):
     def test_tap_mic_off_grace_hover_leave_and_real_hold(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         shortcut = source.split('    func shortcut(_ pressed: Bool) {', 1)[1]
         release = shortcut[shortcut.index('        if !pressed {'):shortcut.index('        guard !shortcutDown')]
         hide = source[source.index('    func hide(after s: Double)'):source.index('    func defaultKey(')]

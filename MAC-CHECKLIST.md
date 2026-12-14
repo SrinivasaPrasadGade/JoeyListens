@@ -1,10 +1,10 @@
 # Mac checklist: Joey's Home
 
-About ten minutes on a Mac with a notch. Build with `git checkout joeys-home && ./build.sh`, then open Atticus.
+About ten minutes on a Mac with a notch. Build with `git checkout joeys-home && ./build.sh`, then open JoeyListens.
 
 1. **First run.** Settings, Notch: Joey's Home, Say hello again, Show again. Joey's eyes open wide, the bubble says hello, and Joey says it out loud once.
 2. **Short answer.** Hold the shortcut, ask "what's 16 times 5". The answer sits in the bubble; the eyes go happy.
-3. **Long answer and Pin.** Ask "explain how a notch display works". Press ⌘↩ (or Pin): a paper note stays on the desktop. Quit and reopen Atticus: the note is still there.
+3. **Long answer and Pin.** Ask "explain how a notch display works". Press ⌘↩ (or Pin): a paper note stays on the desktop. Quit and reopen JoeyListens: the note is still there.
 4. **Text size.** Settings, Text size A++. The bubble and its words grow; set it back to A.
 5. **Eyes on the work.** Ask Joey to do something in Safari with the window on the right of the screen. While he works, his eyes look right.
 6. **Move to Agents.** Ask something long, point at Joey while he works, press Keep working in Agents.

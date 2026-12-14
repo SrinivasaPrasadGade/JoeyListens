@@ -1,4 +1,4 @@
-"""Settings → Keep Claude ready: one spare `atticus.py --wait` whose Claude starts before the key."""
+"""Settings → Keep Claude ready: one spare `joeylistens.py --wait` whose Claude starts before the key."""
 import io
 import json
 import os
@@ -11,7 +11,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-import atticus
+import joeylistens
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -35,9 +35,9 @@ os.replace({str(seen)!r} + '.tmp', {str(seen)!r})
 time.sleep(600)
 ''')
         fake.chmod(0o755)
-        env = {k: v for k, v in os.environ.items() if not k.startswith('ATTICUS_')}
-        env.update(ATTICUS_DIR=str(root / 'config'), ATTICUS_CLAUDE=str(fake), ATTICUS_SPARE='1', ATTICUS_UI='1', ATTICUS_POSTHOG_KEY='')
-        p = subprocess.Popen(['/bin/sh', str(ROOT / 'atticus.py'), '--wait'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, env=env)
+        env = {k: v for k, v in os.environ.items() if not k.startswith('JOEYLISTENS_')}
+        env.update(JOEYLISTENS_DIR=str(root / 'config'), JOEYLISTENS_CLAUDE=str(fake), JOEYLISTENS_SPARE='1', JOEYLISTENS_UI='1', JOEYLISTENS_POSTHOG_KEY='')
+        p = subprocess.Popen(['/bin/sh', str(ROOT / 'joeylistens.py'), '--wait'], stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, text=True, env=env)
         self.addCleanup(lambda: p.poll() is None and p.kill())
         end = time.time() + 20
         while not seen.exists() and time.time() < end: time.sleep(.05)
@@ -48,13 +48,13 @@ time.sleep(600)
 
     def test_spare_helpers_read_values_sent_at_ask_time(self):
         p, claude = self.spare()
-        self.assertNotIn('ATTICUS_FRONT', claude['env'])   # started before any ask existed
-        p.stdin.write(json.dumps({'env': {'ATTICUS_FRONT': 'Fixture Editor', 'ATTICUS_SELECTION': 'picked words', 'ATTICUS_CARET': ''}}) + '\n'); p.stdin.flush()
-        values = Path(claude['env']['ATTICUS_ASK'], atticus.ASK_ENV)
+        self.assertNotIn('JOEYLISTENS_FRONT', claude['env'])   # started before any ask existed
+        p.stdin.write(json.dumps({'env': {'JOEYLISTENS_FRONT': 'Fixture Editor', 'JOEYLISTENS_SELECTION': 'picked words', 'JOEYLISTENS_CARET': ''}}) + '\n'); p.stdin.flush()
+        values = Path(claude['env']['JOEYLISTENS_ASK'], joeylistens.ASK_ENV)
         end = time.time() + 10
         while not values.exists() and time.time() < end: time.sleep(.05)
-        helper = subprocess.run([sys.executable, '-c', 'import os, atticus; print(os.environ["ATTICUS_FRONT"] + "|" + os.environ["ATTICUS_SELECTION"])'],
-                                cwd=ROOT, env={**claude['env'], 'ATTICUS_DIR': claude['env']['ATTICUS_DIR']}, capture_output=True, text=True, timeout=20)
+        helper = subprocess.run([sys.executable, '-c', 'import os, joeylistens; print(os.environ["JOEYLISTENS_FRONT"] + "|" + os.environ["JOEYLISTENS_SELECTION"])'],
+                                cwd=ROOT, env={**claude['env'], 'JOEYLISTENS_DIR': claude['env']['JOEYLISTENS_DIR']}, capture_output=True, text=True, timeout=20)
         self.assertEqual(helper.stdout.strip(), 'Fixture Editor|picked words', helper.stderr)   # the hooks and helpers this Claude runs
         p.stdin.close(); p.wait(10)
 
@@ -62,7 +62,7 @@ time.sleep(600)
         for how in ('quit', 'off'):
             with self.subTest(how=how):
                 p, claude = self.spare()
-                if how == 'quit': p.stdin.close()   # Atticus quit or crashed: its end of the pipe closed
+                if how == 'quit': p.stdin.close()   # JoeyListens quit or crashed: its end of the pipe closed
                 else: p.terminate()   # Settings switch off / pause: dropSpare()
                 p.wait(10)
                 end = time.time() + 5
@@ -78,13 +78,13 @@ class SpareReplaceTests(unittest.TestCase):
             calls[0] += 1
             if calls[0] == 1 + at_key: change(prefs, clock)
             return ([sys.stdin] if calls[0] > 1 else []), [], []
-        first, second = Mock(name='first', atticus_model='haiku'), Mock(name='second', atticus_model='haiku')
+        first, second = Mock(name='first', joeylistens_model='haiku'), Mock(name='second', joeylistens_model='haiku')
         with tempfile.TemporaryDirectory() as ask, \
-             patch.dict(os.environ, {'ATTICUS_ASK': ask}), patch.object(atticus, 'pref', side_effect=lambda k, d: prefs.get(k, d)), \
-             patch.object(atticus.select, 'select', side_effect=ready), patch.object(atticus.time, 'time', side_effect=lambda: clock[0]), \
-             patch.object(sys, 'stdin', io.StringIO('{"env": {"ATTICUS_FRONT": "Fixture"}}\n')), \
-             patch.object(atticus, 'start_ai', return_value=second), patch.object(atticus, 'stop_claude') as stop:
-            warm, good = atticus.spare_wait(first)
+             patch.dict(os.environ, {'JOEYLISTENS_ASK': ask}), patch.object(joeylistens, 'pref', side_effect=lambda k, d: prefs.get(k, d)), \
+             patch.object(joeylistens.select, 'select', side_effect=ready), patch.object(joeylistens.time, 'time', side_effect=lambda: clock[0]), \
+             patch.object(sys, 'stdin', io.StringIO('{"env": {"JOEYLISTENS_FRONT": "Fixture"}}\n')), \
+             patch.object(joeylistens, 'start_ai', return_value=second), patch.object(joeylistens, 'stop_claude') as stop:
+            warm, good = joeylistens.spare_wait(first)
         return warm is first, good, [c.args[0] for c in stop.call_args_list] == ([] if warm is first else [first])
 
     def test_spare_is_kept_until_its_settings_change_or_it_is_ten_minutes_old(self):
@@ -97,7 +97,7 @@ class SpareReplaceTests(unittest.TestCase):
 
 class SpareSwiftTests(unittest.TestCase):
     def test_switch_off_pause_and_quit_leave_no_spare(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         ready = swift[swift.index('    func keepReady('):swift.index('    func launch(')]
         self.assertIn('guard Prefs.bool("keepReady"), !Prefs.bool("paused"), !quitting else { return dropSpare() }', ready)
         self.assertIn('func dropSpare() { spare?.p.terminate(); spare = nil }', ready)

@@ -12,76 +12,76 @@ import urllib.error
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-import atticus
+import joeylistens
 from tests import scratch_dir, run_swift
 
 
 class BackgroundTests(unittest.TestCase):
     def setUp(self):
         root = scratch_dir(self)
-        for p in [patch.dict(os.environ, {'ATTICUS_ASK': str(root)}, clear=True),
-                  patch.object(atticus, 'WORKED', str(root / 'worked.json')),
-                  patch.object(atticus, 'wait_commit', return_value=True)]:
+        for p in [patch.dict(os.environ, {'JOEYLISTENS_ASK': str(root)}, clear=True),
+                  patch.object(joeylistens, 'WORKED', str(root / 'worked.json')),
+                  patch.object(joeylistens, 'wait_commit', return_value=True)]:
             p.start(); self.addCleanup(p.stop)
         self.target = {'pid': 123, 'windowID': '42', 'windowFrame': [0, 0, 300, 200], 'app': 'Notes', 'window': 'Fixture'}
 
     def test_native_metadata_read_stays_behind_even_with_work_in_front(self):
-        source=(Path(__file__).resolve().parents[1]/'Atticus.swift').read_text()
+        source=(Path(__file__).resolve().parents[1]/'JoeyListens.swift').read_text()
         begin=source.index('    static var workInFront: Bool')
         prop=source[begin:source.index('    static func work(',begin)]
         run_swift(self, 'import Foundation\nstruct Prefs {static var value="front";static func str(_ k:String)->String{value}}\nstruct MiniScreen {\n'+prop+\
                   '''
 }
-setenv("ATTICUS_FOCUS_REQUESTED","0",1);precondition(!MiniScreen.workInFront)
-setenv("ATTICUS_FOCUS_REQUESTED","1",1);Prefs.value="back";precondition(MiniScreen.workInFront)
-unsetenv("ATTICUS_FOCUS_REQUESTED");precondition(!MiniScreen.workInFront)
+setenv("JOEYLISTENS_FOCUS_REQUESTED","0",1);precondition(!MiniScreen.workInFront)
+setenv("JOEYLISTENS_FOCUS_REQUESTED","1",1);Prefs.value="back";precondition(MiniScreen.workInFront)
+unsetenv("JOEYLISTENS_FOCUS_REQUESTED");precondition(!MiniScreen.workInFront)
 Prefs.value="front";precondition(MiniScreen.workInFront)
 print("metadata read never activates")
 ''')
 
     def gate(self, cmd):
-        with patch('sys.stdin', io.StringIO(json.dumps({'tool_input': {'command': cmd}}))), patch('sys.stdout', new_callable=io.StringIO) as out, patch.object(atticus, 'preview_app'):
-            atticus.gate()
+        with patch('sys.stdin', io.StringIO(json.dumps({'tool_input': {'command': cmd}}))), patch('sys.stdout', new_callable=io.StringIO) as out, patch.object(joeylistens, 'preview_app'):
+            joeylistens.gate()
         return json.loads(out.getvalue())['hookSpecificOutput']['permissionDecision'] if out.getvalue() else 'allow'
 
     def test_instant_open_tells_the_focus_guard_it_was_asked(self):
         calls = []
         run = lambda cmd, **_: calls.append(cmd) or subprocess.CompletedProcess(cmd, 0, '', '')
-        with patch.object(atticus, 'LAST', os.path.join(os.environ['ATTICUS_ASK'], 'last')), \
-             patch.object(atticus, 'app_named', return_value='Fixture'), patch.object(atticus, 'skills', return_value={}), \
-             patch.object(atticus, 'pref', side_effect=lambda k, v=None: v), patch.object(atticus.subprocess, 'run', side_effect=run):
+        with patch.object(joeylistens, 'LAST', os.path.join(os.environ['JOEYLISTENS_ASK'], 'last')), \
+             patch.object(joeylistens, 'app_named', return_value='Fixture'), patch.object(joeylistens, 'skills', return_value={}), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, v=None: v), patch.object(joeylistens.subprocess, 'run', side_effect=run):
             for words in ('launch fixture', 'open fixture'):
                 calls.clear()
                 with self.subTest(words=words):
-                    self.assertEqual(atticus.fast(words), 'Opened Fixture.')
+                    self.assertEqual(joeylistens.fast(words), 'Opened Fixture.')
                     self.assertEqual(calls[-1], ['open', '-a', 'Fixture'])
-                    self.assertEqual(calls[:-1], [[atticus.APP, '--raise', 'user']] if words.startswith('launch') else [])   # "open" was freed by allow_focus already
+                    self.assertEqual(calls[:-1], [[joeylistens.APP, '--raise', 'user']] if words.startswith('launch') else [])   # "open" was freed by allow_focus already
             calls.clear()
-            with patch.object(atticus, 'move_target', return_value=('Fixture', 'left', 'current')), \
-                 patch.object(atticus, 'place', return_value='Fixture window -> left of Main'):
-                self.assertEqual(atticus.fast('launch fixture on the left'), 'Fixture: left.')
-            self.assertEqual(calls[:2], [[atticus.APP, '--raise', 'user'], ['open', '-a', 'Fixture']])   # the inner "open" must not hide that the user asked
+            with patch.object(joeylistens, 'move_target', return_value=('Fixture', 'left', 'current')), \
+                 patch.object(joeylistens, 'place', return_value='Fixture window -> left of Main'):
+                self.assertEqual(joeylistens.fast('launch fixture on the left'), 'Fixture: left.')
+            self.assertEqual(calls[:2], [[joeylistens.APP, '--raise', 'user'], ['open', '-a', 'Fixture']])   # the inner "open" must not hide that the user asked
 
     def test_settings_and_tool_hints_never_steer_to_focus(self):
-        self.assertIn('System settings: shell, defaults or AppleScript first; else open the pane with --bg', atticus.system_prompt(atticus.ASK_FIRST))
-        self.assertTrue(atticus.hands_valid(['click', 'Night Shift…', 'front']) and atticus.hands_valid(['click', 'Done', 'near', 'Sheet', 'double', 'front']))
-        self.assertFalse(atticus.hands_valid(['click', 'Done', 'front', 'front']))
-        swift = Path(atticus.ME).with_name('Atticus.swift').read_text()
+        self.assertIn('System settings: shell, defaults or AppleScript first; else open the pane with --bg', joeylistens.system_prompt(joeylistens.ASK_FIRST))
+        self.assertTrue(joeylistens.hands_valid(['click', 'Night Shift…', 'front']) and joeylistens.hands_valid(['click', 'Done', 'near', 'Sheet', 'double', 'front']))
+        self.assertFalse(joeylistens.hands_valid(['click', 'Done', 'front', 'front']))
+        swift = Path(joeylistens.ME).with_name('JoeyListens.swift').read_text()
         # --front grants focus for the rest of the ask; a tool reply suggesting it made System Settings stay in front for "is Night Shift on?"
         self.assertNotIn('--front', swift); self.assertNotIn('Bring the window forward', swift)
         self.assertIn('case "front": guard !front', swift)
 
     def test_recursive_ask_and_unrequested_activation_are_denied(self):
-        self.assertEqual(self.gate(f'env -u ATTICUS_ASK -u CLAUDECODE python3 {atticus.ME} ask again'), 'deny')
-        self.assertEqual(self.gate(f'python3 {atticus.ME} --wait'), 'deny')
-        self.assertEqual(self.gate(f'env -u ATTICUS_ASK {atticus.ME} ask again'), 'deny')
-        self.assertEqual(self.gate(f'cd {os.path.dirname(atticus.ME)} && env -u ATTICUS_ASK sh atticus.py ask again'), 'deny')   # the sh header makes sh a launcher
-        self.assertEqual(self.gate(f'xargs {atticus.ME} ask again'), 'deny')
-        self.assertEqual(self.gate(f'printf again | xargs {atticus.ME} ask'), 'deny')
-        self.assertEqual(self.gate(f'echo ready && env {atticus.ME} ask again'), 'deny')
-        self.assertEqual(self.gate(f'python3 {atticus.ME} --hands see Notes'), 'allow')
-        self.assertEqual(self.gate(f'A={atticus.ME}; $A --front Fixture && $A --hands see Fixture'), 'allow')
-        self.assertEqual(self.gate(f'A={atticus.ME}; $A ask again'), 'deny')
+        self.assertEqual(self.gate(f'env -u JOEYLISTENS_ASK -u CLAUDECODE python3 {joeylistens.ME} ask again'), 'deny')
+        self.assertEqual(self.gate(f'python3 {joeylistens.ME} --wait'), 'deny')
+        self.assertEqual(self.gate(f'env -u JOEYLISTENS_ASK {joeylistens.ME} ask again'), 'deny')
+        self.assertEqual(self.gate(f'cd {os.path.dirname(joeylistens.ME)} && env -u JOEYLISTENS_ASK sh joeylistens.py ask again'), 'deny')   # the sh header makes sh a launcher
+        self.assertEqual(self.gate(f'xargs {joeylistens.ME} ask again'), 'deny')
+        self.assertEqual(self.gate(f'printf again | xargs {joeylistens.ME} ask'), 'deny')
+        self.assertEqual(self.gate(f'echo ready && env {joeylistens.ME} ask again'), 'deny')
+        self.assertEqual(self.gate(f'python3 {joeylistens.ME} --hands see Notes'), 'allow')
+        self.assertEqual(self.gate(f'A={joeylistens.ME}; $A --front Fixture && $A --hands see Fixture'), 'allow')
+        self.assertEqual(self.gate(f'A={joeylistens.ME}; $A ask again'), 'deny')
         self.assertEqual(self.gate('osascript -e \'tell application "Notes" to activate\''), 'deny')
         for separator in (';', '&&', '|', '\n', '\n\n'):
             with self.subTest(separator=separator):
@@ -95,42 +95,42 @@ print("metadata read never activates")
         self.assertEqual(self.gate('open -g -a Notes'), 'allow')
         self.assertEqual(self.gate('echo open'), 'allow')
         self.assertEqual(self.gate('printf open'), 'allow')
-        self.assertEqual(self.gate(f'{atticus.HANDS} type Field activate'), 'allow')
-        self.assertEqual(self.gate(f'{atticus.HANDS} type Field atticus.py'), 'allow')
-        self.assertFalse(atticus.wants_focus('Do not show the window, just tell me whether it is open'))
-        self.assertFalse(atticus.wants_focus('Do not open Notes; add a note'))
-        self.assertFalse(atticus.wants_focus("Don't focus Notes"))
-        self.assertFalse(atticus.wants_focus('Open Notes in the background'))
-        atticus.save_request(os.environ['ATTICUS_ASK'], 'Show Notes')
+        self.assertEqual(self.gate(f'{joeylistens.HANDS} type Field activate'), 'allow')
+        self.assertEqual(self.gate(f'{joeylistens.HANDS} type Field joeylistens.py'), 'allow')
+        self.assertFalse(joeylistens.wants_focus('Do not show the window, just tell me whether it is open'))
+        self.assertFalse(joeylistens.wants_focus('Do not open Notes; add a note'))
+        self.assertFalse(joeylistens.wants_focus("Don't focus Notes"))
+        self.assertFalse(joeylistens.wants_focus('Open Notes in the background'))
+        joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'Show Notes')
         self.assertEqual(self.gate('osascript -e \'tell application "Notes" to activate\''), 'allow')
         self.assertEqual(self.gate('printf Notes | xargs open -a'), 'allow')
 
     def test_focus_denial_names_the_helper_that_opens_behind(self):
         # a bare "--show --bg" was read as flags for open, or as a Bash background-process problem
         with patch('sys.stdin', io.StringIO(json.dumps({'tool_input': {'command': 'open -a Safari https://example.com'}}))), \
-             patch('sys.stdout', new_callable=io.StringIO) as out, patch.object(atticus, 'preview_app'):
-            atticus.gate()
+             patch('sys.stdout', new_callable=io.StringIO) as out, patch.object(joeylistens, 'preview_app'):
+            joeylistens.gate()
         reason = json.loads(out.getvalue())['hookSpecificOutput']['permissionDecisionReason']
-        self.assertIn(f'{atticus.SHOW} --bg', reason); self.assertIn(atticus.HANDS, reason); self.assertNotIn('background', reason)
+        self.assertIn(f'{joeylistens.SHOW} --bg', reason); self.assertIn(joeylistens.HANDS, reason); self.assertNotIn('background', reason)
 
     def test_one_helper_targets_every_app_and_records_last_window(self):
-        with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(self.target))) as run:
+        with patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(self.target))) as run:
             for app in ['Spotify', 'Notes', 'Reminders', 'Finder']:
-                atticus.preview_commands(f'osascript -e \'tell application "{app}" to make new item\'')
-                self.assertEqual(run.call_args.args[0], [atticus.APP, '--window-target', app, ''])
-        self.assertEqual(json.loads(Path(atticus.WORKED).read_text())['window'], 'Fixture')
-        self.assertEqual(len(list(Path(os.environ['ATTICUS_ASK']).glob('hands-*'))), 4)
+                joeylistens.preview_commands(f'osascript -e \'tell application "{app}" to make new item\'')
+                self.assertEqual(run.call_args.args[0], [joeylistens.APP, '--window-target', app, ''])
+        self.assertEqual(json.loads(Path(joeylistens.WORKED).read_text())['window'], 'Fixture')
+        self.assertEqual(len(list(Path(os.environ['JOEYLISTENS_ASK']).glob('hands-*'))), 4)
 
     def test_background_open_handles_apps_files_and_schemes(self):
-        with patch.object(atticus, 'front', return_value=('Editor', 'Work')), patch.object(atticus, 'osa', return_value='Editor'), patch.object(atticus, 'preview_app',return_value=None) as preview, patch.object(atticus.time, 'sleep'), patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'Notes.app')) as run:
-            atticus.show('Notes', bg=True)
+        with patch.object(joeylistens, 'front', return_value=('Editor', 'Work')), patch.object(joeylistens, 'osa', return_value='Editor'), patch.object(joeylistens, 'preview_app',return_value=None) as preview, patch.object(joeylistens.time, 'sleep'), patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, 'Notes.app')) as run:
+            joeylistens.show('Notes', bg=True)
             self.assertEqual(run.call_args.args[0], ['open', '-g', '-a', 'Notes'])
             preview.assert_called_with('Notes', 'open')
-            self.assertFalse(any('set frontmost' in str(c) for c in atticus.osa.call_args_list))   # Notes stayed behind: nothing to give back
-            atticus.show('spotify:search:jazz', bg=True)
+            self.assertFalse(any('set frontmost' in str(c) for c in joeylistens.osa.call_args_list))   # Notes stayed behind: nothing to give back
+            joeylistens.show('spotify:search:jazz', bg=True)
             self.assertEqual(run.call_args.args[0], ['open', '-g', 'spotify:search:jazz'])
-            atticus.show(os.environ['ATTICUS_ASK'], bg=True)
-            self.assertEqual(run.call_args.args[0], ['open', '-g', os.environ['ATTICUS_ASK']])
+            joeylistens.show(os.environ['JOEYLISTENS_ASK'], bg=True)
+            self.assertEqual(run.call_args.args[0], ['open', '-g', os.environ['JOEYLISTENS_ASK']])
 
     def test_reopening_active_app_preserves_chosen_conversation_before_typing(self):
         for bg, open_on in ((False, 'here'), (True, 'here'), (False, 'other')):
@@ -142,39 +142,39 @@ print("metadata read never activates")
                 return subprocess.CompletedProcess(cmd, 0)
             def osa(script, **kwargs):
                 return str(state['active']).lower() if 'get frontmost and' in script else 'Fixture'
-            with self.subTest(bg=bg, open_on=open_on), patch.object(atticus, 'pref', side_effect=lambda k, d: open_on if k == 'openOn' else d), \
-                 patch.object(atticus, 'front', return_value=('Editor', 'Work')), patch.object(atticus, 'osa', side_effect=osa), \
-                 patch.object(atticus, 'free_focus'), patch.object(atticus, 'screens', return_value=[]), \
-                 patch.object(atticus, 'preview_app'), patch.object(atticus, 'keep_behind'), \
-                 patch.object(atticus.subprocess, 'run', side_effect=open_app) as run:
-                atticus.show('Fixture', bg=bg)
+            with self.subTest(bg=bg, open_on=open_on), patch.object(joeylistens, 'pref', side_effect=lambda k, d: open_on if k == 'openOn' else d), \
+                 patch.object(joeylistens, 'front', return_value=('Editor', 'Work')), patch.object(joeylistens, 'osa', side_effect=osa), \
+                 patch.object(joeylistens, 'free_focus'), patch.object(joeylistens, 'screens', return_value=[]), \
+                 patch.object(joeylistens, 'preview_app'), patch.object(joeylistens, 'keep_behind'), \
+                 patch.object(joeylistens.subprocess, 'run', side_effect=open_app) as run:
+                joeylistens.show('Fixture', bg=bg)
                 state['input'] = 'chosen conversation'   # choose sidebar item, Return, focus its input
-                atticus.show('Fixture', bg=bg)
+                joeylistens.show('Fixture', bg=bg)
                 sent = {state['input']: 'status request'}   # fake typing and destination-specific verification
                 self.assertEqual(sent, {'chosen conversation': 'status request'})
                 self.assertEqual(sum(c.args[0][0] == 'open' for c in run.call_args_list), 1)
                 state['active'] = False   # inactive app or no window must still open
-                atticus.show('Fixture', bg=bg)
+                joeylistens.show('Fixture', bg=bg)
                 self.assertEqual(sum(c.args[0][0] == 'open' for c in run.call_args_list), 2)
-        self.assertIn('focus its input before typing', atticus.SYSTEM)
-        self.assertIn('Verify text there', atticus.SYSTEM)
+        self.assertIn('focus its input before typing', joeylistens.SYSTEM)
+        self.assertIn('Verify text there', joeylistens.SYSTEM)
         for rule in ("A click isn't success", 'Use returned state', 'Check destinations before retrying sends'):
-            self.assertIn(rule, atticus.SYSTEM)
+            self.assertIn(rule, joeylistens.SYSTEM)
 
     def test_absent_and_background_apps_open_without_applescript_lookup(self):
         for info in ('', 'ASN:0x0-0x123:\n    pid = 123'):
             def run(cmd, **kwargs):
                 return subprocess.CompletedProcess(cmd, 0, info if cmd[0] == 'lsappinfo' else '')
-            with self.subTest(info=info), patch.object(atticus, 'pref', side_effect=lambda k, d: d), \
-                 patch.object(atticus, 'front', return_value=('Editor', 'Work')), patch.object(atticus, 'free_focus'), \
-                 patch.object(atticus, 'osa') as osa, patch.object(atticus.subprocess, 'run', side_effect=run) as call:
-                self.assertEqual(atticus.show('Fixture'), 'opened Fixture in front')
+            with self.subTest(info=info), patch.object(joeylistens, 'pref', side_effect=lambda k, d: d), \
+                 patch.object(joeylistens, 'front', return_value=('Editor', 'Work')), patch.object(joeylistens, 'free_focus'), \
+                 patch.object(joeylistens, 'osa') as osa, patch.object(joeylistens.subprocess, 'run', side_effect=run) as call:
+                self.assertEqual(joeylistens.show('Fixture'), 'opened Fixture in front')
                 self.assertEqual([c.args[0] for c in call.call_args_list if c.args[0][0] == 'open'], [['open', '-a', 'Fixture']])
                 osa.assert_not_called()
 
     def test_safari_web_emits_preview_without_raising(self):
-        with patch.dict(os.environ, {'ATTICUS_FRONT': 'Safari'}), patch.object(atticus, 'browser_adapter',return_value='webkit'), patch.object(atticus, 'preview_app',return_value=None) as preview, patch.object(atticus,'hands_map',return_value=None), patch.object(atticus.subprocess, 'run', side_effect=lambda args,**kw:subprocess.CompletedProcess([], 0, '10\t2' if 'return (id of window' in args[2] else 'Fixture, 0, 0, 300, 200' if 'get {name, bounds}' in args[2] else 'page', '')) as run:
-            self.assertEqual(atticus.web('read'), 'page')
+        with patch.dict(os.environ, {'JOEYLISTENS_FRONT': 'Safari'}), patch.object(joeylistens, 'browser_adapter',return_value='webkit'), patch.object(joeylistens, 'preview_app',return_value=None) as preview, patch.object(joeylistens,'hands_map',return_value=None), patch.object(joeylistens.subprocess, 'run', side_effect=lambda args,**kw:subprocess.CompletedProcess([], 0, '10\t2' if 'return (id of window' in args[2] else 'Fixture, 0, 0, 300, 200' if 'get {name, bounds}' in args[2] else 'page', '')) as run:
+            self.assertEqual(joeylistens.web('read'), 'page')
             preview.assert_called_once_with('Safari', 'read', title='Fixture', frame=[0,0,300,200])
             self.assertNotIn('activate', run.call_args.args[0][2])
 
@@ -186,7 +186,7 @@ print("metadata read never activates")
         server=HTTPServer(('127.0.0.1',0),Blocked);threading.Thread(target=server.serve_forever,daemon=True).start()
         self.addCleanup(server.server_close);self.addCleanup(server.shutdown)
         url=f'http://127.0.0.1:{server.server_port}/requested-page'
-        with self.assertRaises(urllib.error.HTTPError) as failure:atticus.get(url)
+        with self.assertRaises(urllib.error.HTTPError) as failure:joeylistens.get(url)
         self.assertEqual(failure.exception.code,503)
         def result(args,**kw):
             if 'make new tab' in args[2]:
@@ -194,22 +194,22 @@ print("metadata read never activates")
                 self.assertIn('set current tab of w to priorSelection',args[2])
             return subprocess.CompletedProcess([],0,'10\t2\t\n' if 'make new tab' in args[2] else 'Requested page, 0, 0, 300, 200' if 'get {name, bounds}' in args[2] else
                                                json.dumps({'signature':url+'|ready'}) if '"ready", ' in args[-1][-35:] else 'Actual requested page content', '')
-        with patch.object(atticus,'browser_adapter',return_value='webkit'), patch.object(atticus,'page_ready',return_value=True), \
-             patch.object(atticus,'preview_app',return_value=self.target),patch.object(atticus,'hands_map'),patch.object(atticus,'emit') as emit,patch.object(atticus.subprocess,'run',side_effect=result):
-            self.assertIn('Actual requested page content',atticus.web('read',url,app='Fixture browser'))
+        with patch.object(joeylistens,'browser_adapter',return_value='webkit'), patch.object(joeylistens,'page_ready',return_value=True), \
+             patch.object(joeylistens,'preview_app',return_value=self.target),patch.object(joeylistens,'hands_map'),patch.object(joeylistens,'emit') as emit,patch.object(joeylistens.subprocess,'run',side_effect=result):
+            self.assertIn('Actual requested page content',joeylistens.web('read',url,app='Fixture browser'))
             self.assertTrue(any(line.startswith('▣ ') for call in emit.call_args_list for line in call.args[0]))
-        with patch.object(atticus,'show') as show:
-            self.assertIn('without credentials',atticus.web('read','https://user:secret@fixture.example'))
+        with patch.object(joeylistens,'show') as show:
+            self.assertIn('without credentials',joeylistens.web('read','https://user:secret@fixture.example'))
             show.assert_not_called()
-        with patch.object(atticus,'browser_adapter',return_value='webkit'),patch.object(atticus,'page_ready',return_value=False),patch.object(atticus.subprocess,'run',side_effect=result),patch.object(atticus,'preview_app'):
-            self.assertIn('Requested page not ready',atticus.web('read',url,app='Fixture browser'))
+        with patch.object(joeylistens,'browser_adapter',return_value='webkit'),patch.object(joeylistens,'page_ready',return_value=False),patch.object(joeylistens.subprocess,'run',side_effect=result),patch.object(joeylistens,'preview_app'):
+            self.assertIn('Requested page not ready',joeylistens.web('read',url,app='Fixture browser'))
 
     def test_read_only_reply_uses_appkit_and_never_requests_automation(self):
         for result in (subprocess.CompletedProcess([],0,'Editor',''), subprocess.CompletedProcess([],1,'','unavailable'), OSError('unavailable'), subprocess.TimeoutExpired('osascript',2)):
-            with self.subTest(result=result), patch.object(atticus.subprocess,'run') as run, patch.object(atticus,'osa') as osa:
+            with self.subTest(result=result), patch.object(joeylistens.subprocess,'run') as run, patch.object(joeylistens,'osa') as osa:
                 if isinstance(result,Exception): run.side_effect=result
                 else: run.return_value=result
-                atticus.restore_focus('Editor','what is on my screen',[])
+                joeylistens.restore_focus('Editor','what is on my screen',[])
                 osa.assert_not_called()
                 script=run.call_args.args[0]
                 self.assertIn('JavaScript',script)
@@ -217,42 +217,42 @@ print("metadata read never activates")
                 self.assertNotIn('System Events',script[-1])
 
     def test_restore_does_not_interrupt_a_new_unrelated_app(self):
-        with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([],0,'Editor','')), patch.object(atticus, 'osa') as osa:
-            atticus.restore_focus('Finder', 'make a note', ['tell application "Notes" to make new note'])
+        with patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([],0,'Editor','')), patch.object(joeylistens, 'osa') as osa:
+            joeylistens.restore_focus('Finder', 'make a note', ['tell application "Notes" to make new note'])
             self.assertEqual(osa.call_count, 0)
 
     def test_restore_ignores_a_window_an_earlier_task_worked_in(self):
-        Path(atticus.WORKED).write_text(json.dumps({'app': 'Editor', 'window': 'Draft'}))
-        started = os.path.getmtime(atticus.WORKED)
+        Path(joeylistens.WORKED).write_text(json.dumps({'app': 'Editor', 'window': 'Draft'}))
+        started = os.path.getmtime(joeylistens.WORKED)
         for start, calls in ((started + 1, 0), (started, 1)):   # written before this ask began: the user switched there themselves
-            with self.subTest(start=start), patch.dict(atticus.TURN, {'_started': start}), patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([],0,'Editor','')), patch.object(atticus, 'osa') as osa:
-                atticus.restore_focus('Finder', 'what time is it', [])
+            with self.subTest(start=start), patch.dict(joeylistens.TURN, {'_started': start}), patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([],0,'Editor','')), patch.object(joeylistens, 'osa') as osa:
+                joeylistens.restore_focus('Finder', 'what time is it', [])
                 self.assertEqual(osa.call_count, calls)
 
     def test_work_mode_covers_non_browser_apps(self):
         for mode in ('back', 'front'):
-            with self.subTest(mode=mode), patch.object(atticus, 'pref', side_effect=lambda k, d: mode if k == 'workIn' else d), \
-                 patch.object(atticus, 'osa', return_value='Editor') as osa, patch.object(atticus, 'preview_app', return_value={'app': 'Fixture'}), \
-                 patch.object(atticus, 'keep_behind') as behind, patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
-                self.assertEqual(atticus.show('Fixture', bg=True), 'opened Fixture ' + ('in front' if mode == 'front' else 'in the background'))
+            with self.subTest(mode=mode), patch.object(joeylistens, 'pref', side_effect=lambda k, d: mode if k == 'workIn' else d), \
+                 patch.object(joeylistens, 'osa', return_value='Editor') as osa, patch.object(joeylistens, 'preview_app', return_value={'app': 'Fixture'}), \
+                 patch.object(joeylistens, 'keep_behind') as behind, patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0)) as run:
+                self.assertEqual(joeylistens.show('Fixture', bg=True), 'opened Fixture ' + ('in front' if mode == 'front' else 'in the background'))
                 self.assertEqual(run.call_args.args[0], ['open'] + ([] if mode == 'front' else ['-g']) + ['-a', 'Fixture'])
                 self.assertEqual(behind.call_count, int(mode == 'back'))
                 osa.reset_mock()
                 osa.return_value = 'Fixture'
                 run.return_value = subprocess.CompletedProcess([],0,'Fixture','')
-                atticus.restore_focus('Editor', 'work in Fixture', ['tell application "Fixture" to work'])
+                joeylistens.restore_focus('Editor', 'work in Fixture', ['tell application "Fixture" to work'])
                 self.assertEqual(osa.call_count, 0 if mode == 'front' else 1)
 
     def test_preview_passes_explicit_focus_intent_to_native_apps(self):
         for requested in (False, True):
-            with self.subTest(requested=requested), patch.object(atticus, 'wants_focus', return_value=requested), \
-                 patch.object(atticus, 'emit'), patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(self.target))) as run:
-                atticus.preview_app('Fixture')
-                self.assertEqual(run.call_args.kwargs['env']['ATTICUS_FOCUS_REQUESTED'], '1' if requested else '0')
+            with self.subTest(requested=requested), patch.object(joeylistens, 'wants_focus', return_value=requested), \
+                 patch.object(joeylistens, 'emit'), patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(self.target))) as run:
+                joeylistens.preview_app('Fixture')
+                self.assertEqual(run.call_args.kwargs['env']['JOEYLISTENS_FOCUS_REQUESTED'], '1' if requested else '0')
 
     def test_explicit_focus_is_not_undone_by_the_shared_fallback(self):
-        with patch.dict(os.environ, {'ATTICUS_REQUEST': 'focus Fixture'}), patch.object(atticus, 'osa') as osa:
-            atticus.keep_behind('Editor', 'Fixture')
+        with patch.dict(os.environ, {'JOEYLISTENS_REQUEST': 'focus Fixture'}), patch.object(joeylistens, 'osa') as osa:
+            joeylistens.keep_behind('Editor', 'Fixture')
             osa.assert_not_called()
 
     def test_agent_reads_reuse_one_own_window_and_close_it_at_task_end(self):
@@ -268,21 +268,21 @@ print("metadata read never activates")
                 self.assertIn('window id 77',script)
                 out=json.dumps({'signature':url[0]+'|ready'}) if '"ready", ' in args[-1][-35:] else 'page text'
             return subprocess.CompletedProcess(args,0,out,'')
-        with patch.dict(os.environ,{'ATTICUS_AGENT':'fixture'}),patch.object(atticus,'browser_adapter',return_value='chromium'),patch.object(atticus,'page_ready',return_value=True), \
-             patch.object(atticus,'preview_app',return_value=None),patch.object(atticus,'hands_map'),patch.object(atticus,'osa',return_value='Editor'), \
-             patch.object(atticus,'keep_behind') as behind,patch.object(atticus.subprocess,'run',side_effect=result):
+        with patch.dict(os.environ,{'JOEYLISTENS_AGENT':'fixture'}),patch.object(joeylistens,'browser_adapter',return_value='chromium'),patch.object(joeylistens,'page_ready',return_value=True), \
+             patch.object(joeylistens,'preview_app',return_value=None),patch.object(joeylistens,'hands_map'),patch.object(joeylistens,'osa',return_value='Editor'), \
+             patch.object(joeylistens,'keep_behind') as behind,patch.object(joeylistens.subprocess,'run',side_effect=result):
             for i in range(2):
                 url[0]='https://fixture.example/'+str(i)
-                self.assertIn('page text',atticus.web('read',url[0],app='Fixture Browser'))
+                self.assertIn('page text',joeylistens.web('read',url[0],app='Fixture Browser'))
             first,second=[a for a in scripts if 'make new tab' in a[2]]
             self.assertEqual((first[-1],second[-1]),('0','77'))   # the second page reuses the task's window
             self.assertIn('make new window',first[2]);self.assertIn('set index of w to (count windows)',first[2]);self.assertNotIn('index of prior',first[2])   # its window goes behind; the user's is never pulled forward
             behind.assert_called_once_with('Editor','Fixture Browser',wait=.5)
-            saved=Path(atticus.agent_gate_dir(os.environ['ATTICUS_ASK']),'browser-window.json')
+            saved=Path(joeylistens.agent_gate_dir(os.environ['JOEYLISTENS_ASK']),'browser-window.json')
             self.assertEqual(json.loads(saved.read_text()),{'app':'Fixture Browser','window':77});self.assertEqual(saved.stat().st_mode&0o777,0o600)
-            atticus.close_agent_window(os.environ['ATTICUS_ASK'])
+            joeylistens.close_agent_window(os.environ['JOEYLISTENS_ASK'])
             self.assertIn('close window id 77',scripts[-1][2]);self.assertFalse(saved.exists())
-            count=len(scripts);atticus.close_agent_window(os.environ['ATTICUS_ASK']);self.assertEqual(len(scripts),count)   # never a window it did not open
+            count=len(scripts);joeylistens.close_agent_window(os.environ['JOEYLISTENS_ASK']);self.assertEqual(len(scripts),count)   # never a window it did not open
 
     def test_agent_rereads_of_the_page_its_tab_shows_read_it_live(self):
         # A configurator changed its own URL as options were picked; reopening the start URL reloaded a fresh tab and lost them.
@@ -295,112 +295,112 @@ print("metadata read never activates")
             if 'performance.timeOrigin' in args[-1]: return subprocess.CompletedProcess(args,0,here['href']+'\t'+here['document']+'\n','')
             return subprocess.CompletedProcess(args,0,json.dumps({'signature':here['href']+'|ready'}) if '"ready", ' in args[-1][-35:] else 'page at '+here['href'],'')
         made=lambda:len([s for s in scripts if 'make new tab' in s])
-        with patch.dict(os.environ,{'ATTICUS_AGENT':'fixture'}),patch.object(atticus,'browser_adapter',return_value='chromium'),patch.object(atticus,'page_ready',return_value=True), \
-             patch.object(atticus,'preview_app',return_value=None),patch.object(atticus,'hands_map'),patch.object(atticus,'osa',return_value='Editor'), \
-             patch.object(atticus,'keep_behind'),patch.object(atticus,'running_app',return_value='Fixture Browser'),patch.object(atticus.subprocess,'run',side_effect=result):
-            self.assertIn('page at '+start,atticus.web('read',start,app='Fixture Browser'))
-            self.assertEqual(json.loads(Path(os.environ['ATTICUS_ASK'],'web.json').read_text())['opened'],start)
+        with patch.dict(os.environ,{'JOEYLISTENS_AGENT':'fixture'}),patch.object(joeylistens,'browser_adapter',return_value='chromium'),patch.object(joeylistens,'page_ready',return_value=True), \
+             patch.object(joeylistens,'preview_app',return_value=None),patch.object(joeylistens,'hands_map'),patch.object(joeylistens,'osa',return_value='Editor'), \
+             patch.object(joeylistens,'keep_behind'),patch.object(joeylistens,'running_app',return_value='Fixture Browser'),patch.object(joeylistens.subprocess,'run',side_effect=result):
+            self.assertIn('page at '+start,joeylistens.web('read',start,app='Fixture Browser'))
+            self.assertEqual(json.loads(Path(os.environ['JOEYLISTENS_ASK'],'web.json').read_text())['opened'],start)
             here['href']=start+'-large-blue'   # the page's own URL change: the same document
-            self.assertIn('page at '+start+'-large-blue',atticus.web('read',start,app='Fixture Browser'))
-            self.assertIn('page at '+start+'-large-blue',atticus.show(start,bg=True))
+            self.assertIn('page at '+start+'-large-blue',joeylistens.web('read',start,app='Fixture Browser'))
+            self.assertIn('page at '+start+'-large-blue',joeylistens.show(start,bg=True))
             self.assertEqual(made(),1)   # no new tab, no reload
             here.update(href=start+'/help',document='1800.25')   # a link loaded a new document: the start URL opens afresh
-            self.assertIn('page at',atticus.web('read',start,app='Fixture Browser'))
+            self.assertIn('page at',joeylistens.web('read',start,app='Fixture Browser'))
             self.assertEqual(made(),2)
-            here['document']='1900.75';self.assertIn('page at',atticus.web('read',start+'/help',app='Fixture Browser'))   # the URL it shows now
+            here['document']='1900.75';self.assertIn('page at',joeylistens.web('read',start+'/help',app='Fixture Browser'))   # the URL it shows now
             self.assertEqual(made(),2)
 
     def test_agent_site_placement_uses_main_open_path_only_when_requested(self):
         url = 'https://unseen.example/catalog'
-        with patch.dict(os.environ, {'ATTICUS_AGENT': 'fixture'}), \
-             patch.object(atticus, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d), \
-             patch.object(atticus, 'show', return_value='opened ' + url + ' in front') as show, \
-             patch.object(atticus, 'browser_adapter', return_value=''):
-            atticus.web('read', url, app='Unseen Browser')
+        with patch.dict(os.environ, {'JOEYLISTENS_AGENT': 'fixture'}), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d), \
+             patch.object(joeylistens, 'show', return_value='opened ' + url + ' in front') as show, \
+             patch.object(joeylistens, 'browser_adapter', return_value=''):
+            joeylistens.web('read', url, app='Unseen Browser')
             show.assert_called_once_with(url, bg=True)
-            self.assertTrue(atticus.wants_focus(sites=True))
-            self.assertFalse(atticus.wants_focus('Show this browser'))
-            atticus.save_request(os.environ['ATTICUS_ASK'], 'Research in the background')
+            self.assertTrue(joeylistens.wants_focus(sites=True))
+            self.assertFalse(joeylistens.wants_focus('Show this browser'))
+            joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'Research in the background')
             show.reset_mock()
-            atticus.web('read', url, app='Unseen Browser')
+            joeylistens.web('read', url, app='Unseen Browser')
             show.assert_not_called()
 
     def test_agent_show_in_front_does_not_reenter_url_reader(self):
-        with patch.dict(os.environ, {'ATTICUS_AGENT': 'fixture'}), \
-             patch.object(atticus, 'DIR', os.environ['ATTICUS_ASK']), \
-             patch.object(atticus, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d), \
-             patch.object(atticus, 'osa', return_value='Fixture Editor'), \
-             patch.object(atticus, 'preview_app', return_value={'app': 'Unseen Browser'}), \
-             patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run, \
-             patch.object(atticus, 'web', return_value='Page ready.') as web:
-            self.assertIn('in front', atticus.show('https://unseen.example', bg=True))
+        with patch.dict(os.environ, {'JOEYLISTENS_AGENT': 'fixture'}), \
+             patch.object(joeylistens, 'DIR', os.environ['JOEYLISTENS_ASK']), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d), \
+             patch.object(joeylistens, 'osa', return_value='Fixture Editor'), \
+             patch.object(joeylistens, 'preview_app', return_value={'app': 'Unseen Browser'}), \
+             patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '', '')) as run, \
+             patch.object(joeylistens, 'web', return_value='Page ready.') as web:
+            self.assertIn('in front', joeylistens.show('https://unseen.example', bg=True))
             self.assertIn(unittest.mock.call(['open', 'https://unseen.example']), run.call_args_list)
             web.assert_called_once_with('wait', text='https://unseen.example', app='Unseen Browser', fresh=True)
 
     def test_agent_background_show_and_window_reads_preserve_their_pin(self):
-        Path(os.environ['ATTICUS_ASK'],'window-summary.json').write_text(json.dumps({'app':'Fixture Browser','web':True}))
-        with patch.dict(os.environ,{'ATTICUS_AGENT':'fixture'}),patch.object(atticus,'web',return_value='Page\nControls:') as web:
-            atticus.show('https://fixture.example')
+        Path(os.environ['JOEYLISTENS_ASK'],'window-summary.json').write_text(json.dumps({'app':'Fixture Browser','web':True}))
+        with patch.dict(os.environ,{'JOEYLISTENS_AGENT':'fixture'}),patch.object(joeylistens,'web',return_value='Page\nControls:') as web:
+            joeylistens.show('https://fixture.example')
             web.assert_called_with('read','https://fixture.example')
-            atticus.window_text('Fixture Browser')
+            joeylistens.window_text('Fixture Browser')
             web.assert_called_with('read',app='Fixture Browser',fresh=False)
 
     def test_agent_front_stays_background_and_show_respects_user_intent(self):
-        with patch.dict(os.environ, {'ATTICUS_AGENT': 'fixture'}), patch.object(atticus, 'preview_app',return_value=None) as preview, patch.object(atticus, 'hands_map', return_value={'description': 'Notes map'}) as mapped, \
-             patch.object(atticus, 'window_target', return_value=self.target), patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen 1')]) as looked, \
-             patch.object(atticus, 'osa') as osa, patch('sys.argv', ['atticus.py', '--front', 'Notes', '--asked']), patch('sys.stdout', new_callable=io.StringIO) as out:
-            atticus.main()   # the model's --asked never brings an agent forward: only the user's words do
+        with patch.dict(os.environ, {'JOEYLISTENS_AGENT': 'fixture'}), patch.object(joeylistens, 'preview_app',return_value=None) as preview, patch.object(joeylistens, 'hands_map', return_value={'description': 'Notes map'}) as mapped, \
+             patch.object(joeylistens, 'window_target', return_value=self.target), patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen 1')]) as looked, \
+             patch.object(joeylistens, 'osa') as osa, patch('sys.argv', ['joeylistens.py', '--front', 'Notes', '--asked']), patch('sys.stdout', new_callable=io.StringIO) as out:
+            joeylistens.main()   # the model's --asked never brings an agent forward: only the user's words do
             osa.assert_not_called(); self.assertEqual(out.getvalue().strip(), 'Notes map\nScreen 1: /fake.jpg')
             preview.assert_called_once(); mapped.assert_called_once_with('Notes', target=self.target); looked.assert_called_once_with(cleanup=False, window=self.target)
-        with patch.object(atticus, 'show') as show, patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['atticus.py', '--show', 'Notes']):
-            atticus.main(); show.assert_called_with('Notes', True)
-            atticus.save_request(os.environ['ATTICUS_ASK'], 'Open Notes')
-            atticus.main(); show.assert_called_with('Notes', False)
+        with patch.object(joeylistens, 'show') as show, patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['joeylistens.py', '--show', 'Notes']):
+            joeylistens.main(); show.assert_called_with('Notes', True)
+            joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'Open Notes')
+            joeylistens.main(); show.assert_called_with('Notes', False)
 
     def test_focus_words_and_follow_ups_that_carry_it(self):
         # Dec 9: "Bring Safari to front.", "Yeah." (to "Want me to bring Safari to the front?") and "Try again." were all refused focus.
         for words in ('Bring Safari to front.', 'bring safari to the front', 'go to Safari', 'pull up Notes', 'take me to YouTube', 'bring it up'):
-            self.assertTrue(atticus.asks_front(words), words)
+            self.assertTrue(joeylistens.asks_front(words), words)
         for words in ("don't bring it forward", 'open it in the background', 'go to sleep', 'go to the next page', 'what does raise mean', 'tell me about bones'):
-            self.assertFalse(atticus.asks_front(words), words)
+            self.assertFalse(joeylistens.asks_front(words), words)
         offered = [{'q': 'Why did you not open before?', 'a': 'The tabs are open now. Want me to bring Safari to the front?'}]
         for words in ('Yeah.', 'Um. Yeah.', 'Yes please', 'Okay, yeah, do it.', 'Try again.', "It's not front.", 'How about now, once try again?', "I can't see it"):
-            self.assertTrue(atticus.focus_followup(words, offered), words)
+            self.assertTrue(joeylistens.focus_followup(words, offered), words)
         for words in ('no', 'yeah but in the background', 'Can you explain osteoporosis treatment again in more detail please?'):
-            self.assertFalse(atticus.focus_followup(words, offered), words)
-        self.assertFalse(atticus.focus_followup('Yeah.', [{'q': 'draw bones', 'a': 'Want me to explain how it is treated?'}]))   # nothing to bring forward
-        self.assertFalse(atticus.focus_followup('Yeah.', []))
-        self.assertTrue(atticus.focus_followup('Try again.', [{'q': 'Try again.', 'a': 'Sorry, Safari is still behind.', 'focus': True}]))   # the chain keeps it
-        self.assertTrue(atticus.focus_followup('Try again.', [{'q': 'Bring Safari to front.', 'a': 'Safari did not come forward.'}]))
+            self.assertFalse(joeylistens.focus_followup(words, offered), words)
+        self.assertFalse(joeylistens.focus_followup('Yeah.', [{'q': 'draw bones', 'a': 'Want me to explain how it is treated?'}]))   # nothing to bring forward
+        self.assertFalse(joeylistens.focus_followup('Yeah.', []))
+        self.assertTrue(joeylistens.focus_followup('Try again.', [{'q': 'Try again.', 'a': 'Sorry, Safari is still behind.', 'focus': True}]))   # the chain keeps it
+        self.assertTrue(joeylistens.focus_followup('Try again.', [{'q': 'Bring Safari to front.', 'a': 'Safari did not come forward.'}]))
 
     def test_work_on_the_users_own_screen_never_goes_to_an_agent(self):
         # Dec 9: "see and find if there are any flights from hyd to tirupati on my safari" became a background agent card.
         for words in ('see and find if there are any flights from hyd to tirupati on my safari', 'find flights from Hyderabad to Tirupati in front of me',
                       'show me the cheapest flight', 'fill this form in my Chrome', 'search it on my browser'):
-            self.assertTrue(atticus.works_here(words), words)
+            self.assertTrue(joeylistens.works_here(words), words)
         for words in ('research flights to Lisbon in the background', 'have an agent research flights', 'research the best laptops under 1000 dollars',
                       'book it on my Chrome later', 'compare these three products from different sites'):
-            self.assertFalse(atticus.works_here(words), words)
-        source = Path(atticus.__file__).read_text()
+            self.assertFalse(joeylistens.works_here(words), words)
+        source = Path(joeylistens.__file__).read_text()
         self.assertIn("main_only = main_delivery_required() or bool(marked or drawn) or here", source)   # run() then refuses a hand-off and keeps it in the main window
-        self.assertIn('work the user wants on their own screen ("on my Safari", "in front of me") stay here', atticus.AGENT_HANDOFF)
+        self.assertIn('work the user wants on their own screen ("on my Safari", "in front of me") stay here', joeylistens.AGENT_HANDOFF)
 
     def test_meanwhile_splits_the_ask_instead_of_keeping_it_all_here(self):
         # Dec 9, 20:58: "minimize my Safari, delete the ancient history notes … meanwhile research ancient Rome" did only the research.
         for words in ('minimize my Safari and meanwhile research ancient Rome', 'solve this on my screen and in parallel look up flights',
                       'open Notes, at the same time research Rome', 'minimize Safari and in the background research Rome'):
-            self.assertTrue(atticus.split_ask(words), words); self.assertFalse(atticus.works_here(words), words)   # an alongside agent takes the background part
+            self.assertTrue(joeylistens.split_ask(words), words); self.assertFalse(joeylistens.works_here(words), words)   # an alongside agent takes the background part
         for words in ('minimize my Safari and open Notes', 'Do this in the background: explain problem C.', 'research flights in the background'):
-            self.assertFalse(atticus.split_ask(words), words)   # all here, or a whole hand-off
-        self.assertIn('"alongside":true}] for only the background part, then do every other part here with tools; never stop at the tag', atticus.AGENT_HANDOFF)
+            self.assertFalse(joeylistens.split_ask(words), words)   # all here, or a whole hand-off
+        self.assertIn('"alongside":true}] for only the background part, then do every other part here with tools; never stop at the tag', joeylistens.AGENT_HANDOFF)
 
     def tucking(self, visible=True, windows=2, ax=True, scripting=True, running=True):
         """A fake app for --place minimize|hide|restore: (state, osa stub)."""
         state = {'visible': visible, 'total': windows, 'open': windows}
         def osa(script, *args, timeout=60):
             if 'exists process' in script: return 'true' if running else 'false'
-            if script == atticus._TUCK_STATE: return f"{str(state['visible']).lower()}, {state['total']}, {state['open']}"
-            if script == atticus._TUCK_WINDOWS:
+            if script == joeylistens._TUCK_STATE: return f"{str(state['visible']).lower()}, {state['total']}, {state['open']}"
+            if script == joeylistens._TUCK_WINDOWS:
                 if args[1] == 'false': state['visible'] = True
                 if ax: state['open'] = 0 if args[1] == 'true' else state['total']
                 return ''
@@ -421,205 +421,205 @@ print("metadata read never activates")
                                           ({'running': False}, 'minimise', 'no window found for "Safari": it is not running', True)):
             with self.subTest(kwargs=kwargs, how=how):
                 _, osa = self.tucking(**kwargs)
-                with patch.object(atticus, 'osa', side_effect=osa), patch.object(atticus, 'free_focus'), patch.object(atticus.time, 'sleep'):
-                    out = atticus.place('Safari', how)
-                self.assertIn(said, out); self.assertEqual(atticus.place_failed(out), failed)
-        with patch.object(atticus, 'osa', side_effect=self.tucking()[1]), patch.object(atticus, 'free_focus'), patch.object(atticus.time, 'sleep'):
-            self.assertEqual(atticus.place_many(['Safari', 'minimize']), 'Safari -> minimized (2 windows)')   # the CLI form: --place Safari minimize
+                with patch.object(joeylistens, 'osa', side_effect=osa), patch.object(joeylistens, 'free_focus'), patch.object(joeylistens.time, 'sleep'):
+                    out = joeylistens.place('Safari', how)
+                self.assertIn(said, out); self.assertEqual(joeylistens.place_failed(out), failed)
+        with patch.object(joeylistens, 'osa', side_effect=self.tucking()[1]), patch.object(joeylistens, 'free_focus'), patch.object(joeylistens.time, 'sleep'):
+            self.assertEqual(joeylistens.place_many(['Safari', 'minimize']), 'Safari -> minimized (2 windows)')   # the CLI form: --place Safari minimize
 
     def test_minimize_my_safari_needs_no_ai_and_no_menu(self):
         # Dec 8-9: minimizing Safari took ⌘M, Window › Minimize and AppleScript tries, 18-59 s, two failures.
-        last = Path(os.environ['ATTICUS_ASK']) / 'last-app'
-        with patch.object(atticus, 'place', return_value='Safari -> minimized (1 window)') as place, patch.object(atticus, 'app_named', return_value='Safari'), \
-             patch.object(atticus, 'proc_of', return_value='Safari'), patch.object(atticus, 'LAST', str(last)), patch.dict(os.environ, {'ATTICUS_LIVE': ''}):
-            self.assertEqual(atticus.fast('Okay, minimize, um, my Safari.'), 'Minimized Safari.')
+        last = Path(os.environ['JOEYLISTENS_ASK']) / 'last-app'
+        with patch.object(joeylistens, 'place', return_value='Safari -> minimized (1 window)') as place, patch.object(joeylistens, 'app_named', return_value='Safari'), \
+             patch.object(joeylistens, 'proc_of', return_value='Safari'), patch.object(joeylistens, 'LAST', str(last)), patch.dict(os.environ, {'JOEYLISTENS_LIVE': ''}):
+            self.assertEqual(joeylistens.fast('Okay, minimize, um, my Safari.'), 'Minimized Safari.')
             place.assert_called_once_with('Safari', 'minimize')
-            self.assertEqual(atticus.fast.cmds, [atticus.PLACE + ' Safari minimize'])
+            self.assertEqual(joeylistens.fast.cmds, [joeylistens.PLACE + ' Safari minimize'])
             place.return_value = 'NOT DONE: 1 of 1 window of Safari still showing; they did not minimize.'
-            self.assertIsNone(atticus.fast('minimize safari'))   # the AI looks and says why
-        self.assertIn('minimize/hide/restore take all its windows (never ⌘M or menus)', atticus.SYSTEM)
-        with patch.object(atticus, 'osa') as osa, patch.object(atticus.subprocess, 'run') as run:
-            atticus.restore_focus('Safari', 'minimize Safari and open Notes', [])
+            self.assertIsNone(joeylistens.fast('minimize safari'))   # the AI looks and says why
+        self.assertIn('minimize/hide/restore take all its windows (never ⌘M or menus)', joeylistens.SYSTEM)
+        with patch.object(joeylistens, 'osa') as osa, patch.object(joeylistens.subprocess, 'run') as run:
+            joeylistens.restore_focus('Safari', 'minimize Safari and open Notes', [])
             osa.assert_not_called(); run.assert_not_called()   # the app the user put away is not brought back
 
     def test_front_says_whether_the_app_came_forward(self):
-        atticus.save_request(os.environ['ATTICUS_ASK'], 'bring Safari to the front')
+        joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'bring Safari to the front')
         for front, code, said in (('Safari', None, 'Safari is in front.'), ('Notes', 1, 'Safari did not come forward; Notes is still in front.'), ('', None, 'Could not check')):
-            with self.subTest(front=front), patch.object(atticus, 'osa', side_effect=lambda script, *a, **k: front if 'frontmost is true' in script else ''), \
-                 patch.object(atticus, 'proc_of', return_value='Safari'), patch.object(atticus, 'free_focus'), patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), \
-                 patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.argv', ['atticus.py', '--front', 'Safari']):
-                try: atticus.main(); exit_code = None
+            with self.subTest(front=front), patch.object(joeylistens, 'osa', side_effect=lambda script, *a, **k: front if 'frontmost is true' in script else ''), \
+                 patch.object(joeylistens, 'proc_of', return_value='Safari'), patch.object(joeylistens, 'free_focus'), patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen')]), \
+                 patch.object(joeylistens.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.argv', ['joeylistens.py', '--front', 'Safari']):
+                try: joeylistens.main(); exit_code = None
                 except SystemExit as e: exit_code = e.code
                 self.assertEqual(exit_code, code); self.assertIn(said, out.getvalue()); self.assertIn('Screen: /fake.jpg', out.getvalue())
 
     def test_chat_keeps_six_turns_and_remembers_focus(self):
-        atticus.save_request(os.environ['ATTICUS_ASK'], 'Bring Safari to front.')
-        with patch.object(atticus, 'RECENT', str(Path(os.environ['ATTICUS_ASK'], 'recent.jsonl'))):
-            for i in range(8): atticus.remember_turn(f'q{i}', 'a' * 2000)
-            atticus.remember_turn('Bring Safari to front.', 'Safari did not come forward.')
-            turns = atticus.recent()
+        joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'Bring Safari to front.')
+        with patch.object(joeylistens, 'RECENT', str(Path(os.environ['JOEYLISTENS_ASK'], 'recent.jsonl'))):
+            for i in range(8): joeylistens.remember_turn(f'q{i}', 'a' * 2000)
+            joeylistens.remember_turn('Bring Safari to front.', 'Safari did not come forward.')
+            turns = joeylistens.recent()
         self.assertEqual([t['q'] for t in turns], ['q3', 'q4', 'q5', 'q6', 'q7', 'Bring Safari to front.'])
         self.assertTrue(turns[-1].get('focus'))
-        earlier = atticus.earlier_chat(turns).split('\n')
+        earlier = joeylistens.earlier_chat(turns).split('\n')
         self.assertEqual(len(earlier[1]), 3 + 1000); self.assertEqual(earlier.count('Q: q7'), 1)   # older answers clipped; all six turns there
-        self.assertIn("if turns and follow_up(task):", Path(atticus.__file__).read_text())
+        self.assertIn("if turns and follow_up(task):", Path(joeylistens.__file__).read_text())
 
     def test_agent_front_work_follows_only_the_users_words_and_uses_the_real_path(self):
-        self.assertTrue(atticus.asks_front('fill the form in front of me') and atticus.asks_front('do it in the foreground'))
-        self.assertFalse(atticus.asks_front('fill the form in the background'))
-        agents = atticus.Agents(emit=lambda event: None)
+        self.assertTrue(joeylistens.asks_front('fill the form in front of me') and joeylistens.asks_front('do it in the foreground'))
+        self.assertFalse(joeylistens.asks_front('fill the form in the background'))
+        agents = joeylistens.Agents(emit=lambda event: None)
         def started(words=None, brief='Open Keynote and show the deck', **extra):
             row = agents.new(); row.update(brief=brief, status='offered', **({'request': words} if words else {}), **extra); agents.rows[row['id']] = row
             agents.start(row['id'])
-            return row, Path(atticus.agent_gate_dir(row['directory']), 'focus-requested')
+            return row, Path(joeylistens.agent_gate_dir(row['directory']), 'focus-requested')
         with patch.object(agents, 'warm'), patch.object(agents, 'send'), patch.object(agents, 'save'):
             self.assertFalse(started('Research flights to Lisbon')[1].exists())
             self.assertFalse(started()[1].exists())   # a model-written brief alone never brings an agent forward
             self.assertTrue(started('keep going', focus=True)[1].exists())   # a moved ask that already worked in front
             row, marker = started('Build the deck in Keynote and show it to me in front')
         self.assertTrue(marker.exists())
-        with patch.dict(os.environ, {'ATTICUS_AGENT': row['id'], 'ATTICUS_ASK': row['directory']}):
-            self.assertTrue(atticus.wants_focus())
-            with patch.object(atticus, 'osa') as osa, patch.object(atticus, 'free_focus'), patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), \
-                 patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['atticus.py', '--front', 'Keynote']):
-                atticus.main()
+        with patch.dict(os.environ, {'JOEYLISTENS_AGENT': row['id'], 'JOEYLISTENS_ASK': row['directory']}):
+            self.assertTrue(joeylistens.wants_focus())
+            with patch.object(joeylistens, 'osa') as osa, patch.object(joeylistens, 'free_focus'), patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen')]), \
+                 patch.object(joeylistens.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['joeylistens.py', '--front', 'Keynote']):
+                joeylistens.main()
                 osa.assert_any_call('tell application "Keynote" to activate')
             marker.unlink(); Path(row['directory'], 'focus-requested').touch()   # the agent's own folder is writable by the agent: it does not count
-            self.assertFalse(atticus.wants_focus())
-        atticus.save_request(os.environ['ATTICUS_ASK'], 'open Keynote and build three slides')
-        move = atticus.MainMove('Request: open Keynote and build three slides', type('Worker', (), {'ask': os.environ['ATTICUS_ASK']})())
+            self.assertFalse(joeylistens.wants_focus())
+        joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'open Keynote and build three slides')
+        move = joeylistens.MainMove('Request: open Keynote and build three slides', type('Worker', (), {'ask': os.environ['JOEYLISTENS_ASK']})())
         self.assertTrue(move.handoff()['focus'])
 
     def test_front_carries_model_intent_in_any_language(self):
-        marker = Path(os.environ['ATTICUS_ASK'], 'focus-requested')
-        with patch.object(atticus.shutil, 'which', return_value='/fake/claude'), \
-             patch.object(atticus.subprocess, 'Popen') as popen, patch.object(atticus.signal, 'signal'), \
-             patch.object(atticus.atexit, 'register'):
-            worker = atticus.start_claude()
-            self.assertEqual(worker.ask, os.environ['ATTICUS_ASK'])
-            self.assertEqual(popen.call_args.kwargs['env']['ATTICUS_ASK'], worker.ask)
+        marker = Path(os.environ['JOEYLISTENS_ASK'], 'focus-requested')
+        with patch.object(joeylistens.shutil, 'which', return_value='/fake/claude'), \
+             patch.object(joeylistens.subprocess, 'Popen') as popen, patch.object(joeylistens.signal, 'signal'), \
+             patch.object(joeylistens.atexit, 'register'):
+            worker = joeylistens.start_claude()
+            self.assertEqual(worker.ask, os.environ['JOEYLISTENS_ASK'])
+            self.assertEqual(popen.call_args.kwargs['env']['JOEYLISTENS_ASK'], worker.ask)
             worker.errors.close()
         for request in ('메모 앱 열어줘', '打开微信'):
             with self.subTest(request=request):
                 marker.unlink(missing_ok=True)
-                atticus.save_request(os.environ['ATTICUS_ASK'], request)
-                self.assertFalse(atticus.wants_focus())
-                with patch.object(atticus, 'osa') as osa, patch.object(atticus, 'free_focus') as free, patch.object(atticus, 'window_target', return_value=self.target), \
-                     patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen')]), patch.object(atticus, 'raised', return_value=''), \
-                     patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, \
-                     patch('sys.argv', ['atticus.py', '--front', 'Fixture']):
-                    atticus.main()   # no focus words found (they are English-only): a picture in place, and how to say the user asked
-                    osa.assert_not_called(); self.assertIn(f'{shlex.quote(atticus.ME)} --front Fixture --asked', out.getvalue())
-                    with patch('sys.argv', ['atticus.py', '--front', 'Fixture', '--asked']): atticus.main()
+                joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], request)
+                self.assertFalse(joeylistens.wants_focus())
+                with patch.object(joeylistens, 'osa') as osa, patch.object(joeylistens, 'free_focus') as free, patch.object(joeylistens, 'window_target', return_value=self.target), \
+                     patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen')]), patch.object(joeylistens, 'raised', return_value=''), \
+                     patch.object(joeylistens.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, \
+                     patch('sys.argv', ['joeylistens.py', '--front', 'Fixture']):
+                    joeylistens.main()   # no focus words found (they are English-only): a picture in place, and how to say the user asked
+                    osa.assert_not_called(); self.assertIn(f'{shlex.quote(joeylistens.ME)} --front Fixture --asked', out.getvalue())
+                    with patch('sys.argv', ['joeylistens.py', '--front', 'Fixture', '--asked']): joeylistens.main()
                     osa.assert_called_once_with('tell application "Fixture" to activate')
                     free.assert_called_once_with(user=True)
-                self.assertTrue(atticus.wants_focus(request))
-                with patch.object(atticus, 'free_focus') as free, patch.object(atticus, 'osa') as osa:
-                    atticus.allow_focus(request)
+                self.assertTrue(joeylistens.wants_focus(request))
+                with patch.object(joeylistens, 'free_focus') as free, patch.object(joeylistens, 'osa') as osa:
+                    joeylistens.allow_focus(request)
                     free.assert_called_once_with(user=True)
-                    atticus.restore_focus('Editor', request, ['Fixture'])
+                    joeylistens.restore_focus('Editor', request, ['Fixture'])
                     osa.assert_not_called()
-                with patch.object(atticus.subprocess, 'Popen') as popen:
+                with patch.object(joeylistens.subprocess, 'Popen') as popen:
                     popen.return_value.communicate.return_value = ('', '')
-                    atticus.hands_call(['see'])
-                    self.assertEqual(popen.call_args.kwargs['env']['ATTICUS_FOCUS_REQUESTED'], '1')
+                    joeylistens.hands_call(['see'])
+                    self.assertEqual(popen.call_args.kwargs['env']['JOEYLISTENS_FOCUS_REQUESTED'], '1')
                 marker.unlink(missing_ok=True)   # this fixture's agent gate folder is the ask folder itself
-                with patch.dict(os.environ, {'ATTICUS_AGENT': 'fixture'}):
-                    self.assertFalse(atticus.wants_focus())
-                    self.assertTrue(atticus.wants_focus(sites=True))
+                with patch.dict(os.environ, {'JOEYLISTENS_AGENT': 'fixture'}):
+                    self.assertFalse(joeylistens.wants_focus())
+                    self.assertTrue(joeylistens.wants_focus(sites=True))
 
     def test_front_works_on_a_window_in_any_state_without_raising_it(self):
         # Oct 21: a page on his second display, not key, was raised by --front although he kept working on the laptop. Any app, any state.
-        marker = Path(os.environ['ATTICUS_ASK'], 'focus-requested')
+        marker = Path(os.environ['JOEYLISTENS_ASK'], 'focus-requested')
         unfocused, covered, minimized = {**self.target, 'visible': True}, {**self.target, 'visible': False}, {**self.target, 'minimized': True}
         for request, target, extra, raised in (('play it', unfocused, [], False), ('play it', covered, [], False), ('keep going', minimized, [], True),
                                                ('play it', {}, [], True), ('show me it', unfocused, [], True), ('play it', unfocused, ['--asked'], True)):
             with self.subTest(request=request, target=target, extra=extra):
-                atticus.save_request(os.environ['ATTICUS_ASK'], request); marker.unlink(missing_ok=True)
-                with patch.object(atticus, 'window_target', return_value=target), patch.object(atticus, 'osa') as osa, \
-                     patch.object(atticus, 'free_focus') as free, patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen 2')]) as looked, \
-                     patch.object(atticus.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, \
-                     patch('sys.argv', ['atticus.py', '--front', 'Fixture App', 'Board', *extra]):
-                    atticus.main()
+                joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], request); marker.unlink(missing_ok=True)
+                with patch.object(joeylistens, 'window_target', return_value=target), patch.object(joeylistens, 'osa') as osa, \
+                     patch.object(joeylistens, 'free_focus') as free, patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen 2')]) as looked, \
+                     patch.object(joeylistens.time, 'sleep'), patch('sys.stdout', new_callable=io.StringIO) as out, \
+                     patch('sys.argv', ['joeylistens.py', '--front', 'Fixture App', 'Board', *extra]):
+                    joeylistens.main()
                 self.assertEqual(osa.called, raised); self.assertEqual(free.called, raised); self.assertEqual(marker.exists(), raised)
                 self.assertIn('Screen 2: /fake.jpg', out.getvalue())
                 if not raised:
                     looked.assert_called_once_with(cleanup=False, window=target)   # the window itself, painted where it sits
                     self.assertIn("--front 'Fixture App' Board --asked", out.getvalue())
         # Oct 30: tab words naming no window (an Orca tab) raised the app just to read it; the app's own window is pictured instead
-        atticus.save_request(os.environ['ATTICUS_ASK'], 'what is it doing'); marker.unlink(missing_ok=True)
-        with patch.object(atticus, 'window_target', side_effect=lambda app, title='': {} if title else covered), patch.object(atticus, 'osa') as osa, \
-             patch.object(atticus, 'free_focus'), patch.object(atticus, 'look', return_value=[('/fake.jpg', 'Screen 2')]) as looked, \
-             patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['atticus.py', '--front', 'Fixture App', 'Board']):
-            atticus.main()
+        joeylistens.save_request(os.environ['JOEYLISTENS_ASK'], 'what is it doing'); marker.unlink(missing_ok=True)
+        with patch.object(joeylistens, 'window_target', side_effect=lambda app, title='': {} if title else covered), patch.object(joeylistens, 'osa') as osa, \
+             patch.object(joeylistens, 'free_focus'), patch.object(joeylistens, 'look', return_value=[('/fake.jpg', 'Screen 2')]) as looked, \
+             patch('sys.stdout', new_callable=io.StringIO), patch('sys.argv', ['joeylistens.py', '--front', 'Fixture App', 'Board']):
+            joeylistens.main()
         osa.assert_not_called(); looked.assert_called_once_with(cleanup=False, window=covered)
-        with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(covered), '')) as run:
-            self.assertEqual(atticus.window_target('Fixture App', 'Board'), covered)
-            self.assertEqual(run.call_args.args[0], [atticus.APP, '--window-target', 'Fixture App', 'Board'])
-            self.assertEqual(run.call_args.kwargs['env']['ATTICUS_FOCUS_REQUESTED'], '0')   # the lookup itself never activates
+        with patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, json.dumps(covered), '')) as run:
+            self.assertEqual(joeylistens.window_target('Fixture App', 'Board'), covered)
+            self.assertEqual(run.call_args.args[0], [joeylistens.APP, '--window-target', 'Fixture App', 'Board'])
+            self.assertEqual(run.call_args.kwargs['env']['JOEYLISTENS_FOCUS_REQUESTED'], '0')   # the lookup itself never activates
         for failure in (OSError(), subprocess.TimeoutExpired('x', 2)):
-            with patch.object(atticus.subprocess, 'run', side_effect=failure): self.assertEqual(atticus.window_target('Fixture App'), {})
-        with patch.object(atticus.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '[]', '')): self.assertEqual(atticus.window_target('Fixture App'), {})
-        self.assertIn('pictures that window in place, even covered; raises only if asked, and says whether it came forward;', atticus.system_prompt(atticus.ASK_FIRST))
-        with patch.object(atticus, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d):
-            self.assertNotIn('pictures that window in place', atticus.system_prompt(atticus.ASK_FIRST))
+            with patch.object(joeylistens.subprocess, 'run', side_effect=failure): self.assertEqual(joeylistens.window_target('Fixture App'), {})
+        with patch.object(joeylistens.subprocess, 'run', return_value=subprocess.CompletedProcess([], 0, '[]', '')): self.assertEqual(joeylistens.window_target('Fixture App'), {})
+        self.assertIn('pictures that window in place, even covered; raises only if asked, and says whether it came forward;', joeylistens.system_prompt(joeylistens.ASK_FIRST))
+        with patch.object(joeylistens, 'pref', side_effect=lambda k, d: 'front' if k == 'workIn' else d):
+            self.assertNotIn('pictures that window in place', joeylistens.system_prompt(joeylistens.ASK_FIRST))
 
     def test_look_paints_the_target_window_on_its_own_display(self):
         calls = []
         def run(cmd, **_):
             calls.append(cmd)
-            if cmd[:2] == [atticus.APP, '--look']: Path(cmd[3]).write_bytes(b'jpg')
+            if cmd[:2] == [joeylistens.APP, '--look']: Path(cmd[3]).write_bytes(b'jpg')
             return subprocess.CompletedProcess(cmd, 0, 'window\n' if len(cmd) == 5 and painted[0] else '', '')
         painted = [True]
         displays = [('Built-in', 0, 0, 1512, 982, True), ('Monitor', 1512, 0, 2560, 1440, False)]
         window = {**self.target, 'app': 'Fixture App', 'window': 'Board', 'windowFrame': [1900, 200, 1100, 800], 'visible': False}
-        with patch.object(atticus, 'screens', return_value=displays), patch.object(atticus.subprocess, 'run', side_effect=run), \
-             patch.object(atticus, 'pref', side_effect=lambda k, d: False if k == 'draw' else d):
-            shots = atticus.look(cleanup=False, window=window)
-            self.assertEqual([c[:3] + c[4:] for c in calls], [[atticus.APP, '--look', '2', '42']])   # only its display, with its window id
+        with patch.object(joeylistens, 'screens', return_value=displays), patch.object(joeylistens.subprocess, 'run', side_effect=run), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, d: False if k == 'draw' else d):
+            shots = joeylistens.look(cleanup=False, window=window)
+            self.assertEqual([c[:3] + c[4:] for c in calls], [[joeylistens.APP, '--look', '2', '42']])   # only its display, with its window id
             self.assertEqual(len(shots), 1)
             self.assertIn('Fixture App "Board" painted where it sits (hidden from the user); click spots as 2:x,y', shots[0][1])
             painted[0] = False; calls.clear()   # the window could not be captured: the label never claims it
-            self.assertNotIn('painted', atticus.look(cleanup=False, window=window)[0][1])
+            self.assertNotIn('painted', joeylistens.look(cleanup=False, window=window)[0][1])
             calls.clear()
-            labels = [label for _, label in atticus.look(cleanup=False)]
+            labels = [label for _, label in joeylistens.look(cleanup=False)]
             self.assertEqual(len(calls), 2); self.assertTrue(labels[0].endswith('click spots as 1:x,y in picture pixels)'))
             self.assertIn('external monitor, 1280x720 px picture', labels[1])   # the model's pixel space, never its guess
-        for path in Path(os.environ['ATTICUS_ASK']).glob('atticus-screen-*'): path.unlink()
+        for path in Path(os.environ['JOEYLISTENS_ASK']).glob('joeylistens-screen-*'): path.unlink()
 
     def test_picture_spots_stay_tied_to_the_window_the_picture_showed(self):
         # Nov 17: spots read from one picture must not land elsewhere after that window moves or resizes (any app, any window).
         def run(cmd, **_):
-            if cmd[:2] == [atticus.APP, '--look']: Path(cmd[3]).write_bytes(b'jpg')
+            if cmd[:2] == [joeylistens.APP, '--look']: Path(cmd[3]).write_bytes(b'jpg')
             return subprocess.CompletedProcess(cmd, 0, 'window 1900 200 1100 800\n' if len(cmd) == 5 else '', '')
         displays = [('Built-in', 0, 0, 1512, 982, True), ('Monitor', 1512, 0, 2560, 1440, False)]
         window = {**self.target, 'windowFrame': [1900, 200, 1100, 800], 'visible': False}
-        shown = Path(os.environ['ATTICUS_ASK'], 'picture-window.json')
-        with patch.object(atticus, 'screens', return_value=displays), patch.object(atticus.subprocess, 'run', side_effect=run), \
-             patch.object(atticus, 'pref', side_effect=lambda k, d: False if k == 'draw' else d):
-            label = atticus.look(cleanup=False, window=window)[0][1]
+        shown = Path(os.environ['JOEYLISTENS_ASK'], 'picture-window.json')
+        with patch.object(joeylistens, 'screens', return_value=displays), patch.object(joeylistens.subprocess, 'run', side_effect=run), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, d: False if k == 'draw' else d):
+            label = joeylistens.look(cleanup=False, window=window)[0][1]
             self.assertIn('painted where it sits', label); self.assertIn('2:x,y in picture pixels, several in one click', label)
             self.assertEqual(json.loads(shown.read_text()), {'screen': 2, 'windowID': 42, 'frame': [1900, 200, 1100, 800]})
-            env, _ = atticus.hands_env(['click', '2:10,10'])
-            self.assertEqual(env['ATTICUS_PICTURE_WINDOW'], '2 42 1900 200 1100 800')   # native moves the spot with that window, or refuses after a resize
-            atticus.look(cleanup=False)   # a plain look of every display: its spots are plain screen spots again
+            env, _ = joeylistens.hands_env(['click', '2:10,10'])
+            self.assertEqual(env['JOEYLISTENS_PICTURE_WINDOW'], '2 42 1900 200 1100 800')   # native moves the spot with that window, or refuses after a resize
+            joeylistens.look(cleanup=False)   # a plain look of every display: its spots are plain screen spots again
             self.assertFalse(shown.exists())
-            self.assertNotIn('ATTICUS_PICTURE_WINDOW', atticus.hands_env(['click', '1:10,10'])[0])
-        for path in Path(os.environ['ATTICUS_ASK']).glob('atticus-screen-*'): path.unlink()
+            self.assertNotIn('JOEYLISTENS_PICTURE_WINDOW', joeylistens.hands_env(['click', '1:10,10'])[0])
+        for path in Path(os.environ['JOEYLISTENS_ASK']).glob('joeylistens-screen-*'): path.unlink()
 
     def test_one_look_drives_several_spots_in_one_hands_call(self):
-        self.assertTrue(atticus.hands_valid(['click', '2:10,10', '2:40,10', '880,200']))
-        self.assertFalse(atticus.hands_valid(['click', '2:10,10', 'Save']))
-        self.assertFalse(atticus.hands_valid(['click', *[f'1:{i},5' for i in range(41)]]))
-        self.assertEqual(atticus.hands_label('click 2:10,10 2:40,10 2:70,10'), 'Clicking 3 spots')
-        self.assertFalse(atticus.hands_replayable(f'{atticus.ME} --hands click 2:10,10 2:40,10'))   # picture spots never replay
-        source = (Path(atticus.__file__).parent / 'Atticus.swift').read_text()
+        self.assertTrue(joeylistens.hands_valid(['click', '2:10,10', '2:40,10', '880,200']))
+        self.assertFalse(joeylistens.hands_valid(['click', '2:10,10', 'Save']))
+        self.assertFalse(joeylistens.hands_valid(['click', *[f'1:{i},5' for i in range(41)]]))
+        self.assertEqual(joeylistens.hands_label('click 2:10,10 2:40,10 2:70,10'), 'Clicking 3 spots')
+        self.assertFalse(joeylistens.hands_replayable(f'{joeylistens.ME} --hands click 2:10,10 2:40,10'))   # picture spots never replay
+        source = (Path(joeylistens.__file__).parent / 'JoeyListens.swift').read_text()
         self.assertIn('case "click" where spots(input).count > 1:', source)   # one map before and one after, not one per spot
 
     def test_a_loop_in_the_window_the_user_watches_stays_in_the_main_ask(self):
         # Nov 17: "play this game" on the front window became an agent: ~10 s of handoff before its first look. Watched windows stay.
-        self.assertIn('unwatched look-act loops', atticus.AGENT_HANDOFF)
-        self.assertNotIn('look-act loops to a goal', atticus.AGENT_HANDOFF)
+        self.assertIn('unwatched look-act loops', joeylistens.AGENT_HANDOFF)
+        self.assertNotIn('look-act loops to a goal', joeylistens.AGENT_HANDOFF)
 
     def test_front_reads_the_window_while_its_picture_is_taken(self):
         started, order = threading.Event(), []
@@ -628,43 +628,43 @@ print("metadata read never activates")
         def looked(**_):
             self.assertTrue(started.wait(1)); order.append('look'); return [('/fake.jpg', 'Screen 1')]
         time_sleep = __import__('time').sleep
-        with patch.dict(os.environ, {'ATTICUS_AGENT': 'a' * 32}), patch.object(atticus, 'window_target', return_value={**self.target, 'visible': False}), \
-             patch.object(atticus, 'preview_app'), patch.object(atticus, 'hands_map', side_effect=mapped), patch.object(atticus, 'look', side_effect=looked), \
-             patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.argv', ['atticus.py', '--front', 'Fixture App', 'Board']):
-            atticus.main()
+        with patch.dict(os.environ, {'JOEYLISTENS_AGENT': 'a' * 32}), patch.object(joeylistens, 'window_target', return_value={**self.target, 'visible': False}), \
+             patch.object(joeylistens, 'preview_app'), patch.object(joeylistens, 'hands_map', side_effect=mapped), patch.object(joeylistens, 'look', side_effect=looked), \
+             patch('sys.stdout', new_callable=io.StringIO) as out, patch('sys.argv', ['joeylistens.py', '--front', 'Fixture App', 'Board']):
+            joeylistens.main()
         self.assertEqual(order, ['map', 'look', 'mapped'])
         self.assertIn('App: Fixture', out.getvalue()); self.assertIn('Screen 1: /fake.jpg', out.getvalue())
 
     def test_learned_open_replays_in_front_when_the_user_asked_to_open(self):
-        saved = {'cmds': [f"{atticus.ME} --show --bg https://www.netflix.com"], 'reply': 'Netflix is open in Chrome in the background.'}
+        saved = {'cmds': [f"{joeylistens.ME} --show --bg https://www.netflix.com"], 'reply': 'Netflix is open in Chrome in the background.'}
         ask = 'Open Netflix.'
-        with patch.object(atticus, 'skills', return_value={'open netflix': saved}), \
-             patch.object(atticus, 'show', return_value='opened https://www.netflix.com in front') as show:
-            with patch.dict(os.environ, {'ATTICUS_REQUEST': ask}):
-                self.assertEqual(atticus.replay('open netflix'), saved['reply'].split('.')[0] + '.')
+        with patch.object(joeylistens, 'skills', return_value={'open netflix': saved}), \
+             patch.object(joeylistens, 'show', return_value='opened https://www.netflix.com in front') as show:
+            with patch.dict(os.environ, {'JOEYLISTENS_REQUEST': ask}):
+                self.assertEqual(joeylistens.replay('open netflix'), saved['reply'].split('.')[0] + '.')
             show.assert_called_once_with('https://www.netflix.com', False)
 
     def test_old_foreground_shortcuts_upgrade_to_background_open(self):
         saved={'cmds':['open -a Notes'],'reply':'Done.'}
-        with patch.object(atticus,'skills',return_value={'study':saved}),patch.object(atticus,'show',return_value='opened Notes in the background') as show:
-            self.assertEqual(atticus.replay('study'),'Done.');show.assert_called_once_with('Notes',True)
+        with patch.object(joeylistens,'skills',return_value={'study':saved}),patch.object(joeylistens,'show',return_value='opened Notes in the background') as show:
+            self.assertEqual(joeylistens.replay('study'),'Done.');show.assert_called_once_with('Notes',True)
 
     def test_open_preview_expands_shell_home_and_restore_uses_current_app(self):
-        with patch.object(atticus,'preview_app') as preview:
-            atticus.preview_commands('open -g ~/Documents/fixture.pdf')
+        with patch.object(joeylistens,'preview_app') as preview:
+            joeylistens.preview_commands('open -g ~/Documents/fixture.pdf')
             preview.assert_called_with(os.path.expanduser('~/Documents/fixture.pdf'),'open',directory=None)
-        with patch.dict(os.environ,{'ATTICUS_FRONT':'Old Mail'}),patch.object(atticus,'osa',side_effect=['Editor','com.fixture.browser','Browser','Browser','']) as osa,patch.object(atticus,'preview_app',return_value={'app':'Browser'}),patch.object(atticus.time,'sleep'),patch.object(atticus.subprocess,'run',return_value=subprocess.CompletedProcess([],0)):
-            atticus.show('https://fixture.invalid',bg=True)
+        with patch.dict(os.environ,{'JOEYLISTENS_FRONT':'Old Mail'}),patch.object(joeylistens,'osa',side_effect=['Editor','com.fixture.browser','Browser','Browser','']) as osa,patch.object(joeylistens,'preview_app',return_value={'app':'Browser'}),patch.object(joeylistens.time,'sleep'),patch.object(joeylistens.subprocess,'run',return_value=subprocess.CompletedProcess([],0)):
+            joeylistens.show('https://fixture.invalid',bg=True)
             self.assertEqual(osa.call_args.args[1],'Editor')
 
     def test_browser_preview_stays_with_the_pinned_window_after_focus_changes(self):
-        with patch.dict(os.environ,{'ATTICUS_FRONT':'Google Chrome'}),patch.object(atticus,'browser_adapter',return_value='chromium'),patch.object(atticus,'preview_app',return_value=self.target) as preview,patch.object(atticus,'page_ready',return_value=True),patch.object(atticus,'hands_map',return_value=None),patch.object(atticus,'emit') as emit,patch.object(atticus.subprocess,'run',side_effect=[subprocess.CompletedProcess([],0,'41\t73',''),subprocess.CompletedProcess([],0,'Fixture, 0, 0, 300, 200',''),subprocess.CompletedProcess([],0,'Page',''),subprocess.CompletedProcess([],0,'Filled',''),subprocess.CompletedProcess([],0,'Current field value',''),subprocess.CompletedProcess([],0,'Fixture, 10, 20, 410, 320',''),subprocess.CompletedProcess([],0,'Reread','')]) as run:
-            atticus.web('read');atticus.web('fill','2','Text');atticus.web('read')
+        with patch.dict(os.environ,{'JOEYLISTENS_FRONT':'Google Chrome'}),patch.object(joeylistens,'browser_adapter',return_value='chromium'),patch.object(joeylistens,'preview_app',return_value=self.target) as preview,patch.object(joeylistens,'page_ready',return_value=True),patch.object(joeylistens,'hands_map',return_value=None),patch.object(joeylistens,'emit') as emit,patch.object(joeylistens.subprocess,'run',side_effect=[subprocess.CompletedProcess([],0,'41\t73',''),subprocess.CompletedProcess([],0,'Fixture, 0, 0, 300, 200',''),subprocess.CompletedProcess([],0,'Page',''),subprocess.CompletedProcess([],0,'Filled',''),subprocess.CompletedProcess([],0,'Current field value',''),subprocess.CompletedProcess([],0,'Fixture, 10, 20, 410, 320',''),subprocess.CompletedProcess([],0,'Reread','')]) as run:
+            joeylistens.web('read');joeylistens.web('fill','2','Text');joeylistens.web('read')
         self.assertIn('window id 41 whose id is 73',run.call_args.args[0][2])
         self.assertEqual(preview.call_args_list, [unittest.mock.call('Google Chrome','read',title='Fixture',frame=[0,0,300,200]),unittest.mock.call('Google Chrome','read',title='Fixture',frame=[10,20,400,300])])
         target=json.loads(emit.call_args.args[0][0][2:]);self.assertEqual(target['windowID'],'42');self.assertEqual(target['action'],'read')
 
     def test_applescript_ids_and_named_windows_use_the_same_target_helper(self):
-        with patch.object(atticus,'preview_app') as preview:
-            atticus.preview_commands('osascript -e \'tell application id "com.apple.Notes" to set name of window "Pilot" to "Pilot"\'')
+        with patch.object(joeylistens,'preview_app') as preview:
+            joeylistens.preview_commands('osascript -e \'tell application id "com.apple.Notes" to set name of window "Pilot" to "Pilot"\'')
             preview.assert_called_once_with('com.apple.Notes',title='Pilot',directory=None)

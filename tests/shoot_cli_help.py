@@ -3,14 +3,14 @@ import json
 import unittest
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests import shoot_boxlook
 
 
 class OpenBimLook(unittest.TestCase):
     def test_running_step_light_and_dark(self):
-        with patch.object(atticus.shutil, 'which', side_effect=lambda w: '/Users/fixture/.local/bin/' + w if w == 'mathsite' else None):
-            step = atticus.label('Bash', {'command': 'mathsite --help'})   # Nov 16: no description, the user's own CLI
+        with patch.object(joeylistens.shutil, 'which', side_effect=lambda w: '/Users/fixture/.local/bin/' + w if w == 'mathsite' else None):
+            step = joeylistens.label('Bash', {'command': 'mathsite --help'})   # Nov 16: no description, the user's own CLI
         self.assertEqual(step, 'Running mathsite')
         old, old_swift = shoot_boxlook.SCENES, shoot_boxlook.SWIFT
         shoot_boxlook.SWIFT = old_swift.replace('panel.level = .floating', 'panel.level = .screenSaver')

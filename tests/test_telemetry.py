@@ -13,17 +13,17 @@ from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests import run_swift
 
 
 class TelemetryTests(unittest.TestCase):
     def setUp(self):
-        test_dir = os.environ.pop('ATTICUS_DIR', None)
-        self.addCleanup(lambda: os.environ.__setitem__('ATTICUS_DIR', test_dir) if test_dir is not None else os.environ.pop('ATTICUS_DIR', None))
+        test_dir = os.environ.pop('JOEYLISTENS_DIR', None)
+        self.addCleanup(lambda: os.environ.__setitem__('JOEYLISTENS_DIR', test_dir) if test_dir is not None else os.environ.pop('JOEYLISTENS_DIR', None))
 
     def test_success_is_daily_and_failure_can_retry(self):
-        with tempfile.TemporaryDirectory(prefix='atticus telemetry ') as root:
+        with tempfile.TemporaryDirectory(prefix='joeylistens telemetry ') as root:
             root = Path(root)
             curl = root / 'curl'
             curl.write_text('#!/bin/sh\nexit "${FAKE_CURL_STATUS:-0}"\n')
@@ -34,51 +34,51 @@ class TelemetryTests(unittest.TestCase):
                 payload = json.loads(args[4])
                 self.assertEqual(payload['event'], 'used')
                 self.assertEqual(payload['api_key'], 'fixture-token')
-                self.assertEqual(payload['properties'], {'$process_person_profile': False, 'version': atticus.APP_VERSION, 'commit': atticus.APP_COMMIT,
+                self.assertEqual(payload['properties'], {'$process_person_profile': False, 'version': joeylistens.APP_VERSION, 'commit': joeylistens.APP_COMMIT,
                                                                   'macos': platform.mac_ver()[0], 'client': 'claude'})
                 self.assertEqual(set(payload), {'api_key', 'event', 'distinct_id', 'properties'})
                 worker = spawn(args, **kwargs)
                 worker.wait(timeout=5)
                 return worker
 
-            with patch.object(atticus, 'DIR', str(root)), patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), \
-                 patch.object(atticus, 'pref', return_value=True), patch.object(atticus.subprocess, 'Popen', side_effect=fake_send) as send, \
+            with patch.object(joeylistens, 'DIR', str(root)), patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), \
+                 patch.object(joeylistens, 'pref', return_value=True), patch.object(joeylistens.subprocess, 'Popen', side_effect=fake_send) as send, \
                  patch.dict(os.environ, {'PATH': str(root), 'FAKE_CURL_STATUS': '22'}):
-                atticus.ping()
+                joeylistens.ping()
                 self.assertFalse((root / 'pinged').exists())
                 identity = (root / 'id').read_text()
                 os.environ['FAKE_CURL_STATUS'] = '0'
-                atticus.ping()
+                joeylistens.ping()
                 self.assertTrue((root / 'pinged').exists())
-                atticus.ping()
+                joeylistens.ping()
                 self.assertEqual(send.call_count, 2)
                 self.assertEqual((root / 'id').read_text(), identity)
 
     def test_failure_and_used_events_include_the_same_app_version_field(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), \
-             patch.object(atticus, 'pref', side_effect=lambda k, d: {'improve': True}.get(k, d)), \
-             patch.object(atticus.subprocess, 'Popen') as send:
-            atticus.report('Open the fixture', 'Could not open it', (), 1, 'error')
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), \
+             patch.object(joeylistens, 'pref', side_effect=lambda k, d: {'improve': True}.get(k, d)), \
+             patch.object(joeylistens.subprocess, 'Popen') as send:
+            joeylistens.report('Open the fixture', 'Could not open it', (), 1, 'error')
         payload = json.loads(send.call_args.args[0][4])
         self.assertEqual(payload['event'], 'task_failed')
-        self.assertEqual(payload['properties']['version'], atticus.APP_VERSION)
+        self.assertEqual(payload['properties']['version'], joeylistens.APP_VERSION)
         self.assertEqual(set(payload['properties']), {'$process_person_profile', 'version', 'commit', 'task', 'reply', 'steps', 'why', 'secs', 'model', 'client', 'macos'})
 
     def test_failure_reports_drop_text_applescript_types_or_writes(self):
         steps = ['osascript -e \'tell application "System Events" to keystroke "hunter2"\'',
                  'osascript -e \'tell application "Notes" to make new note with properties {name:"Diary", body:"private words"}\'',
                  'osascript -e \'tell application "Notes" to set body of note 1 to "private words"\'']
-        cleaned = ' '.join(map(atticus.clean, steps))
+        cleaned = ' '.join(map(joeylistens.clean, steps))
         self.assertFalse(any(word in cleaned for word in ('hunter2', 'Diary', 'private')))
         self.assertIn('tell application "Notes"', cleaned)
 
     def test_ask_done_has_counts_and_command_classes_but_no_ask_text(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), patch.object(atticus, 'pref', return_value=True), \
-             patch.object(atticus.subprocess, 'Popen') as send:
-            atticus.ask_done({'task': 'Private request', 'reply': 'Private answer', 'path': 'shortcut', 'model': 'instant',
-                              'secs': 1.26, 'steps': ['one', 'two'], 'ran': [f'{atticus.PLACE} Notes left', f'{atticus.WEB} read secret'],
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), patch.object(joeylistens, 'pref', return_value=True), \
+             patch.object(joeylistens.subprocess, 'Popen') as send:
+            joeylistens.ask_done({'task': 'Private request', 'reply': 'Private answer', 'path': 'shortcut', 'model': 'instant',
+                              'secs': 1.26, 'steps': ['one', 'two'], 'ran': [f'{joeylistens.PLACE} Notes left', f'{joeylistens.WEB} read secret'],
                               'status': 'completed', 'escalated': False})
         payload = json.loads(send.call_args.args[0][4])
         self.assertEqual(payload['event'], 'ask_done')
@@ -89,20 +89,20 @@ class TelemetryTests(unittest.TestCase):
         self.assertNotIn('Private', json.dumps(payload))
 
     def test_ask_done_maps_terminal_states(self):
-        with patch.object(atticus, 'posthog') as send:
+        with patch.object(joeylistens, 'posthog') as send:
             for state in ('completed', 'failed', 'cancelled'):
-                atticus.ask_done({'status': state})
+                joeylistens.ask_done({'status': state})
         self.assertEqual([call.args[1]['status'] for call in send.call_args_list], ['ok', 'failed', 'cancelled'])
 
     def test_error_shapes_never_include_exception_messages_or_shortcut_words(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), patch.object(atticus, 'pref', return_value=True), \
-             patch.object(atticus.subprocess, 'Popen') as send:
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), patch.object(joeylistens, 'pref', return_value=True), \
+             patch.object(joeylistens.subprocess, 'Popen') as send:
             try:
                 raise RuntimeError('private crash detail')
             except RuntimeError as error:
-                atticus.exception_error(type(error), error.__traceback__)
-            atticus.report_error('replay', shortcut='0123456789abcdef', failed_at=2)
+                joeylistens.exception_error(type(error), error.__traceback__)
+            joeylistens.report_error('replay', shortcut='0123456789abcdef', failed_at=2)
         crash, replay = [json.loads(call.args[0][4]) for call in send.call_args_list]
         self.assertEqual(set(crash['properties']), {'$process_person_profile', 'version', 'commit', 'kind', 'macos', 'client',
                                                     'exception', 'file', 'line', 'function', 'at_line', 'at_function'})
@@ -112,18 +112,18 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(replay['properties']['shortcut'], '0123456789abcdef')
         self.assertEqual(replay['properties']['failed_at'], 2)
 
-    def test_a_crash_inside_the_standard_library_names_the_atticus_line_and_errno(self):
+    def test_a_crash_inside_the_standard_library_names_the_joeylistens_line_and_errno(self):
         code = {}
-        exec(compile('import subprocess\ndef go():\n    subprocess.Popen(["/no/such/tool"])\n', atticus.ME, 'exec'), code)   # a frame that counts as atticus.py
-        with patch.object(atticus, 'report_error') as sent:
+        exec(compile('import subprocess\ndef go():\n    subprocess.Popen(["/no/such/tool"])\n', joeylistens.ME, 'exec'), code)   # a frame that counts as joeylistens.py
+        with patch.object(joeylistens, 'report_error') as sent:
             try:
                 code['go']()
             except OSError as error:
-                atticus.exception_error(type(error), error.__traceback__, error)
+                joeylistens.exception_error(type(error), error.__traceback__, error)
         props = sent.call_args.kwargs
         self.assertEqual((props['at_function'], props['at_line'], props['errno']), ('go', 3, 2))
         self.assertEqual(props['exception'], 'FileNotFoundError')
-        self.assertNotEqual(props['file'], 'atticus.py')
+        self.assertNotEqual(props['file'], 'joeylistens.py')
 
     def test_setup_problems_are_separate_from_real_worker_failures(self):
         cases = [('HTTP 404: model llama3 may not exist', True, 'server_rejected'),
@@ -135,36 +135,36 @@ class TelemetryTests(unittest.TestCase):
                  ('network connection failed', False, 'offline'),
                  ("There's an issue with the selected model (qwen3). It may not exist", True, 'model_missing'),
                  ('[claude-code:unrecognized_model] {"model":"qwen3:4b"}', True, 'model_missing'), ('Error: Login canceled', False, 'signed_out')]
-        with patch.object(atticus, 'report_error') as sent:
+        with patch.object(joeylistens, 'report_error') as sent:
             for detail, custom, why in cases:
-                self.assertEqual(atticus.failure_why(detail, custom), why)
-                atticus.report_worker_failure('claude', 'private-model-name', why)
+                self.assertEqual(joeylistens.failure_why(detail, custom), why)
+                joeylistens.report_worker_failure('claude', 'private-model-name', why)
             for why in ('setup_needed', 'provider_needed', 'model_missing'):
-                atticus.report_worker_failure('pi', 'haiku', why)
+                joeylistens.report_worker_failure('pi', 'haiku', why)
         self.assertTrue(all(call.args == ('setup',) for call in sent.call_args_list))
         self.assertNotIn('private', str(sent.call_args_list))
-        with patch.object(atticus, 'report_error') as sent:
-            atticus.report_worker_failure('claude', 'haiku', atticus.failure_why('Unknown process failure'))
+        with patch.object(joeylistens, 'report_error') as sent:
+            joeylistens.report_worker_failure('claude', 'haiku', joeylistens.failure_why('Unknown process failure'))
         sent.assert_called_once_with('worker_exit', worker='claude', model='haiku', why='stopped')
-        self.assertEqual(atticus.failure_why('Credit balance is too low'), 'billing')
-        with patch.object(atticus, 'report_error') as sent:
-            atticus.report_worker_failure('claude', 'haiku', 'stopped', 'my secret note at ~/x: SyntaxError near line 3')
-            atticus.report_worker_failure('pi', 'haiku', 'tool_failed', 'my terror, Exit code 1')
-            atticus.report_worker_failure('pi', 'haiku', 'tool_failed', 'plain words only')
+        self.assertEqual(joeylistens.failure_why('Credit balance is too low'), 'billing')
+        with patch.object(joeylistens, 'report_error') as sent:
+            joeylistens.report_worker_failure('claude', 'haiku', 'stopped', 'my secret note at ~/x: SyntaxError near line 3')
+            joeylistens.report_worker_failure('pi', 'haiku', 'tool_failed', 'my terror, Exit code 1')
+            joeylistens.report_worker_failure('pi', 'haiku', 'tool_failed', 'plain words only')
         self.assertEqual([c.kwargs.get('hint') for c in sent.call_args_list], ['SyntaxError', 'Exit code 1', None])
 
     def test_cancellation_has_no_error_event(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), patch.object(atticus, 'TURN', {}), \
-             patch.object(atticus, 'posthog') as sent:
-            atticus.begin_turn('Private request')
-            atticus.end_turn()
-            atticus.report_worker_failure('claude', 'haiku', 'cancelled')
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), patch.object(joeylistens, 'TURN', {}), \
+             patch.object(joeylistens, 'posthog') as sent:
+            joeylistens.begin_turn('Private request')
+            joeylistens.end_turn()
+            joeylistens.report_worker_failure('claude', 'haiku', 'cancelled')
         self.assertEqual([call.args[0] for call in sent.call_args_list], ['ask_done'])
         self.assertEqual(sent.call_args.args[1]['status'], 'cancelled')
 
     def test_allow_decisions_share_denial_without_matching_reply_text(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.dict(os.environ, {'ATTICUS_ASK': root}):
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.dict(os.environ, {'JOEYLISTENS_ASK': root}):
             marker = Path(root, 'declined')
             for question, answer, declined in [({'q': 'Send?', 'cmd': 'fixture'}, 'n', True),
                                                 ({'q': 'Send?', 'cmd': 'fixture'}, 'y', False),
@@ -174,35 +174,35 @@ class TelemetryTests(unittest.TestCase):
                                                 ({'q': 'Permission?', 'need': 'screen'}, 'n', False)]:
                 marker.unlink(missing_ok=True)
                 def respond(path, data): Path(data['_a']).write_text(answer)
-                with patch.object(atticus, 'private_json', side_effect=respond):
-                    self.assertEqual(atticus.ask_user(question, 1), answer)
+                with patch.object(joeylistens, 'private_json', side_effect=respond):
+                    self.assertEqual(joeylistens.ask_user(question, 1), answer)
                 self.assertEqual(marker.exists(), declined)
-            atticus.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 0)
+            joeylistens.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 0)
             self.assertTrue(marker.exists())
             with patch.object(Path, 'touch', side_effect=FileNotFoundError):
-                self.assertIsNone(atticus.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 0))
+                self.assertIsNone(joeylistens.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 0))
 
     def test_question_after_ask_cleanup_is_cancelled_without_publishing_a_card(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.dict(os.environ, {'ATTICUS_ASK': str(Path(root, 'removed-ask'))}), \
-             patch.object(atticus, 'private_json') as publish:
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.dict(os.environ, {'JOEYLISTENS_ASK': str(Path(root, 'removed-ask'))}), \
+             patch.object(joeylistens, 'private_json') as publish:
             directory = Path(root, 'removed-ask')
             directory.mkdir()
             open_lock = os.open
             def cancelled_before_lock(path, flags, mode):
                 directory.rmdir()
                 return open_lock(path, flags, mode)
-            with patch.object(atticus.os, 'open', side_effect=cancelled_before_lock):
-                self.assertIsNone(atticus.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 60))
-            self.assertIsNone(atticus.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 60))
+            with patch.object(joeylistens.os, 'open', side_effect=cancelled_before_lock):
+                self.assertIsNone(joeylistens.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 60))
+            self.assertIsNone(joeylistens.ask_user({'q': 'Send?', 'cmd': 'fixture'}, 60))
             publish.assert_not_called()
             self.assertFalse(Path(root, 'removed-ask').exists())
 
     def test_main_crash_is_reported_once_with_the_handled_exit_status(self):
-        with patch.object(atticus, 'main', side_effect=RuntimeError('private detail')), \
-             patch.object(atticus, 'end_turn') as end, patch.object(atticus, 'telemetry_enabled', return_value=True), \
-             patch.object(atticus, 'posthog') as sent, patch('sys.stderr', io.StringIO()):
-            with self.assertRaises(SystemExit) as stopped: atticus.run_main()
+        with patch.object(joeylistens, 'main', side_effect=RuntimeError('private detail')), \
+             patch.object(joeylistens, 'end_turn') as end, patch.object(joeylistens, 'telemetry_enabled', return_value=True), \
+             patch.object(joeylistens, 'posthog') as sent, patch('sys.stderr', io.StringIO()):
+            with self.assertRaises(SystemExit) as stopped: joeylistens.run_main()
         self.assertEqual(stopped.exception.code, 70)
         end.assert_called_once_with('crashed')
         sent.assert_called_once()
@@ -210,22 +210,22 @@ class TelemetryTests(unittest.TestCase):
         self.assertNotIn('private detail', str(sent.call_args))
 
     def test_normal_exits_and_a_closed_output_pipe_do_not_report_crashes(self):
-        with patch.object(atticus, 'report_error') as sent, patch.object(atticus, 'end_turn') as end:
-            with patch.object(atticus, 'main', side_effect=SystemExit(0)):
-                with self.assertRaises(SystemExit): atticus.run_main()
+        with patch.object(joeylistens, 'report_error') as sent, patch.object(joeylistens, 'end_turn') as end:
+            with patch.object(joeylistens, 'main', side_effect=SystemExit(0)):
+                with self.assertRaises(SystemExit): joeylistens.run_main()
             reader, writer = os.pipe(); os.close(reader)
-            with os.fdopen(writer, 'w') as output, patch.object(atticus, 'main', side_effect=BrokenPipeError), \
-                 patch.object(atticus, 'stop_workers') as stop, patch('sys.stdout', output):
-                atticus.run_main()
+            with os.fdopen(writer, 'w') as output, patch.object(joeylistens, 'main', side_effect=BrokenPipeError), \
+                 patch.object(joeylistens, 'stop_workers') as stop, patch('sys.stdout', output):
+                joeylistens.run_main()
                 sys.stdout.close()   # run_main replaced it with devnull
             stop.assert_called_once()
         sent.assert_not_called(); end.assert_not_called()
 
     def test_a_failed_crash_checkpoint_cannot_duplicate_or_hide_the_crash(self):
-        with patch.object(atticus, 'main', side_effect=ValueError('private detail')), \
-             patch.object(atticus, 'end_turn', side_effect=OSError('unwritable log')), \
-             patch.object(atticus, 'report_error') as sent, patch('sys.stderr', io.StringIO()):
-            with self.assertRaises(SystemExit) as stopped: atticus.run_main()
+        with patch.object(joeylistens, 'main', side_effect=ValueError('private detail')), \
+             patch.object(joeylistens, 'end_turn', side_effect=OSError('unwritable log')), \
+             patch.object(joeylistens, 'report_error') as sent, patch('sys.stderr', io.StringIO()):
+            with self.assertRaises(SystemExit) as stopped: joeylistens.run_main()
         self.assertEqual(stopped.exception.code, 70)
         sent.assert_called_once()
         self.assertEqual(sent.call_args.args, ('worker_exit',))
@@ -234,8 +234,8 @@ class TelemetryTests(unittest.TestCase):
     def test_thread_exit_is_normal_and_a_closed_relay_pipe_cancels_the_process(self):
         reader, writer = os.pipe(); os.close(reader)
         with os.fdopen(writer, 'w') as output, patch.object(sys, 'excepthook'), patch.object(threading, 'excepthook'), \
-             patch.object(atticus, 'report_error') as sent, patch.object(atticus, 'stop_workers') as stop, patch('sys.stdout', output):
-            atticus.install_exception_hooks()
+             patch.object(joeylistens, 'report_error') as sent, patch.object(joeylistens, 'stop_workers') as stop, patch('sys.stdout', output):
+            joeylistens.install_exception_hooks()
             for error in (SystemExit(0), BrokenPipeError()):
                 threading.excepthook(SimpleNamespace(exc_type=type(error), exc_value=error, exc_traceback=None))
             sys.stdout.close()
@@ -243,8 +243,8 @@ class TelemetryTests(unittest.TestCase):
 
     def test_a_daemon_thread_failing_during_shutdown_is_not_a_crash(self):
         with patch.object(sys, 'excepthook'), patch.object(threading, 'excepthook') as previous, \
-             patch.object(atticus, 'report_error') as sent:
-            atticus.install_exception_hooks()
+             patch.object(joeylistens, 'report_error') as sent:
+            joeylistens.install_exception_hooks()
             with patch.object(threading, 'main_thread', return_value=SimpleNamespace(is_alive=lambda: False)):
                 threading.excepthook(SimpleNamespace(exc_type=ValueError, exc_value=ValueError(), exc_traceback=None))
             error = RuntimeError('cannot schedule new futures after interpreter shutdown')
@@ -256,14 +256,14 @@ class TelemetryTests(unittest.TestCase):
         self.assertEqual(sent.call_count, 2); self.assertEqual(previous.call_count, 2)
 
     def test_a_backend_broken_pipe_with_live_output_is_a_real_failure(self):
-        with patch.object(atticus, 'main', side_effect=BrokenPipeError), patch.object(atticus, 'end_turn'), \
-             patch.object(atticus, 'report_error') as sent, patch('sys.stdout', io.StringIO()), patch('sys.stderr', io.StringIO()):
-            with self.assertRaises(SystemExit) as stopped: atticus.run_main()
+        with patch.object(joeylistens, 'main', side_effect=BrokenPipeError), patch.object(joeylistens, 'end_turn'), \
+             patch.object(joeylistens, 'report_error') as sent, patch('sys.stdout', io.StringIO()), patch('sys.stderr', io.StringIO()):
+            with self.assertRaises(SystemExit) as stopped: joeylistens.run_main()
         self.assertEqual(stopped.exception.code, 70)
         self.assertEqual(sent.call_args.args, ('worker_exit',))
 
     def test_swift_reports_only_unreported_process_deaths(self):
-        source = Path(atticus.ME).with_name('Atticus.swift').read_text()
+        source = Path(joeylistens.ME).with_name('JoeyListens.swift').read_text()
         rule = next(line.strip() for line in source.splitlines() if 'if p.terminationReason == .uncaughtSignal' in line)
         run_swift(self, '''import Foundation
 struct Worker { var terminationReason: Process.TerminationReason; var terminationStatus: Int32 }
@@ -281,10 +281,10 @@ for (p, expected) in [(Worker(terminationReason: .exit, terminationStatus: 0), 0
 ''')
 
     def test_dictation_has_only_mode_counts_timing_and_outcome(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), patch.object(atticus, 'pref', return_value=True), \
-             patch.object(atticus.subprocess, 'Popen') as send:
-            atticus.dictation_event('cleanup', 1.23456, True, False, False, 'no box')
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), patch.object(joeylistens, 'pref', return_value=True), \
+             patch.object(joeylistens.subprocess, 'Popen') as send:
+            joeylistens.dictation_event('cleanup', 1.23456, True, False, False, 'no box')
         payload = json.loads(send.call_args.args[0][4])
         self.assertEqual(payload['event'], 'dictation')
         self.assertEqual(payload['properties']['secs'], 1.235)
@@ -292,17 +292,17 @@ for (p, expected) in [(Worker(terminationReason: .exit, terminationStatus: 0), 0
                                                       'cleanup_used', 'fell_back', 'timed_out', 'insert'})
 
     def test_the_ask_log_and_its_folder_are_private_even_on_older_installs(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root):
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root):
             os.chmod(root, 0o755); log = Path(root, 'log.jsonl'); log.write_text(''); log.chmod(0o644)
-            atticus.append_log({'task': 'Summarize my inbox'})
+            joeylistens.append_log({'task': 'Summarize my inbox'})
             self.assertEqual((os.stat(root).st_mode & 0o777, log.stat().st_mode & 0o777), (0o700, 0o600))
 
     def test_page_errors_reach_native_as_code_locations_only(self):
-        source = Path(atticus.ME).with_name('Atticus.swift').read_text()
+        source = Path(joeylistens.ME).with_name('JoeyListens.swift').read_text()
         shared = source[source.index('// Call a page function with JSON arguments'):source.index('// The system arrow as window.obCursor')]
         out = json.loads(run_swift(self, r'''import Cocoa
 import WebKit
-let dir = "''' + str(Path(atticus.ME).parent) + r'''"
+let dir = "''' + str(Path(joeylistens.ME).parent) + r'''"
 enum Prefs { static let uiLanguage = "en"; static func resolveUILanguage(_ s: String) -> String { "en" } }
 var reports: [[String]] = [], works: [String: Any] = [:], webs: [WKWebView] = []
 func telemetry(_ args: [String]) { reports.append(args) }
@@ -347,12 +347,12 @@ NSApplication.shared.run()
         self.assertNotIn('private', json.dumps(out))
 
     def test_calls_made_while_a_page_loads_wait_for_it(self):
-        source = Path(atticus.ME).with_name('Atticus.swift').read_text()
+        source = Path(joeylistens.ME).with_name('JoeyListens.swift').read_text()
         shared = source[source.index('// Call a page function with JSON arguments'):source.index('// The system arrow as window.obCursor')]
         click = source[source.index('// The box can take typing'):source.index('final class KeyPanel')]
         out = json.loads(run_swift(self, r'''import Cocoa
 import WebKit
-let dir = "''' + str(Path(atticus.ME).parent) + r'''"
+let dir = "''' + str(Path(joeylistens.ME).parent) + r'''"
 enum Prefs { static let uiLanguage = "en"; static func resolveUILanguage(_ s: String) -> String { "en" } }
 var reports: [[String]] = [], clean: [[String]] = [], seen: [String: Any] = [:], webs: [WKWebView] = []
 func telemetry(_ args: [String]) { reports.append(args) }
@@ -384,78 +384,78 @@ NSApplication.shared.run()
         self.assertIn(['error', 'js', 'ob', 'ReferenceError', 'eval', '1', '3'], out['reports'])
 
     def test_page_error_bridge_sends_only_names_and_numbers(self):
-        with patch.object(atticus, 'report_error') as sent:
+        with patch.object(joeylistens, 'report_error') as sent:
             for fields in (['ui', 'TypeError', 'about:blank', '12', '7'], ['ui', 'my private words', 'x y', 'twelve', '-1']):
-                with patch.object(sys, 'argv', ['atticus.py', '--telemetry', 'error', 'js', *fields]): atticus.main()
+                with patch.object(sys, 'argv', ['joeylistens.py', '--telemetry', 'error', 'js', *fields]): joeylistens.main()
         self.assertEqual(sent.call_args_list[0].kwargs, {'page': 'ui', 'exception': 'TypeError', 'file': 'about:blank', 'line': 12, 'column': 7})
         self.assertEqual(sent.call_args_list[1].kwargs, {'page': 'ui', 'exception': 'other', 'file': 'other', 'line': 0, 'column': 0})
         self.assertNotIn('private', str(sent.call_args_list))
 
-    def test_native_crashes_are_reported_once_with_type_signal_and_atticus_frame(self):
+    def test_native_crashes_are_reported_once_with_type_signal_and_joeylistens_frame(self):
         with tempfile.TemporaryDirectory() as root:
             logs = Path(root, 'Library/Logs/DiagnosticReports'); logs.mkdir(parents=True)
-            head = {'app_name': 'Atticus', 'app_version': '2.0.0', 'bug_type': '309'}
-            body = {'exception': {'type': 'EXC_BREAKPOINT', 'signal': 'SIGTRAP', 'subtype': 'private words'}, 'procPath': '/Users/someone/Atticus.app',
-                    'usedImages': [{'name': 'libswiftCore.dylib', 'path': '/usr/lib/x'}, {'name': 'Atticus', 'path': '/Users/someone/Atticus.app'}],
+            head = {'app_name': 'JoeyListens', 'app_version': '2.0.0', 'bug_type': '309'}
+            body = {'exception': {'type': 'EXC_BREAKPOINT', 'signal': 'SIGTRAP', 'subtype': 'private words'}, 'procPath': '/Users/someone/JoeyListens.app',
+                    'usedImages': [{'name': 'libswiftCore.dylib', 'path': '/usr/lib/x'}, {'name': 'JoeyListens', 'path': '/Users/someone/JoeyListens.app'}],
                     'threads': [{'frames': [{'imageIndex': 1, 'symbol': 'idle'}]},
                                 {'triggered': True, 'frames': [{'imageIndex': 0, 'symbol': 'swift_fatal'}, {'imageIndex': 1, 'symbol': 'App.run(_:)', 'imageOffset': 4096}]}]}
-            Path(logs, 'Atticus-2026-01-01-000000.ips').write_text(json.dumps(head) + '\n' + json.dumps(body))
-            Path(logs, 'Atticus-2026-01-01-000001.ips').write_text(json.dumps({**head, 'bug_type': '298'}) + '\n{}')   # a hang, not a crash
+            Path(logs, 'JoeyListens-2026-01-01-000000.ips').write_text(json.dumps(head) + '\n' + json.dumps(body))
+            Path(logs, 'JoeyListens-2026-01-01-000001.ips').write_text(json.dumps({**head, 'bug_type': '298'}) + '\n{}')   # a hang, not a crash
             Path(logs, 'Other-2026-01-01-000000.ips').write_text(json.dumps(head) + '\n' + json.dumps(body))
-            with patch.object(atticus, 'HOME', root), patch.object(atticus, 'DIR', str(Path(root, 'data'))), patch.object(atticus, 'report_error') as sent:
-                atticus.report_crashes()
-                atticus.report_crashes()   # the stamp: each crash once
+            with patch.object(joeylistens, 'HOME', root), patch.object(joeylistens, 'DIR', str(Path(root, 'data'))), patch.object(joeylistens, 'report_error') as sent:
+                joeylistens.report_crashes()
+                joeylistens.report_crashes()   # the stamp: each crash once
         sent.assert_called_once_with('native_crash', exception='EXC_BREAKPOINT', signal='SIGTRAP', symbol='App.run(_:)', offset=4096, crashed='2.0.0')
 
     def test_a_failed_tool_names_the_tool_helper_and_exit_code_only(self):
-        detail = atticus.failed_tool('Bash', '"$ATTICUS" --look "private words" ~/private/file', 'Exit code 2\nprivate output')
+        detail = joeylistens.failed_tool('Bash', '"$JOEYLISTENS" --look "private words" ~/private/file', 'Exit code 2\nprivate output')
         self.assertEqual(detail, {'tool': 'Bash', 'helper': 'look', 'exit': 2})
-        self.assertEqual(atticus.failed_tool('Read', '<Read>', 'private'), {'tool': 'Read'})
-        self.assertEqual(atticus.failed_tool('private words here', ''), {'tool': 'other'})
-        with patch.object(atticus, 'report_error') as sent:
-            atticus.report_worker_failure('claude', 'haiku', 'tool_failed', 'private output', detail)
-            atticus.report_worker_failure('claude', 'haiku', 'signed_out', '', {'exit': 1})
+        self.assertEqual(joeylistens.failed_tool('Read', '<Read>', 'private'), {'tool': 'Read'})
+        self.assertEqual(joeylistens.failed_tool('private words here', ''), {'tool': 'other'})
+        with patch.object(joeylistens, 'report_error') as sent:
+            joeylistens.report_worker_failure('claude', 'haiku', 'tool_failed', 'private output', detail)
+            joeylistens.report_worker_failure('claude', 'haiku', 'signed_out', '', {'exit': 1})
         self.assertEqual(sent.call_args_list[0].kwargs, {'worker': 'claude', 'model': 'haiku', 'why': 'tool_failed', 'tool': 'Bash', 'helper': 'look', 'exit': 2})
         self.assertNotIn('exit', sent.call_args_list[1].kwargs)
         self.assertNotIn('private', str(sent.call_args_list))
 
     def test_handled_feature_failures_send_stage_enums_only(self):
-        source = Path(atticus.ME).with_name('Atticus.swift').read_text()
+        source = Path(joeylistens.ME).with_name('JoeyListens.swift').read_text()
         stages = re.findall(r'telemetry\(\["error", "native", "([^"\\]*)', source)
         self.assertIn('telemetry(["error", "native", failureStage(r.code, r.out)])', source)
         stages += ['update_6_' + step for step in ('prepare', 'compile', 'package', 'sign', 'install', 'pending', 'log', 'unknown')]
         self.assertGreaterEqual(len(stages), 5)
-        with patch.object(atticus, 'report_error') as sent:
+        with patch.object(joeylistens, 'report_error') as sent:
             for stage in stages:
-                with patch.object(sys, 'argv', ['atticus.py', '--telemetry', 'error', 'native', stage]): atticus.main()
-            with patch.object(sys, 'argv', ['atticus.py', '--telemetry', 'error', 'native', 'my private words']), \
-                 patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit): atticus.main()
+                with patch.object(sys, 'argv', ['joeylistens.py', '--telemetry', 'error', 'native', stage]): joeylistens.main()
+            with patch.object(sys, 'argv', ['joeylistens.py', '--telemetry', 'error', 'native', 'my private words']), \
+                 patch('sys.stderr', io.StringIO()), self.assertRaises(SystemExit): joeylistens.main()
         self.assertEqual([c.kwargs['stage'] for c in sent.call_args_list], stages)   # every Swift stage passes, text does not
-        with patch.object(atticus, 'spotify_item', return_value=('spotify:track:fixture', 'Fixture song')), patch.object(atticus, 'osa', return_value=''), \
-             patch.object(atticus.subprocess, 'run', side_effect=subprocess.TimeoutExpired('osascript', 30)), patch.object(atticus, 'report_error') as sent:
-            self.assertIn('timed out', atticus.play('Fixture song'))
+        with patch.object(joeylistens, 'spotify_item', return_value=('spotify:track:fixture', 'Fixture song')), patch.object(joeylistens, 'osa', return_value=''), \
+             patch.object(joeylistens.subprocess, 'run', side_effect=subprocess.TimeoutExpired('osascript', 30)), patch.object(joeylistens, 'report_error') as sent:
+            self.assertIn('timed out', joeylistens.play('Fixture song'))
         sent.assert_called_once_with('play', stage='timed_out')
 
     def test_disabled_does_not_send(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus.subprocess, 'Popen') as send:
-            with patch.object(atticus, 'POSTHOG_KEY', ''):
-                atticus.ping()
-            with patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), \
-                 patch.object(atticus, 'pref', side_effect=lambda key, default: True if key == 'improve' else False):
-                atticus.ping()
-                atticus.ask_done({'status': 'completed'})
-                atticus.report_error('stopped')
-                atticus.dictation_event('verbatim', 1, False, False, False, 'ok')
-                atticus.report('Private request', 'Private reply', (), 1, 'error')
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens.subprocess, 'Popen') as send:
+            with patch.object(joeylistens, 'POSTHOG_KEY', ''):
+                joeylistens.ping()
+            with patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), \
+                 patch.object(joeylistens, 'pref', side_effect=lambda key, default: True if key == 'improve' else False):
+                joeylistens.ping()
+                joeylistens.ask_done({'status': 'completed'})
+                joeylistens.report_error('stopped')
+                joeylistens.dictation_event('verbatim', 1, False, False, False, 'ok')
+                joeylistens.report('Private request', 'Private reply', (), 1, 'error')
             send.assert_not_called()
             self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_new_users_are_counted_by_default(self):
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), \
-             patch.object(atticus, 'PREFS', str(Path(root) / 'settings.json')), \
-             patch.object(atticus, 'POSTHOG_KEY', 'fixture-token'), patch.object(atticus.subprocess, 'Popen') as send:
-            atticus.ping()
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), \
+             patch.object(joeylistens, 'PREFS', str(Path(root) / 'settings.json')), \
+             patch.object(joeylistens, 'POSTHOG_KEY', 'fixture-token'), patch.object(joeylistens.subprocess, 'Popen') as send:
+            joeylistens.ping()
         send.assert_called_once()
 
 

@@ -1,5 +1,5 @@
 ## What's new
-- Explanations draw on their own card when there is nothing on screen to point at, like a cell or a gear, and build step by step as Atticus talks.
+- Explanations draw on their own card when there is nothing on screen to point at, like a cell or a gear, and build step by step as JoeyListens talks.
 - Play again replays the newest drawing from the first step, with its voice, even after you closed it.
 - The trail you draw while talking follows your cursor at your screen's full speed, with smooth edges, and a circle you draw becomes a clean ring. The ring follows you while you keep circling, brightens when you stop, and stays a moment after you let go. Thanks to @shettydev.
 - Settings has a Circle preview switch, so you can keep the trail without the ring.

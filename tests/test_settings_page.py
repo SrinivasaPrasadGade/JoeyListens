@@ -59,8 +59,8 @@ return {first,fromBox,off:!toggle.checked};
 """)
         self.assertEqual(out['result'], {'first':True,'fromBox':True,'off':True})
         self.assertEqual([p for p in out['posts'] if p.get('k')=='autoMinimize'], [{'do':'set','k':'autoMinimize','v':False}])
-        native=(ROOT/'Atticus.swift').read_text()
-        self.assertIn('Atticus.settings.apply("autoMinimize", on); Atticus.settings.push()',native)
+        native=(ROOT/'JoeyListens.swift').read_text()
+        self.assertIn('JoeyListens.settings.apply("autoMinimize", on); JoeyListens.settings.push()',native)
         self.assertIn('if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }',native)
 
     def test_segmented_choices_use_radio_keys_and_skip_disabled_options(self):
@@ -97,7 +97,7 @@ return [after,mode.tabIndex];
         html = (ROOT / 'ui/settings.html').read_text().replace('/*TOKENS*/', (ROOT / 'ui/tokens.css').read_text())
         path.write_text(html.replace('/*I18N*/', (ROOT / 'ui/i18n.js').read_text()) if translated else html)
         p = subprocess.run([str(self.binary), str(path), SETUP + script], capture_output=True, text=True,
-                           timeout=30, env={**os.environ, 'ATTICUS_DIR': self.tmp.name})
+                           timeout=30, env={**os.environ, 'JOEYLISTENS_DIR': self.tmp.name})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         return json.loads(p.stdout.strip().splitlines()[-1])
 
@@ -123,7 +123,7 @@ for(const language of ['en','it','de','es','fr']) {
 return {lines,translated,fits};
 """
         p = subprocess.run([str(self.binary), str(page), script], capture_output=True, text=True,
-                           timeout=30, env={**os.environ, 'ATTICUS_DIR': self.tmp.name})
+                           timeout=30, env={**os.environ, 'JOEYLISTENS_DIR': self.tmp.name})
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
         out = json.loads(p.stdout.strip().splitlines()[-1])
         lines = ['Haiku for everything. Lightest on your plan.',
@@ -137,9 +137,9 @@ return {lines,translated,fits};
         self.assertEqual([p['v'] for p in changes], ['cheapest','balanced','capable'] * 5)
 
     def test_type_right_away_is_one_switch_beside_the_shortcut(self):
-        sys.path.insert(0, str(ROOT)); import atticus
+        sys.path.insert(0, str(ROOT)); import joeylistens
         page, i18n = (ROOT / 'ui/settings.html').read_text(), (ROOT / 'ui/i18n.js').read_text()
-        self.assertEqual(atticus.switches().get('typeRight'), 'Type right away')   # settings by voice find it too
+        self.assertEqual(joeylistens.switches().get('typeRight'), 'Type right away')   # settings by voice find it too
         self.assertNotIn('data-k="input"', page); self.assertNotIn('P.input', page)
         for text in ['Type right away', 'Start typing after the shortcut to ask in words.']:
             self.assertEqual(i18n.count(f'"{text}":'), 4, text)
@@ -199,7 +199,7 @@ return {lines,translated,fits};
         speed = [p for p in out['posts'] if p.get('k') == 'voiceRate' or p.get('do') == 'testVoice']
         self.assertEqual(speed, [{'do': 'set', 'k': 'voiceRate', 'v': 252}, {'do': 'testVoice', 'text': 'This is how fast I will talk.'},
                                  {'do': 'set', 'k': 'voiceRate', 'v': 252}, {'do': 'testVoice', 'text': 'Ecco quanto velocemente parlerò.'}])   # drag ticks post nothing
-        native = (ROOT/'Atticus.swift').read_text()
+        native = (ROOT/'JoeyListens.swift').read_text()
         self.assertIn('"voiceRate": 196]', native)
         self.assertIn('rate: Double = Prefs.num("voiceRate")', native)
         test_voice = native[native.index('case "testVoice":'):native.index('case "preview":')]
@@ -315,7 +315,7 @@ return {lines,translated,fits};
         taken, own = out['result']
         self.assertEqual(taken[1:], ['taken', True])
         self.assertIn('Another app uses this shortcut', taken[0])
-        self.assertEqual(own, ['That’s already your Atticus shortcut. Kept your old one.', 'warn', ''])
+        self.assertEqual(own, ['That’s already your JoeyListens shortcut. Kept your old one.', 'warn', ''])
 
     def test_sections_open_at_top_and_apps_opens_under_account(self):
         out = self.page("""const main=document.querySelector('main');st.tab('brain');main.scrollTop=300;const scrolled=main.scrollTop>0;
@@ -325,7 +325,7 @@ return {lines,translated,fits};
         self.assertIn({'do': 'apps'}, out['posts'])
 
     def test_smallest_window_shows_every_sidebar_row_and_clips_no_page(self):
-        native = (ROOT / 'Atticus.swift').read_text()
+        native = (ROOT / 'JoeyListens.swift').read_text()
         width, height = map(int, re.search(r'w\.contentMinSize = NSSize\(width: (\d+), height: (\d+)\)', native[native.index('final class SettingsWindow'):]).groups())
         out = self.page(f"""const html=document.documentElement;html.style.width=document.body.style.width='{width}px';html.style.height=document.body.style.height='{height}px';
             st.apps([{{id:'Notes',name:'Notes',icon:'',suggested:true,status:'new'}},{{id:'Mail',name:'Mail',icon:'',suggested:true,status:'new'}}]);
@@ -345,8 +345,8 @@ return {lines,translated,fits};
         self.assertEqual(out['result'], [True, True, 'Updates are managed by Nix', 'Run nix profile upgrade or nix run again.', 'Version 1.3.3 · Nix'])
 
     def test_retired_settings_are_hidden_and_keep_saved_values(self):
-        sys.path.insert(0, str(ROOT)); import atticus
-        source, page = (ROOT / 'Atticus.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
+        sys.path.insert(0, str(ROOT)); import joeylistens
+        source, page = (ROOT / 'JoeyListens.swift').read_text(), (ROOT / 'ui/settings.html').read_text()
         retired = re.findall(r'"(\w+)"', source[source.index('static let retiredKeys'):source.index(']', source.index('static let retiredKeys'))])
         self.assertIn('workIn', retired)
         defaults = source[source.index('static let defaults'):source.index('static let retiredKeys')]
@@ -356,8 +356,8 @@ return {lines,translated,fits};
             with self.subTest(key=key):
                 self.assertIn(f'"{key}":', defaults)   # new users still receive a value
                 self.assertNotIn(f'data-k="{key}"', page)
-                self.assertNotIn(key, atticus.switches())
-                self.assertNotIn(key, atticus.picks())
+                self.assertNotIn(key, joeylistens.switches())
+                self.assertNotIn(key, joeylistens.picks())
         self.assertEqual(len(page.split('<nav>')[1].split('</nav>')[0].split('data-s=')) - 1, 11)   # 10 pages and Report feedback
 
     def test_pages_wear_their_sidebar_color_and_row_actions_show_on_focus(self):
@@ -391,12 +391,12 @@ return {lines,translated,fits};
         self.assertEqual(ids, 0)
 
     def test_long_asks_always_move_so_there_is_no_choice(self):
-        sys.path.insert(0, str(ROOT)); import atticus
+        sys.path.insert(0, str(ROOT)); import joeylistens
         for gone in ('agentsAuto', 'longAsks'):
             self.assertNotIn(gone, (ROOT / 'ui/settings.html').read_text())
-            self.assertNotIn(gone, atticus.switches())
-            self.assertNotIn(gone, atticus.picks())
-        self.assertEqual(atticus.picks()['dictateMode'][1], {'Verbatim': 'verbatim', 'Clean up': 'cleanup'})
+            self.assertNotIn(gone, joeylistens.switches())
+            self.assertNotIn(gone, joeylistens.picks())
+        self.assertEqual(joeylistens.picks()['dictateMode'][1], {'Verbatim': 'verbatim', 'Clean up': 'cleanup'})
 
     def test_scheduled_routines_list_and_remove(self):
         out = self.page("""st.load({prefs:{hotkeyLabel:'⌃⌥Space'},routines:[
@@ -456,7 +456,7 @@ return {lines,translated,fits};
             const model=document.querySelector('[data-k=model]').closest('.row');
             return [$('brainlede').textContent,$('clientwhy').textContent,model.hidden,$('planname').textContent,$('safenote').textContent,$('agentsettings').hidden,$('server').hidden,
                     document.querySelector('[data-k=client] [data-v=codex]').classList.contains('on')];""")
-        self.assertEqual(out['result'], ['Atticus thinks with Codex, on your ChatGPT plan.', 'Your ChatGPT plan, through the Codex CLI.', True, 'Codex',
+        self.assertEqual(out['result'], ['JoeyListens thinks with Codex, on your ChatGPT plan.', 'Your ChatGPT plan, through the Codex CLI.', True, 'Codex',
                                          'Every Codex command waits for approval. File-edit, MCP and subagent tools stay off.', True, True, True])
 
     def test_other_clients_show_their_sign_in_on_the_intelligence_page(self):
@@ -579,17 +579,17 @@ return {lines,translated,fits};
         self.assertEqual(out['result'][2], 0)
 
     def test_state_lists_recent_answers_newest_first(self):
-        sys.path.insert(0, str(ROOT)); import atticus
+        sys.path.insert(0, str(ROOT)); import joeylistens
         rows = [{'at': '2026-10-14 08:00:00', 'task': 'open notes', 'reply': 'Opened Notes', 'usd': 0, 'secs': 1},
                 {'id': '1-1', 'at': '2026-10-15 09:00:00', 'task': 'weather', 'status': 'running', 'pid': os.getpid()},   # a checkpoint with no answer yet
                 {'at': '2026-10-15 09:30:00', 'task': 'weather', 'reply': 'Sunny', 'usd': 0, 'secs': 1}]
         with tempfile.TemporaryDirectory() as root:
             Path(root, 'log.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
-            with patch.object(atticus, 'DIR', root), patch.object(atticus, 'MEMORY', str(Path(root) / 'memory.md')), \
-                 patch.object(atticus, 'SKILLS', str(Path(root) / 'skills.json')), patch.object(atticus, 'plan', return_value={}), \
-                 patch.object(atticus, 'me', return_value={}), patch('sys.argv', ['atticus.py', '--state']), \
+            with patch.object(joeylistens, 'DIR', root), patch.object(joeylistens, 'MEMORY', str(Path(root) / 'memory.md')), \
+                 patch.object(joeylistens, 'SKILLS', str(Path(root) / 'skills.json')), patch.object(joeylistens, 'plan', return_value={}), \
+                 patch.object(joeylistens, 'me', return_value={}), patch('sys.argv', ['joeylistens.py', '--state']), \
                  contextlib.redirect_stdout(io.StringIO()) as out:
-                atticus.main()
+                joeylistens.main()
         self.assertEqual([(a['task'], a['reply']) for a in json.loads(out.getvalue())['asks']], [('weather', 'Sunny'), ('weather', ''), ('open notes', 'Opened Notes')])
 
 

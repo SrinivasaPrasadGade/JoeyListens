@@ -98,7 +98,7 @@ NSApplication.shared.run()
 '''
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real panel: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real panel: VM only')
 class FoldLifecycleTests(unittest.TestCase):
     def test_tiny_switch_reshapes_a_minimized_box_now(self):
         # Nov 21, 2026: turning Tiny off while minimized left a 36 px window with the orb low in it until the next ask

@@ -454,7 +454,7 @@ function focus(names) {
 // [DRAW:sketch {"code": …}]: the code runs in a Web Worker made here, with no page, no window.webkit and (default-src
 // 'none') no network. All it can do is hand back SVG text, which goes through parse() and clean() like any sketch, so
 // the pen draws it by hand. One worker per card keeps S between steps; a step that runs too long has its worker stopped,
-// and a fresh one runs the card's earlier steps again first. Its helpers are listed in atticus.py's --sketch-help.
+// and a fresh one runs the card's earlier steps again first. Its helpers are listed in joeylistens.py's --sketch-help.
 function sketchSandbox() {   // runs inside the worker
   const S = {}, MAX = 600;
   let out = null, packs = {}, spots = {}, seed = 1;
@@ -490,7 +490,7 @@ function sketchSandbox() {   // runs inside the worker
   const center = pts => { const b = bounds(pts); return [b.x + b.w / 2, b.y + b.h / 2]; };
   const around = (n, cx, cy, r, fn) => { for (let i = 0; i < n; i++) fn(polar(cx, cy, r, 360 * i / n - 90), i, 360 * i / n - 90); };
   const row = (n, x0, x1, fn) => { for (let i = 0; i < n; i++) fn(n === 1 ? (x0 + x1) / 2 : x0 + (x1 - x0) * i / (n - 1), i); };
-  // References (atticus.py --ref-pack): traced outlines, 0-1 in the source's own box, placed on the card by place().
+  // References (joeylistens.py --ref-pack): traced outlines, 0-1 in the source's own box, placed on the card by place().
   const pack = id => { const p = packs[id]; if (!p) throw new Error('no reference ' + JSON.stringify(id) + ': list it in the step\'s "refs"'); return p; };
   function place(id, box = { x: 200, y: 60, w: 200, h: 310 }) {
     const p = pack(id), [w, h] = p.size, k = Math.min(box.w / w, box.h / h);
@@ -632,7 +632,7 @@ window.sketch = {
   // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.
   named: () => labels.filter(l => l.name).map(l => ({ name: l.name, box: [l.x, l.y, l.w, l.h].map(v => Math.round(v)), ...(l.at ? { at: l.at.map(v => Math.round(v)) } : {}) })),
   settled: () => busy.then(() => ends),   // every step built (a code step runs first): what a picture of the card waits for
-  // Atticus --render-sketch: the dark dotted card under the drawing, and for the model's own review a faint grid every
+  // JoeyListens --render-sketch: the dark dotted card under the drawing, and for the model's own review a faint grid every
   // 50 card units with its numbers, so it can say where a part should go.
   paper(grid) {
     document.documentElement.style.background = '#171a1f';
