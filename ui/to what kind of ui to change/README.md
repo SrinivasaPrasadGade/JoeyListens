@@ -189,7 +189,7 @@ Keep the five colour words in the prompt, so `joeylistens.py` does not change an
   - Draw the striped title bar in HTML: the native title bar is already transparent and hidden, so keep the traffic lights hidden and draw a close box and zoom box instead, or keep the native buttons over the stripes (decide in step 1 of the order below).
   - Sidebar rows: pixel icon in a small square plus the name; the selected row is inverted.
   - Groups are 1px boxes with dotted row dividers.
-  - `.sw` switches become checkboxes with a drawn X, the classic mark.
+  - `.sw` switches become pixel slide switches: a 1px box with a square knob, black knob on the left when off, track filled black with a white knob on the right when on (changed 14 Dec 2026 from the crossed box).
   - `.seg` becomes joined boxes with the picked one inverted.
   - `.btn` becomes the rounded One-Bit button; the main action on a page gets the thick ring.
   - The settings rows shown on the sheet are an example of the look, not the exact list on that page.
