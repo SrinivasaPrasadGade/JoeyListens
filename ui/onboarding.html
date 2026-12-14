@@ -181,7 +181,7 @@
   .demo .win { box-sizing: border-box; background: var(--paper); border: var(--bw) solid var(--ink); box-shadow: var(--shadow); overflow: hidden; }
   .demo .win > .ob-title { position: relative; border-bottom: var(--bw) solid var(--ink); }
   .demo .ob-title .ob-name { font-size: 18px; }
-  .demo .app { left: 296px; top: 44px; width: 326px; height: 240px; }
+  .demo .app { left: 296px; top: 44px; width: 326px; }
   .demo .photo { display: block; width: 324px; height: 192px; margin-top: 12px; }
   .demo .cupart .k, .demo .cupart path { fill: var(--ink); }
   .demo .box { left: 14px; top: 34px; width: 340px; opacity: 0; color: var(--ink); font-size: 20px; --fg2: var(--quiet); }
@@ -222,7 +222,7 @@
   .demo .ctl i:last-child { background: var(--ink); color: var(--paper); }
   .demo .ctl svg { width: 12px; height: 12px; fill: currentColor; }
   .demo .cop { left: 352px; top: 33px; width: 274px; height: 252px; font-size: 19px; line-height: 21px; color: var(--ink); }
-  .demo .cop header { display: flex; align-items: center; gap: 8px; height: 34px; padding: 4px 12px 0; }
+  .demo .cop header { display: flex; align-items: center; gap: 8px; height: 26px; padding: 2px 12px 0; }
   .demo .cop canvas { width: 28px; height: 28px; flex: none; margin-left: -3px; image-rendering: pixelated; }
   .demo .cop header span { display: block; font-size: 18px; color: var(--quiet); font-variant-numeric: tabular-nums; }
   .demo .question { margin: 6px 12px 0; padding: 8px 10px 10px; opacity: 0; background: var(--paper); border: var(--bw) solid var(--ink); }
@@ -230,7 +230,7 @@
   .demo .question p { margin: 4px 0 0; font-size: 19px; line-height: 21px; }
   .demo .question .wait { margin-top: 8px; font-size: 18px; color: var(--quiet); }
   .demo .response { margin-top: 8px; padding-top: 8px; border-top: var(--bw) dotted var(--ink); }
-  .demo .response :is(strong, span) { display: block; font-size: 19px; line-height: 21px; }
+  .demo .response :is(strong, span) { display: block; font-size: 18px; line-height: 19px; }
   .demo .response strong { font-weight: 400; text-decoration: underline; }
   .demo .response span { position: relative; margin-top: 3px; padding-left: 12px; }
   .demo .response span::before { content: ""; position: absolute; left: 1px; top: 8px; width: 5px; height: 5px; background: var(--ink); }
@@ -1156,8 +1156,8 @@
     }
     return out;
   })();
-  const drawRing = (c, pts, alpha, radius) => {   // a ring: ink on a paper halo, the held ring's at radius 2
-    c.globalAlpha = alpha;
+  const drawRing = (c, pts, alpha, radius) => {   // a ring: ink on a paper halo, the held ring's at radius 2; One-Bit has no grey, so it is there or not
+    c.globalAlpha = alpha >= .15 ? 1 : 0;
     for (const [rgb, w] of [[tone('paper'), 2 * (radius + 2)], [tone('ink'), 2 * radius]]) {
       c.strokeStyle = `rgb(${rgb})`; c.lineWidth = w; c.lineJoin = 'miter';
       c.beginPath(); pts.slice(0, -1).forEach(([x, y], i) => i ? c.lineTo(x, y) : c.moveTo(x, y)); c.closePath(); c.stroke();
