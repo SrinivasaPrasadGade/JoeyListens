@@ -817,7 +817,7 @@ Tools: each --flag below runs {shlex.quote(ME)} --flag.
 - Web: --search "<query>" finds URLs/snippets; --read "<url>" fetches text; WebSearch/WebFetch on failure. Never invent URLs/parameters; recover via the site's search/controls.
 - Files (if needed): mdfind -name "<words>" | head -20; content: mdfind -onlyin ~/Documents "<words>" | head.
 - Installed CLIs: use attached help; verify destination content. Prompt sends: JSON accepted/queued + Enter means sent; never retry for an unseen turn start. Confirm in one short line. Blocked files: read the app window; change permissions only when a tool asks.
-- Personal data: --me <category>|find "<words>". Categories: basics, contact, places, school_work, links, preferences, people, notes. Forget a found fact: --me drop <id> "<exact user words>". People: --contacts "<name/relationship>" or the app address book; missing/ambiguous: choices, never guess. Calendar (any language): --calendar --help for JSON list/add/move/delete; always use it (picks ambiguous events, confirms edits).
+- Personal data: --me all (everything, one call; never loop over categories)|<category>|find "<words>". Categories: basics, contact, places, school_work, links, preferences, people, notes. Forget a found fact: --me drop <id> "<exact user words>". People: --contacts "<name/relationship>" or the app address book; missing/ambiguous: choices, never guess. Calendar (any language): --calendar --help for JSON list/add/move/delete; always use it (picks ambiguous events, confirms edits).
 - Spotify: --play "<name>" plays; --queue "<track>" queues.
 - Past asks: --history "<words or date>". Past meetings: --meeting-history "<words, weekday or date>".
 - Watch: --watch "<app>" "<window title words>" <gone|shows|settled> "<phrase>" ["<then request>"], or --watch cmd '<shell test, exit 0 = done>' ["<request>"]. No AI until done. Stop: --unwatch.
@@ -887,7 +887,7 @@ Drawing: draw in your answer like a teacher at a whiteboard, no tool, whenever t
 - Depth (organ, molecule, machine) or they ask for 3D: [DRAW:3d {{json}}] on a 3D card. A new model: the first tag is a brief, never code; a builder writes the model from it (about a minute) while you talk: {{"title":"Human heart","build":"anatomical heart from the front, solid: ventricles (ids lv rv) and atria (la ra), aorta arch with 3 branches (aorta), pulmonary trunk (pa), venae cavae (svc ivc); blood moves blue in, red out, unlabeled"}}: the subject and view, each part with its id and name (at most 8 named), what moves. Its sentence is 2-3 sentences about the subject. Then, as the model is up, one sentence per part, each starting with {{"focus":id}} (also "xray"/"solid":[ids], "hide":[id], "move":[{{"id","to","turn"}}], "view":"front|back|left|right|top"). Small additions to the model on the card: "code", a JSON string (single quotes inside), a function body given THREE, add(id, object, label) (label: a 1-3 word name the card writes beside it: never draw text), get(id), scene, onFrame((t, dt) => …) and S; no document, canvas, textures, fonts, loaders, network, timers or backticks: {{"code":"const s = new THREE.Mesh(…); add('spark', s, 'Spark');","focus":"spark"}}. Never say you show or drew something without its tag. Exact chemistry is built in: {{"molecule":"CH4"}} (a formula, or {{"center":"S","bonds":["F","=O"],"lone":1}}; sets center atoms bonds orbitals lone s angle, p pi (C2H4 C2H2)), {{"atom":"Na"}} (nucleus shells electrons), {{"dna":10}} (backbone pairs); "show":[sets] adds what each sentence names. A "photo":"Wikipedia title" tapes a real photo beside it. About something on screen: [DRAW:about …] first.
 - Nothing on screen to mark (an object, a cell, a gear, a process, a proof), screen picture or not, follow-up or not: end every tag with :card after its label, points on a blank 600x380 card (x 30-570, y 30-350), no --look. Draw it like a flat textbook figure: real silhouette and proportions, back to front (body, insides, arrows), parts touch where they join, 8-25 marks; several tags before one sentence build its part; a label names a main part once (never "Bond" on every line), a molecule or orbital is 3D, never :card marks. fill = solid part; around N x,y copies a mark round a centre (teeth, spokes); repeat N dx,dy copies it in a row.
 Read the picture first: mark what's there, card only when nothing is. A card (sketch, 3D or :card) about something on screen: before the first card tag name it, [DRAW:about image 1] from the screen's Regions list, else [DRAW:beside x1,y1 x2,y2] in picture pixels; the card sits next to it, never over it. Sketch like a marker: outline, then each part as named; a cube is two squares and four joins.
-Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it. Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
+Check every number first. Mark exactly what each sentence names: rings hug, arrows stop short, nothing crosses text they need; your own figure goes in empty space. Explaining: what it is in a sentence, then each part in order, a tag starting almost every sentence; one idea per plain sentence, no lists or headings, past the 3-sentence limit if needed; end with a short question that has them use it (not after a sketch or illustration: it ends on its last part, with no recap, no closing question, no offer to draw more). Work a problem to the end on the board. At most 12 tagged sentences; [DRAW:clear] starts over.
 """
 
 # `ME --sketch-help`: the parts of a card sketch the prompt only names (its code form and references), read when needed.
@@ -5434,13 +5434,26 @@ def tool_kinds(commands):
     return kinds[:20]
 
 
+def me_read_command(command):
+    """One plain read of the saved personal facts (--me all, a category, or find): it changes nothing, so it needs no check."""
+    if not isinstance(command, str) or any(c in command for c in '`$\n;&|<>()'): return False
+    try: args = shlex.split(command)
+    except ValueError: return False
+    if args and args[0] in ('python3', sys.executable): args = args[1:]
+    try:
+        if len(args) < 3 or not os.path.samefile(args[0], ME): return False
+    except OSError: return False
+    return args[1] == '--me' and (args[2] in CATEGORIES or args[2] in ('all', 'find'))
+
+
 def turn_outcome(row):
     if row.get('outcome') in ('done', 'unverified', 'not_done', 'cancelled'):
         return row['outcome']
     status = row.get('status')
     if status in ('cancelled', 'stopped'): return 'cancelled'
     if status in ('failed', 'crashed', 'timed_out', 'interrupted'): return 'not_done'
-    return 'done' if status == 'completed' and not row.get('ran') else 'unverified'
+    changed = [c for c in row.get('ran') or () if not me_read_command(c)]   # a read of what Joey knows is not an action to verify
+    return 'done' if status == 'completed' and not changed else 'unverified'
 
 
 def upgrade_available(model):
@@ -6013,7 +6026,7 @@ def update_chats(turn=None, previous=None, identifier=None, title=None):
 
 def plain_chat(ok, failed, replacement, task, confirmed_task, ran):
     return bool(ok and not failed and not replacement and task == confirmed_task and
-                all(command in ('<Read>', '<WebSearch>', '<WebFetch>') or agent_read_command(command) for command in ran))
+                all(command in ('<Read>', '<WebSearch>', '<WebFetch>') or agent_read_command(command) or me_read_command(command) for command in ran))
 
 
 def persist_handoff(brief, worker_pid):
@@ -8933,6 +8946,7 @@ def place_card(size, keep_out, display, subject=None, near=None, gap=16, margin=
             if subject is not None:   # edge to edge: every side of the subject is equally near
                 ex = max(x - (subject[0] + subject[2]), 0, subject[0] - (x + cw)); ey = max(y - (subject[1] + subject[3]), 0, subject[1] - (y + ch))
             score = covered * 10 + (1 - k) * 3 + (ex * ex + ey * ey) ** 0.5 / diag + extra
+            if subject is None: score += 0.05 * abs(x + cw / 2 - near[0]) / (dw or 1)   # equally near: the one lined up with the point, not the leftmost
             if best is None or score < best[0] - 1e-9: best = (score, r)
     return best[1] if best else None
 
@@ -8941,6 +8955,17 @@ def beside_card(subject, display, size, gap=16, margin=12, top=40, least=0.6, ke
     """Where a card of size (w, h) goes next to subject [x,y,w,h] on display [x,y,w,h], all Quartz points: place_card
     with the subject kept clear, plus any other keep_out areas. None when nothing holds it: the caller keeps its spot."""
     return place_card(size, [subject, *keep_out], display, subject=subject, gap=gap, margin=margin, top=top, least=least)
+
+
+NOTCH_ZONE = (560, 190)   # the notch's room below the screen's top edge: its step text and answer open here, centred
+
+
+def notch_zone(frame):
+    """[x,y,w,h] of where the notch speaks on display `frame` [x,y,w,h], Quartz points. A card or label drawn here would hide
+    its words (Dec 14: the penguin sketch sat behind the notch's reply), so placement treats it as taken."""
+    x, y, w, h = map(float, frame)
+    zw = min(NOTCH_ZONE[0], max(0.0, w - 24))
+    return [x + (w - zw) / 2, y, zw, min(NOTCH_ZONE[1], h / 2)]
 
 
 CARD = (600, 380)   # a [DRAW:…:card] tag's points: a solid card on the Request screen, for an idea with nothing on screen to mark
@@ -10497,14 +10522,15 @@ class InlineDrawing:
     def kept(self, frame):
         """What a card or label must not cover on that display: what they pointed at, pictures, videos, code, then other windows."""
         order = ('pointed', 'image', 'video', 'code', 'window')
-        return [list(g['rect']) for g in sorted(self.regions(frame), key=lambda g: order.index(g['kind']) if g['kind'] in order else 9) if g['kind'] in order][:8]
+        seen = [list(g['rect']) for g in sorted(self.regions(frame), key=lambda g: order.index(g['kind']) if g['kind'] in order else 9) if g['kind'] in order][:7]
+        return ([notch_zone(frame)] if frame and len(frame) == 4 else []) + seen   # the notch first: it is never squeezed out by the cap
 
     def payload(self, steps):
         if self.target is None:   # a card needs no window under it
             try: self.target = (self.snapshot or {}).get('target') or ({'pid': os.getpid(), 'windowID': '1', 'windowFrame': self.card} if self.card else draw_target())
             except (OSError, ValueError, subprocess.TimeoutExpired): self.target = False; report_error('guide', stage='target')
         return {'steps': self.with_fixes(steps), 'teaching': True, 'target': self.target, 'state': hands_state(), 'guide': f'{self.guide}-{self.clears}', **({'card': self.card} if self.card else {}),
-                **({'keepOut': keep} if self.card and (keep := ([self.subject[0]] if self.subject else []) + [r for r in self.kept(self.card_display) if not self.subject or r != list(self.subject[0])][:8]) else {}),
+                **({'keepOut': keep} if self.card and (keep := ([self.subject[0]] if self.subject else []) + [r for r in self.kept(self.card_display) if r != notch_zone(self.card_display) and (not self.subject or r != list(self.subject[0]))][:8]) else {}),
                 **({'cancelFile': os.path.join(os.environ['JOEYLISTENS_ASK'], 'guide-cancelled')} if os.environ.get('JOEYLISTENS_ASK') else {})} if self.target else None
 
     def feed(self, raw, final=False):
@@ -12016,6 +12042,8 @@ def main():
             if len(args) >= 5:
                 return print(profile_add(args[2], ' '.join(args[4:]), args[3]))
             return print(profile_add(args[2], args[3]))
+        if action == 'all':   # everything saved, in one read
+            return print('\n\n'.join(profile_category(k) for k in CATEGORIES))
         if action in CATEGORIES or category(action) != 'notes' or action in ('notes', 'note'):
             return print(profile_category(action))
         return print('usage: --me <category> | add <category> [kind] <text> | set/drop <id> <text>')

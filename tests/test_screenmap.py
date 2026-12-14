@@ -93,10 +93,11 @@ class KeepOutTests(unittest.TestCase):
         for r in (video, other): self.assertEqual(joeylistens._overlap(inline.card, r), 0, inline.card)
         self.assertIn(video, payload['keepOut']); self.assertIn(other, payload['keepOut'])
 
-    def test_nothing_on_screen_keeps_the_usual_spot(self):
+    def test_nothing_on_screen_still_keeps_the_card_clear_of_the_notch(self):
         inline, payload = self.run_with({'screens': {'1': {'frame': DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}}})
-        self.assertEqual(inline.card[0], (1728 - 600) / 2)
-        self.assertNotIn('keepOut', payload)
+        self.assertEqual(joeylistens._overlap(inline.card, joeylistens.notch_zone(DISPLAY)), 0)   # the old centred spot sat under the notch's words
+        self.assertAlmostEqual(inline.card[0] + inline.card[2] / 2, DISPLAY[0] + DISPLAY[2] / 2, delta=DISPLAY[2] / 4)   # still near the middle
+        self.assertNotIn('keepOut', payload)   # the notch is placement's business, not something the card explains
 
 
     def test_about_names_a_listed_region(self):

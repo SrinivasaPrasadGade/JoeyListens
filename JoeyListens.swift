@@ -7382,6 +7382,9 @@ final class App: NSObject, WKScriptMessageHandler {
         }
         let r = rest()
         guard engine.isRunning, !selectionPending, !fastBusy, !liveRevised, !r.isEmpty, transcriptKey(r) != transcriptKey(ahead) else { return }
+        // "Can you" or "Can you draw something on" is half a sentence: starting the AI on it only to cancel it a second later.
+        let tail = r.lowercased().split(separator: " ").last.map { $0.trimmingCharacters(in: .punctuationCharacters) } ?? ""
+        if r.split(separator: " ").count < 3 || ["a", "an", "the", "on", "in", "at", "to", "of", "for", "and", "or", "but", "with", "my", "your", "some", "something", "say", "like", "that", "is", "are", "i", "you", "me"].contains(tail) { return }
         let core = r.lowercased().replacingOccurrences(of: #"^(?:(?:hey|ok|okay|joeylistens|joey|please|can you|could you|would you|also|and|now|then)[,\s]+)+"#, with: "", options: .regularExpression)
         if ["open", "launch", "start", "pull up", "bring up", "focus", "switch to", "go to", "snap", "move", "put", "throw", "send", "make", "play", "search", "google", "look up"].contains(where: { core.hasPrefix($0 + " ") }) || hints.contains(where: { transcriptKey($0) == transcriptKey(r) }) { return }
         dropAhead()
@@ -7876,6 +7879,9 @@ final class App: NSObject, WKScriptMessageHandler {
 
     // joeylistens.py --wait, started at key-down so Claude is up by the time the user lets go; run() hands it the words.
     func spawn() -> (p: Process, input: FileHandle, commit: String)? {
+        // A worker that already answered (it only waits on the "Not what you wanted?" card) must not speak again: this ask
+        // resets the speech counters below, and its late ✓ would read the whole old answer out from the start.
+        if !busy, proc != nil { NSLog("Retired the finished worker before a new ask"); dismissUpgrade(); proc = nil }
         warmSel = selKey
         let ask = ["JOEYLISTENS_FRONT": mine, "JOEYLISTENS_SCREEN": targetScreen, "JOEYLISTENS_SELECTION": warmSel == "\u{1}" ? "" : warmSel, "JOEYLISTENS_CARET": warmSel == "\u{1}" ? "1" : ""]
         walkthroughActive = false
@@ -8009,9 +8015,11 @@ final class App: NSObject, WKScriptMessageHandler {
                     }
                     if line.hasPrefix("✓") {
                         let result = self.replacement.flatMap { $0.isEmpty ? nil : $0 } ?? line.dropFirst(2).replacingOccurrences(of: "\u{2028}", with: "\n")
-                        let finish = self.drawing.request?.steps.count == 1 ? "Done. It’s on your screen." : "Done. Steps are on screen."
-                        self.mini.finish(); self.answer = "✓ " + (guided ? finish : result); self.js("line", self.answer)
-                        self.deliver(guided ? finish : result, aloud: !guided); continue   // after the line: finding the read-aloud voice must not delay the answer; a guide's steps speak for themselves
+                        // A drawing's steps already said everything: the closing note is short and silent, never the whole reply read out again.
+                        let drawn = guided || self.drawing.request?.guide != nil
+                        let finish = self.drawing.request?.steps.count == 1 || self.drawing.request?.card != nil ? "Done. It’s on your screen." : "Done. Steps are on screen."
+                        self.mini.finish(); self.answer = "✓ " + (drawn ? finish : result); self.js("line", self.answer)
+                        self.deliver(drawn ? finish : result, aloud: !drawn); continue   // after the line: finding the read-aloud voice must not delay the answer; a guide's steps speak for themselves
                     }
                     if line.hasPrefix("! ") { self.js("msg", String(line.dropFirst(2))) }
                     else { self.js("line", line) }
