@@ -65,7 +65,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
                    'Hold the shortcut anywhere.', 'Press the shortcut anywhere.', 'AI is ready',
                    'Press the shortcut, speak, press again to send. Your Mac does the rest.', '“Convert this JPEG to PNG”',
                    'Allow JoeyListens to hear you, see your screen and control your Mac.', 'Hears you while you hold the shortcut.', 'Turns your words into text.', 'Controls your apps for you.',
-                   'Try', '“Hey JoeyListens, what’s up?”', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
+                   'Try', '“Hey Joey, what’s up?”', 'Show me how', 'Hold the shortcut, circle something with your mouse, and ask.', 'What is this?', 'A flat white, with a latte-art heart on top.',
                    'When a task fails, JoeyListens can tell its maker what went wrong, so the next version gets it right.', 'You can change this anytime.',
                    'What you asked, the steps JoeyListens took, and why it didn’t work.', 'A random ID. Never your name, your screen, your files or passwords.',
                    'Emails, numbers, file paths and anything typed for you are removed before it leaves your Mac.',

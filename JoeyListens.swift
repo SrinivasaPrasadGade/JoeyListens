@@ -6972,7 +6972,7 @@ final class App: NSObject, WKScriptMessageHandler {
         }
         let r = rest()
         guard engine.isRunning, !selectionPending, !fastBusy, !liveRevised, !r.isEmpty, transcriptKey(r) != transcriptKey(ahead) else { return }
-        let core = r.lowercased().replacingOccurrences(of: #"^(?:(?:hey|ok|okay|joeylistens|please|can you|could you|would you|also|and|now|then)[,\s]+)+"#, with: "", options: .regularExpression)
+        let core = r.lowercased().replacingOccurrences(of: #"^(?:(?:hey|ok|okay|joeylistens|joey|please|can you|could you|would you|also|and|now|then)[,\s]+)+"#, with: "", options: .regularExpression)
         if ["open", "launch", "start", "pull up", "bring up", "focus", "switch to", "go to", "snap", "move", "put", "throw", "send", "make", "play", "search", "google", "look up"].contains(where: { core.hasPrefix($0 + " ") }) || hints.contains(where: { transcriptKey($0) == transcriptKey(r) }) { return }
         dropAhead()
         ahead = r
@@ -10275,7 +10275,7 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
     var micAnalyzer: SpeechAnalyzer?, micReading: Task<Void, Never>?, analyzing: Task<Void, Never>?, micAnalyzing: Task<Void, Never>?, stopping: Task<Void, Never>?
     var micPending = "", micPartial = "", micSettle: DispatchWorkItem?, elapsed: TimeInterval = 0
     var partialQuestion: Int?, micPartialQuestion: Int?
-    var voice = false, voiceText = "", voicePartial = "", voiceTail = Date.distantPast   // talking to JoeyListens: your mic goes to the ask box, not the transcript
+    var voice = false, voiceText = "", voicePartial = "", voiceTail = Date.distantPast   // talking to Joey: your mic goes to the ask box, not the transcript
     var permissionID: Int?
     var running = false, generation = 0, brief = "", name = "", began = Date(), transcript: [[String: Any]] = []
     var process: Process?, demoProcess: Process?, finishing: Process?, queue: [[String: Any]] = [], timer: Timer?, pending = "", partial = "", settle: DispatchWorkItem?

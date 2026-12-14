@@ -628,7 +628,7 @@ def offers_model(model):
 # Balanced decides per ask on this Mac, before any model runs (after Plip buddy/router.py rule_route, MIT). Unsure: the stronger model.
 SHOW_ASK = re.compile(r"\b(how (do|can|would|should) i|how to|walk me|step by step|show me (how|where|on|the steps)|guide me|teach me|"
                       r"explain|help me understand|what am i looking at|break (it|this|that) down)\b", re.I)
-_ASK_LEAD = re.compile(r"^\W*(?:(?:hey|hi|yo|ok(?:ay)?|so|um+|uh+|please|can you|could you|would you|will you|just|now|joeylistens|"
+_ASK_LEAD = re.compile(r"^\W*(?:(?:hey|hi|yo|ok(?:ay)?|so|um+|uh+|please|can you|could you|would you|will you|just|now|joeylistens|joey|"
                        r"and|but|then|also|well|no|yeah|yes|sorry)\b\W*)*", re.I)
 _THEN_ACT = re.compile(r"(\band\b|\bthen\b|,)\s+(also\s+|please\s+|then\s+)?(open|go|click|find|search|look|play|send|type|write|"
                        r"tell|show|read|get|put|set|turn|start|close|quit|move|save|solve|do|make)\b", re.I)
@@ -2746,11 +2746,11 @@ def dashes(text):
 
 
 def plain(text):
-    """Spoken request -> its core words: "Hey JoeyListens, can you open Spotify please?" -> "open spotify"."""
+    """Spoken request -> its core words: "Hey Joey, can you open Spotify please?" -> "open spotify"."""
     text = re.sub(r',?\s*\b(?:u+h+|u+m+|e+r+m+|h+m+)\b,?', ' ', text, flags=re.I)
     t = re.sub(r'[,;!?]|:(?!//)|(?<!\w)\.|\.(?!\w)', '', text.lower().strip(' .!?')).strip()   # keep domain dots; normalize punctuation before spoken prefixes
     t = ' '.join(t.split())
-    return re.sub(r'^(?:(?:hey|ok|okay|joeylistens|please|also|and|now|then|(?:can|could|would|will) (?:you|u)) )+|(?:\s+(?:please|for me))+$', '', t)
+    return re.sub(r'^(?:(?:hey|ok|okay|joeylistens|joey|please|also|and|now|then|(?:can|could|would|will) (?:you|u)) )+|(?:\s+(?:please|for me))+$', '', t)
 
 
 # Learned shortcuts: an action the AI got right is saved as the exact commands it ran; the same words later replay
@@ -5614,7 +5614,7 @@ TIPS = ['Say "remember …" and JoeyListens keeps it as a rule.',
         'Say "explain this and draw it" for a step-by-step sketch.',
         'In a call, press ⌘↩ for what to say next.']
 READY_TIP = 'Asks can start faster: turn on Keep Claude ready in Settings → General. It uses about 250 MB of memory.'
-MISS = 'Saying the same thing more than once? Tell JoeyListens how you want it done. It remembers next time.'
+MISS = 'Saying the same thing more than once? Tell Joey how you want it done. It remembers next time.'
 MODEL_OFFER = '\nModel: reply ONLY [sonnet] before tools for hard multi-step reasoning or research, [explain] to show, explain or teach. Else finish; retry a failed tool once another way. Stopping short of a reachable goal: end [sonnet], never offer to continue.'
 
 
@@ -12438,7 +12438,7 @@ if __name__ == '__main__':
         assert label('Bash', {'command': "osascript -e 'tell application \"Music\" to playpause'"}) == 'Using Music'
         assert app_named('the trading view application') == 'TradingView'
         assert screen_for('open spotify', None, 'readable ' * 40) is None   # no screen words: no picture, no wait
-        assert plain('Hey JoeyListens, can you open Spotify please?') == plain('Can you also open Spotify?') == 'open spotify'
+        assert plain('Hey Joey, can you open Spotify please?') == plain('Can you also open Spotify?') == 'open spotify'
         SKILLS = os.path.join(tempfile.mkdtemp(), 'skills.json')
         learn('Can you put Notes on the left?', [f'{PLACE} "Notes" left current'], 'Notes is on the left.')
         learn('close this', ['osascript -e x'], 'x')                       # "this": never learned

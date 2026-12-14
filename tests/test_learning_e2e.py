@@ -62,7 +62,7 @@ class LearningEndToEndTests(Ask):
         said, pill, model = self.ask('Open the fixture board site', 'Opened the fixture board.', [f'{joeylistens.SHOW} "{URL}"'])
         self.assertTrue(model)
         self.assertEqual(pill, 'Learned: Say “Open the fixture board site” any time.')
-        for words in ('open the fixture board site', 'Hey JoeyListens, can you open the fixture board site please?', 'open fixture board site'):
+        for words in ('open the fixture board site', 'Hey Joey, can you open the fixture board site please?', 'open fixture board site'):
             self.show.reset_mock()
             said, pill, model = self.ask(words)
             self.assertFalse(model, words)   # instant: no model

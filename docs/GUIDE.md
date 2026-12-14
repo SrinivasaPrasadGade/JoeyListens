@@ -151,7 +151,7 @@ Say "tell me when Codex is done" or "watch this page until it says shipped". Joe
 
 ## Routines
 
-Say "every weekday at 8, summarize my calendar" or "every 30 minutes, check my inbox". JoeyListens saves a routine and macOS wakes it on time, so it costs nothing while it waits. Each run starts a background agent on Cheapest unless you chose another mode, and you get a notification with the result. Runs are skipped while JoeyListens is paused, and a restart never repeats one. See and remove routines in Settings → General → Scheduled routines, or ask JoeyListens to remove one. Like other agents, routines need Claude Code.
+Say "every weekday at 8, summarize my calendar" or "every 30 minutes, check my inbox". JoeyListens saves a routine and macOS wakes it on time, so it costs nothing while it waits. Each run starts a background agent on Cheapest unless you chose another mode, and you get a notification with the result. Runs are skipped while JoeyListens is paused, and a restart never repeats one. See and remove routines in Settings → General → Scheduled routines, or ask Joey to remove one. Like other agents, routines need Claude Code.
 
 ## Budget
 
