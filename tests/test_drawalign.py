@@ -12,13 +12,13 @@ ROOT = Path(__file__).resolve().parents[1]
 class DrawAlignmentTests(unittest.TestCase):
     def test_dense_window(self):
         dismiss_vm_consent(self)
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drawing = source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         # STUB: math typesetting and capture sharing; coordinate conversion and native mark rendering are real.
         out = run_swift(self, 'import Cocoa\nimport ScreenCaptureKit\n' + MATH_STUB + swift_motion(source) + '\nfunc applySharing(_ w: NSWindow) {}\n' + drawing + r'''
 let diagnostics = NSTemporaryDirectory()+"drawalign-"+UUID().uuidString
 try! FileManager.default.createDirectory(atPath:diagnostics,withIntermediateDirectories:true)
-setenv("ATTICUS_DIR",diagnostics,1)
+setenv("JOEYLISTENS_DIR",diagnostics,1)
 defer { try? FileManager.default.removeItem(atPath:diagnostics) }
 let app = NSApplication.shared
 app.setActivationPolicy(.regular)
@@ -84,7 +84,7 @@ for style in ["light","dark"] {
  let input = try! JSONSerialization.data(withJSONObject:["steps":[["screen":1,"say":"fixture","shapes":raw]]])
  let convert = Process(), stdin = Pipe(), stdout = Pipe()
  convert.executableURL = URL(fileURLWithPath:"/opt/homebrew/bin/python3")
- convert.arguments = ["-c","import atticus,json,sys; print(json.dumps(atticus.drawing(json.load(sys.stdin), {'1':{'frame':\(frame),'pixels':\(pixels)}}, trace=True)['steps']))"]
+ convert.arguments = ["-c","import joeylistens,json,sys; print(json.dumps(joeylistens.drawing(json.load(sys.stdin), {'1':{'frame':\(frame),'pixels':\(pixels)}}, trace=True)['steps']))"]
  convert.standardInput = stdin; convert.standardOutput = stdout
  try! convert.run(); stdin.fileHandleForWriting.write(input); try! stdin.fileHandleForWriting.close()
  let converted = stdout.fileHandleForReading.readDataToEndOfFile(); convert.waitUntilExit()
@@ -116,7 +116,7 @@ for style in ["light","dark"] {
  precondition(guide.receive(textPayload) && guide.board != nil,"Repeated text lost its board")
  guide.clear()
 }
-let logPath = ProcessInfo.processInfo.environment["ATTICUS_DIR"]!+"/draw-geometry.jsonl"
+let logPath = ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"]!+"/draw-geometry.jsonl"
 let rows = try! String(contentsOfFile:logPath,encoding:.utf8).split(separator:"\n").map { try! JSONSerialization.jsonObject(with:Data($0.utf8)) as! [String:Any] }
 precondition(rows.count >= 16 && rows.allSatisfy { $0["screenRect"] != nil && $0["raw"] != nil && $0["quartz"] != nil },"Incomplete geometry diagnostics")
 for row in rows where row["kind"] as? String == "rect" {
@@ -161,7 +161,7 @@ window.close()
 
     def test_hand_drawn_box_strays_by_its_own_size(self):
         # Nov 19: a 39x24 pt ring bent by the hand's fixed corner and a wide row's long sides bowed past a tenth of its height
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         hand = source[source.index('    struct Hand {'):source.index('    static func addDrawn(')]
         out = run_swift(self, 'import CoreGraphics\nimport Foundation\nenum ScreenDrawing {\n' + hand + '}\n' + r'''
 for (w,h) in [(39.0,24.0),(300.0,20.0),(200.0,120.0)] {
@@ -185,13 +185,13 @@ for (w,h) in [(39.0,24.0),(300.0,20.0),(200.0,120.0)] {
         self.assertGreater(float(rows[2][3]), 1.0, out)   # a large one still looks drawn
 
     def test_coordinate_diagnostics(self):
-        import atticus
+        import joeylistens
         from unittest.mock import patch
         raw = {'kind':'rect','rect':[-1,20,50,30],'text':'private screen text'}
         shape = {k:v for k,v in raw.items() if k != 'text'}
         mapping = {'2':{'frame':[-1440,-100,1440,900],'pixels':[1280,800]}}
-        with patch.dict(os.environ, {'ATTICUS_ASK':'/private/ask-123'}):
-            value = atticus.drawing({'steps':[{'screen':2,'say':'private caption','shapes':[atticus._in_picture(shape,[1280,800])]}]},
+        with patch.dict(os.environ, {'JOEYLISTENS_ASK':'/private/ask-123'}):
+            value = joeylistens.drawing({'steps':[{'screen':2,'say':'private caption','shapes':[joeylistens._in_picture(shape,[1280,800])]}]},
                                     mapping, trace=True, raw_shapes=[shape])
         mark = value['steps'][0]['shapes'][0]
         trace = json.loads(mark['geometry'])
@@ -202,18 +202,18 @@ for (w,h) in [(39.0,24.0),(300.0,20.0),(200.0,120.0)] {
         self.assertEqual(mark['rect'], [-1440, -77.5, 55.125, 33.75])
         self.assertNotIn('private',mark['geometry'])
         self.assertEqual(trace['request'],'ask-123')
-        quartz = atticus.drawing({'steps':[{'say':'private caption','shapes':[{'kind':'pointer','at':[-100,50]}]}]}, mapping, trace=True)
+        quartz = joeylistens.drawing({'steps':[{'say':'private caption','shapes':[{'kind':'pointer','at':[-100,50]}]}]}, mapping, trace=True)
         trace = json.loads(quartz['steps'][0]['shapes'][0]['geometry'])
         self.assertEqual(trace['coordinateSpace'], 'quartz')
         self.assertEqual(trace['screens'], mapping)
         self.assertEqual(trace['raw'], {'at':[-100,50]})
 
     def test_inline_diagnostics_keep_model_points_before_edge_slack(self):
-        import atticus
+        import joeylistens
         from unittest.mock import patch
-        stream = atticus.InlineDrawing()
+        stream = joeylistens.InlineDrawing()
         stream.snapshot = {'screens':{'1':{'frame':[0,0,1024,768],'pixels':[1280,960]}}}
-        with patch.dict(os.environ, {'ATTICUS_SCREEN':''}):
+        with patch.dict(os.environ, {'JOEYLISTENS_SCREEN':''}):
             shapes = stream.shapes('[DRAW:box -1,20 50,60:private label]')
         trace = json.loads(shapes[0]['geometry'])
         self.assertEqual(trace['raw']['model_points'], [[-1,20],[50,60]])
@@ -223,12 +223,12 @@ for (w,h) in [(39.0,24.0),(300.0,20.0),(200.0,120.0)] {
 
     def test_each_request_logs_the_drawing_words_it_got(self):
         # Nov 19: whether a step asked to wait for its click could not be told from the geometry rows alone
-        import atticus, tempfile
+        import joeylistens, tempfile
         from unittest.mock import patch
-        with tempfile.TemporaryDirectory() as root, patch.object(atticus, 'DIR', root), patch.dict(os.environ, {'ATTICUS_ASK': root + '/atticus-ask-x', 'ATTICUS_SCREEN': ''}):
-            stream = atticus.InlineDrawing()
+        with tempfile.TemporaryDirectory() as root, patch.object(joeylistens, 'DIR', root), patch.dict(os.environ, {'JOEYLISTENS_ASK': root + '/joeylistens-ask-x', 'JOEYLISTENS_SCREEN': ''}):
+            stream = joeylistens.InlineDrawing()
             stream.snapshot = {'screens':{'1':{'frame':[0,0,1024,768],'pixels':[1280,960]}}}
             stream.shapes('[DRAW:box 10,20 50,60 click:Menu]'); stream.shapes('[DRAW:box 10,20 50,60 click:Menu]'); stream.shapes('[DRAW:dot 5,5]')
             rows = [json.loads(line) for line in Path(root, 'draw-geometry.jsonl').read_text().splitlines()]
         self.assertEqual([(r['request'], r['tag'], r['wait']) for r in rows],
-                         [('atticus-ask-x', '[DRAW:box 10,20 50,60 click:Menu]', True), ('atticus-ask-x', '[DRAW:dot 5,5]', False)])
+                         [('joeylistens-ask-x', '[DRAW:box 10,20 50,60 click:Menu]', True), ('joeylistens-ask-x', '[DRAW:dot 5,5]', False)])

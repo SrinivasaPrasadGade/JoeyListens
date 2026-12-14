@@ -1,11 +1,11 @@
-<p align="center"><img src="docs/banner.png" alt="Atticus. Your whole Mac, one sentence away." width="100%"></p>
+<p align="center"><img src="docs/banner.png" alt="JoeyListens. Your whole Mac, one sentence away." width="100%"></p>
 
 <p align="center">
   Hold <kbd>⌃ control</kbd> <kbd>⌥ option</kbd> <kbd>space</kbd>, say what you need, let go.<br>
-  Atticus moves your windows, finds your files, reads your screen and gets it done.
+  JoeyListens moves your windows, finds your files, reads your screen and gets it done.
 </p>
 
-<p align="center"><a href="https://ko-fi.com/saarthr"><b>Leave a tip</b></a> · Atticus is free; tips keep it going.</p>
+<p align="center"><a href="https://ko-fi.com/saarthr"><b>Leave a tip</b></a> · JoeyListens is free; tips keep it going.</p>
 
 <p align="center">
   <b>Learns as you use it</b> &nbsp;·&nbsp; <b>Fast</b> &nbsp;·&nbsp; <b>No API key</b> &nbsp;·&nbsp; <b>Free and open source</b>
@@ -19,7 +19,7 @@ https://github.com/user-attachments/assets/26822ad2-6281-477d-b676-2f490a4a207b
 
 <img src="docs/circle.gif" width="100%" alt="Circling part of a photo and asking what it is">
 
-*"What is this?"* Hold the shortcut, circle anything on your screen and ask. Atticus looks at what you circled and answers.
+*"What is this?"* Hold the shortcut, circle anything on your screen and ask. JoeyListens looks at what you circled and answers.
 Works on photos, pages, code, anything you can see.
 
 <br>
@@ -32,7 +32,7 @@ Works on photos, pages, code, anything you can see.
       <img src="docs/arrange.gif" width="100%" alt="Spotify moves left and Chrome right">
       <h3>Arrange windows</h3>
       <i>"Spotify on the left, Chrome on the right."</i><br>
-      Atticus moves and sizes your windows in one go.
+      JoeyListens moves and sizes your windows in one go.
     </td>
     <td width="50%" valign="top">
       <img src="docs/pdf.gif" width="100%" alt="Three photos become one PDF">
@@ -46,14 +46,14 @@ Works on photos, pages, code, anything you can see.
 ## Install
 
 ```
-curl -fsSL https://raw.githubusercontent.com/SaarthurR/atticus-mac/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/SrinivasaPrasadGade/JoeyListens/ui-rennovation/install.sh | bash
 ```
 
-Needs **macOS 26** and an AI client: Claude Code on a Claude plan, Codex on a ChatGPT plan, Devin, Pi or a local model. Nix: `nix run github:SaarthurR/atticus-mac` (Nix installations show this update path in Settings). More in the [install guide](docs/GUIDE.md#install).
+Needs **macOS 26** and an AI client: Claude Code on a Claude plan, Codex on a ChatGPT plan, Devin, Pi or a local model. Nix: `nix run github:SrinivasaPrasadGade/JoeyListens` (Nix installations show this update path in Settings). More in the [install guide](docs/GUIDE.md#install).
 
 ## Just ask
 
-| You say | Atticus |
+| You say | JoeyListens |
 |---|---|
 | *"Code on my big screen, Chrome and Terminal on the laptop."* | Arranges three windows across two displays. |
 | *"Open Spotify."* · *"Open Gmail."* · *"Terminal on the left."* | Runs instantly, with no AI at all. |
@@ -74,7 +74,7 @@ Needs **macOS 26** and an AI client: Claude Code on a Claude plan, Codex on a Ch
 - **Picks the right model.** Easy asks go to a quick model; harder ones go to a stronger one. On Codex, pick its model and how hard it thinks. Change it in Settings → Intelligence.
 - **Dictate anywhere.** Hold fn, talk, let go. Your words land in any text field, cleaned up. One switch in Settings turns it off.
 - **Stays out of the way.** A minimized answer box shrinks to a small circle. To keep the bar with more info, turn on **More info when minimized** in Settings → Box & Display.
-- **Hands-free.** Turn on the wake word and just say "Atticus".
+- **Hands-free.** Turn on the wake word and just say "JoeyListens".
 - **Background agents.** Big jobs run behind your apps while you keep working.
 - **Meeting Copilot.** On by default. Answers and notes during calls, saved on your Mac. Press ⌘↩ any time for what to say next.
 - **Watch and routines.** "Tell me when Codex is done." "Every weekday at 8, summarize my calendar."
@@ -91,10 +91,10 @@ Speech is turned into text on your Mac, and audio never leaves it. Anonymous usa
 
 ## Contributing
 
-Clone the repo and run `./build.sh` after each change. Tests: `python3 atticus.py --selftest` and `python3 -m unittest discover -s tests -v`, with a scratch `ATTICUS_DIR`. Keep personal settings, credentials and runtime state out of commits.
+Clone the repo and run `./build.sh` after each change. Tests: `python3 joeylistens.py --selftest` and `python3 -m unittest discover -s tests -v`, with a scratch `JOEYLISTENS_DIR`. Keep personal settings, credentials and runtime state out of commits.
 
-- `Atticus.swift`: the app (hotkey, speech, overlay)
-- `atticus.py`: the brain (fast commands, system prompt, helpers)
+- `JoeyListens.swift`: the app (hotkey, speech, overlay)
+- `joeylistens.py`: the brain (fast commands, system prompt, helpers)
 - `ui/`: the overlay, setup and Settings pages
 
 ## License

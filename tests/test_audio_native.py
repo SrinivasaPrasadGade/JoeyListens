@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform == "darwin", "macOS Swift audio regression")
 class AudioNativeTests(unittest.TestCase):
     def test_read_aloud_never_overwrites_system_voice_or_trusts_siri_probe(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         self.assertNotIn("CFPreferencesSetAppValue", source)
         self.assertNotIn("siriVoice", source)
         deliver = source[source.index("    func deliver("):source.index("    func linger(")]
@@ -25,7 +25,7 @@ class AudioNativeTests(unittest.TestCase):
         self.assertIn("readAloudArguments(readAloudText(words))", source)
 
     def test_best_installed_english_voice_prefers_quality_then_region(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         policy = source[source.index("struct ReadAloudVoice"):source.index("func sayVoiceNames")]
         run_swift(self, """import Foundation
 import AVFoundation
@@ -52,7 +52,7 @@ print("read-aloud voice policy ok")
 """)
 
     def test_say_voice_is_validated_and_compact_tip_is_once(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         voice = source[source.index("let installedSayVoices"):source.index("// The talk shortcut")]
         self.assertIn('p.arguments = ["-v", "?"]', voice)
         self.assertNotIn('"-v", "?"', voice[voice.index("func usableReadAloudVoice"):])   # listed once, not per read
@@ -64,7 +64,7 @@ print("read-aloud voice policy ok")
         self.assertIn("Manage Voices", tip)
 
     def test_read_aloud_starts_just_before_the_first_sound(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         trim = source[source.index("func leadingQuiet(_ samples"):source.index("func leadingQuiet(_ file")]
         run_swift(self, "import Foundation\n" + trim + """
 let quiet = [Float](repeating: 0.001, count: 6615), words: [Float] = [0.3, -0.2, 0.1]   // 0.3 s of quiet at 22050 Hz
@@ -74,7 +74,7 @@ print("leading quiet ok")
 """)
 
     def test_say_voice_list_parser_handles_spaces_and_rejects_unknown_names(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         parser = source[source.index("func sayVoiceNames"):source.index("func preferredReadAloudVoice")]
         run_swift(self, "import Foundation\n" + parser + """
 let names = sayVoiceNames("Bad News            en_US    # Hello\\nDaniel (English (UK)) en_GB    # Hello\\n")
@@ -88,7 +88,7 @@ print("say voice list parser ok")
 """)
 
     def test_settings_voice_choices_keep_full_names_and_locales(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         parser = source[source.index("func sayVoiceChoices"):source.index("let readAloudVoiceChoices")]
         run_swift(self, "import Foundation\n" + parser + """
 let list = sayVoiceChoices("Zoe (Premium)       en_US    # Hi\\nDaniel (English (UK)) en_GB    # Hello\\nAmélie (Enhanced)   fr_CA    # Bonjour\\nnot a voice\\n")
@@ -98,15 +98,15 @@ print("voice choices ok")
 """)
 
     def test_only_the_shortcut_interrupts_the_voice(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         for gone in ("bargeListen", "EchoCancelledAudio", "voiceInterrupt", "bargePreroll"):
-            self.assertNotIn(gone, source)   # the mic stays off while Atticus speaks: it cannot hear itself
+            self.assertNotIn(gone, source)   # the mic stays off while JoeyListens speaks: it cannot hear itself
         shortcut = source[source.index("    func shortcut(_ pressed: Bool)"):source.index("    func prepareForInactiveSession()")]
         self.assertIn('if shush() {\n            if busy { hush() }\n            if quietFollowUp { hush() }\n            if Prefs.bool("conversation") { handsFree = true }\n            start(); return\n        }', shortcut)
 
     def test_menu_ask_stops_the_voice_before_the_mic_opens(self):
-        # Dec 9: Ask Atticus in the menu bar opened the mic mid-answer; it heard its own voice as the question and answered itself.
-        source = (ROOT / "Atticus.swift").read_text()
+        # Dec 9: Ask JoeyListens in the menu bar opened the mic mid-answer; it heard its own voice as the question and answered itself.
+        source = (ROOT / "JoeyListens.swift").read_text()
         self.assertIn("@objc func ask() { if meeting.running { return meeting.focus() }; app.interruptToListen() }", source)
         start = source[source.index("    func start(dictate: Bool, quiet: Bool = false) {"):]
         self.assertIn("if voice?.isRunning == true || !speechQueue.isEmpty || drawing.voice?.isRunning == true { shush() }", start[:start.index("stopWake()")])
@@ -131,7 +131,7 @@ print("menu ok")
 """)
 
     def test_kokoro_voice_never_reaches_say(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         helper = source[source.index("func plainSayArguments"):source.index("// One sentence read aloud")]
         self.assertIn("plainSayArguments(arguments)", source[source.index("private func begin()"):])
         self.assertIn("plainSayArguments(sayArguments(caption))", source)
@@ -143,7 +143,7 @@ print("plain say ok")
 """)
 
     def test_saved_voice_and_unavailable_voice_fallback(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         policy = source[source.index("struct ReadAloudVoice"):source.index("let installedSayVoices")]
         arguments = source[source.index("func readAloudArguments"):source.index("// Kokoro: natural voices")]
         self.assertIn('language: NLLanguageRecognizer.dominantLanguage(for: words)', source[source.index("func usableReadAloudVoice"):source.index("func readAloudArguments")])
@@ -194,7 +194,7 @@ print("saved voice and fallback ok")
 """)
 
     def test_device_choice_falls_back_without_opening_bluetooth(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         policy = source[source.index("struct MicrophoneDevice"):source.index("func listenMic()")]
         run_swift(self, 
             """import Foundation
@@ -225,7 +225,7 @@ print("microphone policy ok")
         self.assertIn("microphoneID: demo ? nil : listenMic()?.uid", source)
 
     def test_quiet_audio_restores_release_and_cancel(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         model = source[source.index("struct AudioVolumeSnapshot"):source.index("struct CoreAudioVolume")]
         quiet = source[source.index("final class AudioQuiet"):source.index("enum AudioRecovery")]
         run_swift(self, 

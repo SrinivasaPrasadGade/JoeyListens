@@ -1,6 +1,6 @@
 """Opt-in live run of a real upgrade, VM only: public 1.6.0 installed by its own build.sh from a clone whose upstream is
 a local bare repo, this tree published there as the next commit, then 1.6.0's own updater pulls, builds and restarts.
-The box is opened with the real shortcut and shot. Needs tests/fixtures/atticus-1.6.0.bundle (git bundle of public main
+The box is opened with the real shortcut and shot. Needs tests/fixtures/joeylistens-1.6.0.bundle (git bundle of public main
 at 5fcb891), which is not committed. The VM's installed app, prefs, config and login item are put back afterwards.
 run.sh <repo> tests.shoot_update_real"""
 import base64
@@ -15,13 +15,13 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-BUNDLE = ROOT / 'tests' / 'fixtures' / 'atticus-1.6.0.bundle'
+BUNDLE = ROOT / 'tests' / 'fixtures' / 'joeylistens-1.6.0.bundle'
 HOME = Path.home()
-APP = HOME / 'Applications' / 'Atticus.app'
-EXE = APP / 'Contents' / 'MacOS' / 'Atticus'
-AGENT = HOME / 'Library' / 'LaunchAgents' / 'com.atticus.app.plist'
-CONFIG = HOME / '.config' / 'atticus'
-ENV = {k: v for k, v in os.environ.items() if k not in ('ATTICUS_DIR', 'ATTICUS_NO_RESTART')} | {'PATH': '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'}
+APP = HOME / 'Applications' / 'JoeyListens.app'
+EXE = APP / 'Contents' / 'MacOS' / 'JoeyListens'
+AGENT = HOME / 'Library' / 'LaunchAgents' / 'com.joeylistens.app.plist'
+CONFIG = HOME / '.config' / 'joeylistens'
+ENV = {k: v for k, v in os.environ.items() if k not in ('JOEYLISTENS_DIR', 'JOEYLISTENS_NO_RESTART')} | {'PATH': '/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin'}
 
 DRIVE = r'''import Cocoa
 // drive windows | ax <pid> | buttons <pid> | click <x> <y> | close <pid> | key <code> [ctrlopt]   (JSON out)
@@ -102,16 +102,16 @@ def running():
     return int(found[0]) if found else None
 
 
-WELCOME, MAC_ACCESS = 'Get Started', 'Allow Atticus to hear you'
-DOTS = ('Meet Atticus', 'Pick an AI', 'Set up Mac access', 'Now try it', 'Dictation', 'Show me how', 'Help make Atticus better', 'Atticus is free and open source', 'Go use Atticus. Be great.')
+WELCOME, MAC_ACCESS = 'Get Started', 'Allow JoeyListens to hear you'
+DOTS = ('Meet JoeyListens', 'Pick an AI', 'Set up Mac access', 'Now try it', 'Dictation', 'Show me how', 'Help make JoeyListens better', 'JoeyListens is free and open source', 'Go use JoeyListens. Be great.')
 
 
-def prefs_program(source, body):   # a build's own Prefs, compiled alone, against ~/.config/atticus/settings.json
+def prefs_program(source, body):   # a build's own Prefs, compiled alone, against ~/.config/joeylistens/settings.json
     s = Path(source).read_text(); i = s.index('enum Prefs {')
     return 'import Cocoa\nimport Carbon\n' + s[i:s.index('\n}\n', i) + 3] + body
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'replaces the installed app: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'replaces the installed app: VM only')
 class RealInstall(unittest.TestCase):
     def setUp(self):   # put the VM's own install aside: app, prefs, config, login item
         self.t0, self.lines, self.uid = time.time(), [], os.getuid()
@@ -123,25 +123,25 @@ class RealInstall(unittest.TestCase):
         stale = sorted({w['owner'] for w in self.drive('windows') or [] if w['owner'] in ('UserNotificationCenter', 'universalAccessAuthWarn')})
         if stale:   # a permission prompt left up by an earlier run's throwaway app
             self.note(f'closing stale permission prompts: {stale}'); [subprocess.run(['killall', o], capture_output=True) for o in stale]
-        if AGENT.exists():   # the VM keeps its login item off (com.atticus.app.plist.off); a live one is left over from a run
+        if AGENT.exists():   # the VM keeps its login item off (com.joeylistens.app.plist.off); a live one is left over from a run
             self.note(f'found {AGENT.name}, written {time.ctime(AGENT.stat().st_mtime)}, runs {plistlib.loads(AGENT.read_bytes()).get("ProgramArguments")}')
             if AGENT.with_name(AGENT.name + '.off').exists(): AGENT.unlink()
         self.had = {'app': APP.exists(), 'config': CONFIG.exists(), 'agent': AGENT.exists(),
-                    'defaults': subprocess.run(['defaults', 'export', 'com.atticus.app', str(self.keep / 'defaults.plist')], capture_output=True).returncode == 0}
-        if self.had['app']: shutil.move(APP, self.keep / 'Atticus.app')
+                    'defaults': subprocess.run(['defaults', 'export', 'com.joeylistens.app', str(self.keep / 'defaults.plist')], capture_output=True).returncode == 0}
+        if self.had['app']: shutil.move(APP, self.keep / 'JoeyListens.app')
         if self.had['config']: shutil.move(CONFIG, self.keep / 'config')
         if self.had['agent']: shutil.move(AGENT, self.keep / 'agent.plist')
-        subprocess.run(['defaults', 'delete', 'com.atticus.app'], capture_output=True)
+        subprocess.run(['defaults', 'delete', 'com.joeylistens.app'], capture_output=True)
         self.note(f'VM install put aside: {self.had}')
 
     def tearDown(self):
         self.stop()
         shutil.rmtree(APP, ignore_errors=True); shutil.rmtree(CONFIG, ignore_errors=True); AGENT.unlink(missing_ok=True)
-        subprocess.run(['defaults', 'delete', 'com.atticus.app'], capture_output=True)
-        if self.had['app']: shutil.move(self.keep / 'Atticus.app', APP)
+        subprocess.run(['defaults', 'delete', 'com.joeylistens.app'], capture_output=True)
+        if self.had['app']: shutil.move(self.keep / 'JoeyListens.app', APP)
         if self.had['config']: shutil.move(self.keep / 'config', CONFIG)
         if self.had['agent']: shutil.move(self.keep / 'agent.plist', AGENT)
-        if self.had['defaults']: subprocess.run(['defaults', 'import', 'com.atticus.app', str(self.keep / 'defaults.plist')], capture_output=True)
+        if self.had['defaults']: subprocess.run(['defaults', 'import', 'com.joeylistens.app', str(self.keep / 'defaults.plist')], capture_output=True)
         subprocess.run(['/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister', '-f', str(APP)], capture_output=True)
         shutil.rmtree(self.tmp, ignore_errors=True)
         subprocess.run(['sync'])   # run.sh stops the VM right after; unflushed writes were lost and left this run's app installed
@@ -150,7 +150,7 @@ class RealInstall(unittest.TestCase):
         print(f'SUMMARY {self._testMethodName}\n' + '\n'.join(self.lines), flush=True)
 
     def stop(self):
-        subprocess.run(['launchctl', 'bootout', f'gui/{self.uid}/com.atticus.app'], capture_output=True)
+        subprocess.run(['launchctl', 'bootout', f'gui/{self.uid}/com.joeylistens.app'], capture_output=True)
         subprocess.run(['pkill', '-f', str(EXE)], capture_output=True); time.sleep(1)
 
     def drive(self, *args):
@@ -193,27 +193,27 @@ class RealInstall(unittest.TestCase):
         return None
 
     def signing(self):
-        return {'identity': sh('security', 'find-identity', '-p', 'codesigning', check=False).count('Atticus Local Signing'),
+        return {'identity': sh('security', 'find-identity', '-p', 'codesigning', check=False).count('JoeyListens Local Signing'),
                 'requirement': subprocess.run(['codesign', '-d', '-r-', str(APP)], capture_output=True, text=True).stdout.strip()}
 
-    def default(self, key): return sh('defaults', 'read', 'com.atticus.app', key, check=False) or 'unset'
+    def default(self, key): return sh('defaults', 'read', 'com.joeylistens.app', key, check=False) or 'unset'
 
-    @unittest.skipUnless(BUNDLE.exists(), 'needs tests/fixtures/atticus-1.6.0.bundle')
+    @unittest.skipUnless(BUNDLE.exists(), 'needs tests/fixtures/joeylistens-1.6.0.bundle')
     def test_160_updater_installs_this_tree_and_the_box_says_updated(self):
-        tmp, src, version = self.tmp, self.tmp / 'Atticus', (ROOT / 'VERSION').read_text().strip()
+        tmp, src, version = self.tmp, self.tmp / 'JoeyListens', (ROOT / 'VERSION').read_text().strip()
         # Public 1.6.0, cloned from a bare upstream, as a person installs it.
         sh('git', 'clone', '-q', '--bare', BUNDLE, tmp / 'origin.git')
         sh('git', 'clone', '-q', tmp / 'origin.git', src)
         old = git(src, 'rev-parse', 'HEAD'); self.note(f'1.6.0 source at {old[:7]}, VERSION {(src / "VERSION").read_text().strip()}')
         self.assertTrue(old.startswith('5fcb891'))
         # His settings as 1.6.0 writes them: every 1.6.0 default saved along with the one he changed.
-        (tmp / 'old.swift').write_text(prefs_program(src / 'Atticus.swift', '\nPrefs.set("hideWhenSharing", false)\n'))
+        (tmp / 'old.swift').write_text(prefs_program(src / 'JoeyListens.swift', '\nPrefs.set("hideWhenSharing", false)\n'))
         sh('swiftc', tmp / 'old.swift', '-o', tmp / 'old'); sh(tmp / 'old')
         saved = json.loads((CONFIG / 'settings.json').read_text())
         self.note(f'1.6.0 settings.json: {len(saved)} keys, speak={saved.get("speak")}, typeRight={saved.get("typeRight", "absent")}')
-        sh('defaults', 'write', 'com.atticus.app', 'onboarded', '-bool', 'true')   # he finished setup on 1.6.0
+        sh('defaults', 'write', 'com.joeylistens.app', 'onboarded', '-bool', 'true')   # he finished setup on 1.6.0
         t = time.time(); sh('/bin/bash', src / 'build.sh', timeout=1500); self.note(f'1.6.0 build.sh done in {time.time() - t:.0f} s')
-        self.note(f'installed {installed().get("CFBundleShortVersionString")} {installed().get("AtticusCommit", "")[:7]}; tree after build.sh: {git(src, "status", "--porcelain") or "clean"}')
+        self.note(f'installed {installed().get("CFBundleShortVersionString")} {installed().get("JoeyListensCommit", "")[:7]}; tree after build.sh: {git(src, "status", "--porcelain") or "clean"}')
         self.assertEqual(git(src, 'status', '--porcelain'), '', '1.6.0 build.sh left the tree dirty: its updater would skip (exit 5)')
         before = self.signing(); self.note(f'signing before: {before}')
         first = self.wait_running(); self.assertTrue(first, '1.6.0 did not start'); self.note(f'1.6.0 running, pid {first}')
@@ -225,18 +225,18 @@ class RealInstall(unittest.TestCase):
             if item.name in ('.git', 'test-artifacts', '__pycache__'): continue
             if item.is_dir(): shutil.copytree(item, pub / item.name, ignore=shutil.ignore_patterns('__pycache__', '*.bundle'))
             else: shutil.copy2(item, pub / item.name)
-        git(pub, 'add', '-A'); git(pub, 'commit', '-qm', 'Atticus ' + version); git(pub, 'push', '-q')
+        git(pub, 'add', '-A'); git(pub, 'commit', '-qm', 'JoeyListens ' + version); git(pub, 'push', '-q')
         new = git(pub, 'rev-parse', 'HEAD'); self.note(f'published {new[:7]} on top of {old[:7]}')
         # 1.6.0's updater: a minute after launch it fetches, pulls, runs the new build.sh, then restarts once idle.
         deadline, built, second = time.time() + 1800, None, None
         while time.time() < deadline:
             self.close_setup(running())
-            if not built and installed().get('AtticusCommit') == new: built = time.time(); self.note(f'new app installed: {installed().get("CFBundleShortVersionString")} {new[:7]}')
+            if not built and installed().get('JoeyListensCommit') == new: built = time.time(); self.note(f'new app installed: {installed().get("CFBundleShortVersionString")} {new[:7]}')
             pid = running()
             if built and pid and pid != first: second = pid; break
             time.sleep(3)
         self.assertTrue(built, '1.6.0 never installed the update')
-        self.assertTrue(second, '1.6.0 installed the update but Atticus did not come back')
+        self.assertTrue(second, '1.6.0 installed the update but JoeyListens did not come back')
         self.note(f'restarted: pid {first} -> {second}, {time.time() - built:.0f} s after the new app landed')
         self.note(f'tree after the update: {git(src, "status", "--porcelain") or "clean"}, HEAD {git(src, "rev-parse", "HEAD")[:7]}')
         self.assertEqual(git(src, 'status', '--porcelain'), '', 'the update left the tree dirty: the next check would skip (exit 5)')
@@ -252,12 +252,12 @@ class RealInstall(unittest.TestCase):
         second_open = self.texts(second, 'Updated to'); self.note(f'box opened again: notice texts {second_open}')
         self.shot('box-second-open')
         self.drive('key', 53); time.sleep(1)
-        (tmp / 'new.swift').write_text(prefs_program(ROOT / 'Atticus.swift', '\nprint(["typeRight": Prefs.bool("typeRight"), "speak": Prefs.bool("speak"), "autoMinimize": Prefs.bool("autoMinimize"), "hideWhenSharing": Prefs.bool("hideWhenSharing")])\n'))
+        (tmp / 'new.swift').write_text(prefs_program(ROOT / 'JoeyListens.swift', '\nprint(["typeRight": Prefs.bool("typeRight"), "speak": Prefs.bool("speak"), "autoMinimize": Prefs.bool("autoMinimize"), "hideWhenSharing": Prefs.bool("hideWhenSharing")])\n'))
         sh('swiftc', tmp / 'new.swift', '-o', tmp / 'new'); self.note(f'{version} reads the 1.6.0 settings.json as {sh(tmp / "new")}')
         log = (CONFIG / 'app.err').read_text(errors='replace') if (CONFIG / 'app.err').exists() else ''
         self.note('app.err Launch lines: ' + ' | '.join(l[-90:] for l in log.splitlines() if 'Launch:' in l))
-        tcc = subprocess.run(['sqlite3', str(HOME / 'Library/Application Support/com.apple.TCC/TCC.db'), "select service, auth_value from access where client='com.atticus.app'"], capture_output=True, text=True)
-        self.note(f'TCC rows for com.atticus.app: {tcc.stdout.strip() or tcc.stderr.strip()[:200]}')
+        tcc = subprocess.run(['sqlite3', str(HOME / 'Library/Application Support/com.apple.TCC/TCC.db'), "select service, auth_value from access where client='com.joeylistens.app'"], capture_output=True, text=True)
+        self.note(f'TCC rows for com.joeylistens.app: {tcc.stdout.strip() or tcc.stderr.strip()[:200]}')
         self.assertEqual(before['requirement'], after['requirement'], 'the rebuild changed the signing requirement: macOS would ask for every permission again')
         self.assertTrue(any('Updated to ' + version in t for t in first_open), 'the first box after the update did not say Updated to')
         self.assertFalse(second_open, 'the notice showed twice')
@@ -265,7 +265,7 @@ class RealInstall(unittest.TestCase):
     def test_setup_reopens_on_mac_access_after_quit_and_reopen(self):
         CONFIG.mkdir(parents=True); (CONFIG / 'settings.json').write_text('{"hideWhenSharing": false}')   # else setup is left out of the shots
         t = time.time(); sh('/bin/bash', ROOT / 'build.sh', timeout=1500); self.note(f'build.sh (fresh install) done in {time.time() - t:.0f} s')
-        pid = self.wait_running(); self.assertTrue(pid, 'Atticus did not start')
+        pid = self.wait_running(); self.assertTrue(pid, 'JoeyListens did not start')
         deadline = time.time() + 30
         while time.time() < deadline and not self.setup_open(pid): time.sleep(0.5)
         self.assertTrue(self.setup_open(pid), 'setup did not open on a fresh install')
@@ -276,14 +276,14 @@ class RealInstall(unittest.TestCase):
         self.assertTrue(self.texts(pid, MAC_ACCESS), 'did not reach Mac access')
         self.note(f'on Mac access, setupPage={self.default("setupPage")}'); self.shot('mac-access-before-quit')
         # What macOS does after a permission switch: a Quit event, then LaunchServices opens the app again.
-        quit_ = subprocess.run(['osascript', '-e', 'tell application id "com.atticus.app" to quit'], capture_output=True, text=True)
+        quit_ = subprocess.run(['osascript', '-e', 'tell application id "com.joeylistens.app" to quit'], capture_output=True, text=True)
         deadline = time.time() + 15
         while time.time() < deadline and running() == pid: time.sleep(0.3)
-        self.assertNotEqual(running(), pid, f'Atticus did not quit: {quit_.stderr}')
+        self.assertNotEqual(running(), pid, f'JoeyListens did not quit: {quit_.stderr}')
         self.note(f'quit by Apple event; setupPage={self.default("setupPage")}')
-        sh('open', APP)   # this process carries the tests' scratch ATTICUS_DIR; LaunchServices must not hand it on
-        again = self.wait_running(other=pid); self.assertTrue(again, 'Atticus did not reopen')
-        self.note(f'reopened: pid {pid} -> {again}, ATTICUS_DIR in its environment: {"ATTICUS_DIR=" in sh("ps", "eww", "-o", "command=", "-p", again, check=False)}')
+        sh('open', APP)   # this process carries the tests' scratch JOEYLISTENS_DIR; LaunchServices must not hand it on
+        again = self.wait_running(other=pid); self.assertTrue(again, 'JoeyListens did not reopen')
+        self.note(f'reopened: pid {pid} -> {again}, JOEYLISTENS_DIR in its environment: {"JOEYLISTENS_DIR=" in sh("ps", "eww", "-o", "command=", "-p", again, check=False)}')
         deadline = time.time() + 30
         while time.time() < deadline and not self.setup_open(again): time.sleep(0.5)
         opened = time.time()

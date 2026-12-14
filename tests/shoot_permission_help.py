@@ -10,11 +10,11 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'native screenshots: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'native screenshots: VM only')
 class PermissionHelpShots(unittest.TestCase):
     def test_drag_and_switch_helpers(self):
-        source = (ROOT / 'Atticus.swift').read_text()
-        help_source = source[source.index('final class PermissionIcon:'):source.index('// `Atticus --look')]
+        source = (ROOT / 'JoeyListens.swift').read_text()
+        help_source = source[source.index('final class PermissionIcon:'):source.index('// `JoeyListens --look')]
         help_source = help_source.replace('NSRunningApplication.runningApplications(withBundleIdentifier: "com.apple.systempreferences").first?.processIdentifier', 'Int32?(123)')
         help_source = help_source.replace('CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []', '[[kCGWindowOwnerPID as String: NSNumber(value:123), kCGWindowLayer as String: 0]]')
         driver = r'''import Cocoa
@@ -25,11 +25,11 @@ enum MeetingFrame {static func clamp(_ frame:NSRect,_ bounds:NSRect)->NSRect {fr
 NSApplication.shared.setActivationPolicy(.accessory)
 let help=PermissionHelp()
 func shot(_ drag:Bool) {
- help.show(drag:drag,target:"Atticus",granted:{false})
+ help.show(drag:drag,target:"JoeyListens",granted:{false})
  DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
   guard let p=help.panel,let view=p.contentView else {fatalError("helper not shown")}
   let fields=view.subviews.compactMap {$0 as? NSTextField}
-  let expected=drag ? "Drag the Atticus icon into the list above." : "Turn on Atticus in the list above."
+  let expected=drag ? "Drag the JoeyListens icon into the list above." : "Turn on JoeyListens in the list above."
   precondition(p.isVisible && fields.count==1 && fields[0].stringValue==expected)
   precondition((view.subviews.first {$0 is NSImageView} is PermissionIcon)==drag)
   precondition(fields[0].intrinsicContentSize.width <= fields[0].frame.width,"instruction clipped")
@@ -40,18 +40,18 @@ func shot(_ drag:Bool) {
  }
 }
 func listed() {   // already in the list: the line asks for the switch, the icon stays draggable (his rule, Nov 18)
- help.show(drag:true,target:"Atticus",granted:{false})
+ help.show(drag:true,target:"JoeyListens",granted:{false})
  DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
   help.listed()
   DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
    guard let p=help.panel,let view=p.contentView else {fatalError("helper closed when listed")}
    let fields=view.subviews.compactMap {$0 as? NSTextField}
-   precondition(p.isVisible && fields.map(\.stringValue)==["Turn on Atticus in the list above."] && view.subviews.contains {$0 is PermissionIcon},"listed helper lost the icon to drag")
+   precondition(p.isVisible && fields.map(\.stringValue)==["Turn on JoeyListens in the list above."] && view.subviews.contains {$0 is PermissionIcon},"listed helper lost the icon to drag")
    let rep=view.bitmapImageRepForCachingDisplay(in:view.bounds)!
    view.cacheDisplay(in:view.bounds,to:rep)
    print("PERMISSION_HELP listed " + rep.representation(using:.png,properties:[:])!.base64EncodedString())
    help.close()
-   help.show(drag:true,listed:true,target:"Atticus",granted:{false})   // macOS's own prompt listed it first
+   help.show(drag:true,listed:true,target:"JoeyListens",granted:{false})   // macOS's own prompt listed it first
    DispatchQueue.main.asyncAfter(deadline:.now()+0.8) {
     guard let view=help.panel?.contentView else {fatalError("prompted helper not shown")}
     precondition(view.subviews.contains {$0 is PermissionIcon},"prompted helper has no icon to drag")
@@ -65,12 +65,12 @@ DispatchQueue.main.asyncAfter(deadline:.now()+10) {help.close();exit(1)}
 NSApplication.shared.run()
 '''
         with tempfile.TemporaryDirectory() as tmp:
-            app = Path(tmp) / 'Atticus.app' / 'Contents'
-            binary = app / 'MacOS' / 'Atticus'
+            app = Path(tmp) / 'JoeyListens.app' / 'Contents'
+            binary = app / 'MacOS' / 'JoeyListens'
             binary.parent.mkdir(parents=True)
             (app / 'Resources').mkdir()
             shutil.copy(ROOT / 'ui/AppIcon.icns', app / 'Resources/AppIcon.icns')
-            (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable':'Atticus','CFBundleIdentifier':'local.atticus.permission-fixture','CFBundleName':'Atticus','CFBundleIconFile':'AppIcon'}))
+            (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable':'JoeyListens','CFBundleIdentifier':'local.joeylistens.permission-fixture','CFBundleName':'JoeyListens','CFBundleIconFile':'AppIcon'}))
             swift = Path(tmp) / 'helper.swift'; swift.write_text(driver)
             built = subprocess.run(['swiftc', str(swift), '-o', str(binary)], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr)

@@ -1,6 +1,6 @@
 <!doctype html>
 <html class="flip"><head><meta charset="utf-8">
-<!-- Atticus overlay. Atticus.app loads this, puts orbs.js in place of the marker below, and calls window.ui.* -->
+<!-- JoeyListens overlay. JoeyListens.app loads this, puts orbs.js in place of the marker below, and calls window.ui.* -->
 <style>
 /*TOKENS*/
   .graph { position: relative; box-sizing: border-box; height: 270px; margin: 12px 0; padding: 8px; border: 1px solid currentColor;
@@ -15,7 +15,7 @@
   .graph-tip { position: absolute; left: 10px; bottom: 8px; max-width: calc(100% - 20px); overflow: hidden; white-space: nowrap;
     background: Canvas; color: CanvasText; padding: 3px 6px; border-radius: 4px; font: 16px var(--font); pointer-events: none; }
   :root { color-scheme: dark; --fg2: rgb(var(--gray-78-rgb)); --accent: rgb(var(--blue-dark-rgb));
-    /* motion: the same tokens in every page and in Atticus.swift's Motion. Plip's ease [.32,.72,0,1] and its Island spring
+    /* motion: the same tokens in every page and in JoeyListens.swift's Motion. Plip's ease [.32,.72,0,1] and its Island spring
        (stiffness 420, damping 34, mass 0.9) sampled over --t-slow (MIT, licenses/Plip.txt) */
     --t-fast: 120ms; --t-base: 200ms; --t-slow: 280ms; --ease: cubic-bezier(.32,.72,0,1);
     --spring: linear(0, .057, .184, .334, .48, .61, .717, .801, .865, .912, .946, .969, .984, .993, .999, 1.002, 1); }
@@ -220,7 +220,7 @@
       0 4px 14px rgba(var(--black-rgb),.35); }
   #x.hot svg { transform: rotate(90deg); }
 
-  /* safe mode: Atticus asks before it deletes, sends or buys */
+  /* safe mode: JoeyListens asks before it deletes, sends or buys */
   .ok { margin-top: 14px; padding: 13px 14px 14px; border-radius: 14px; background: rgba(var(--white-rgb),.07); cursor: pointer;
     box-shadow: inset 0 0 0 .5px rgba(var(--white-rgb),.14); animation: grow var(--t-slow) var(--spring) both; overflow: hidden; max-height: 320px;
     transition: max-height var(--t-slow) var(--ease), opacity var(--t-base), margin var(--t-slow) var(--ease), padding var(--t-slow) var(--ease), background var(--t-base); }
@@ -579,7 +579,7 @@
 </style></head>
 <body>
 <div id="card">
-  <div id="obbar" class="ob-title"><div id="x" class="ob-box" title="Close"><svg viewBox="0 0 10 10"><path d="M1 1L9 9M9 1L1 9"/></svg></div><span class="ob-name">Atticus</span><button id="fold" class="ob-box end" title="Minimize answer" aria-label="Minimize answer" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button></div>
+  <div id="obbar" class="ob-title"><div id="x" class="ob-box" title="Close"><svg viewBox="0 0 10 10"><path d="M1 1L9 9M9 1L1 9"/></svg></div><span class="ob-name">JoeyListens</span><button id="fold" class="ob-box end" title="Minimize answer" aria-label="Minimize answer" aria-expanded="true"><svg viewBox="0 0 16 16"><path d="M3.5 8h9"/></svg></button></div>
   <div id="head"><canvas id="orb"></canvas><div id="status"></div><button id="agents-pill" hidden><i></i><span></span></button><div id="mode" role="button" tabindex="0" title="Safe mode is off. Click to turn it on.">Full access</div></div>
   <div id="updated" role="status" hidden><span></span> · <button type="button">What’s new</button><button type="button" id="updated-box" hidden>Boxes now minimize to a small circle. To keep the bar, turn on More info when minimized in Settings → Box &amp; Display.</button><button type="button" id="updated-ready" hidden>Asks can start faster: turn on Keep Claude ready in Settings → General.</button></div>
   <span id="dictwave" role="img" aria-label="Listening"></span>
@@ -588,7 +588,7 @@
   <i id="check"></i><div class="dn" id="dn" role="status"></div>
   <div id="pointbar" role="group" aria-label="Point at your screen"><span class="chip"><img alt="What you marked" hidden><i></i><span>Marked</span><button class="rm" title="Remove mark" aria-label="Remove mark"><svg viewBox="0 0 10 10"><path d="M2 2l6 6M8 2L2 8"/></svg></button></span>
     <span class="hint" aria-live="polite"></span><span class="keys"><button class="go gotit">Got it</button></span></div>
-  <div id="comp" inert><input id="ask" placeholder="Ask Atticus…" autocomplete="off" spellcheck="false" aria-label="Ask Atticus">
+  <div id="comp" inert><input id="ask" placeholder="Ask JoeyListens…" autocomplete="off" spellcheck="false" aria-label="Ask JoeyListens">
     <div id="models" role="menu" aria-label="Model"></div><button id="model" title="Model" aria-label="Model" hidden></button>
     <button id="point" title="Point at your screen" aria-label="Point at your screen" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M9 8l11 4.5-4.6 1.9L13.5 19z"/><path d="M5.1 11.9A5.5 5.5 0 0 1 12.9 4.1"/></svg></button>
     <button id="mic" title="Talk instead" aria-label="Talk instead"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></svg></button></div>
@@ -1033,12 +1033,12 @@
   const clockBegin = () => {
     if (clockStart !== null || clockHeld !== null || !turn()) return;
     clock = document.createElement('div'); clock.className = 'elapsed';
-    clock.title = 'Time Atticus spent working. Waiting for your pick or approval is not counted.';
+    clock.title = 'Time JoeyListens spent working. Waiting for your pick or approval is not counted.';
     clock.innerHTML = '<b>0.00 s</b>';
     turn().append(clock); clockStart = performance.now(); clockTick();
   };
 
-  // One line from Atticus beside the agent's own orb (the chip's hue), in place of this turn's answer.
+  // One line from JoeyListens beside the agent's own orb (the chip's hue), in place of this turn's answer.
   const agentAck=(a,row,text)=>{a.className='a agent-ack';a.replaceChildren();a.dataset.answer=text;
     if(row?.id){const c=document.createElement('canvas'),p=E.r('breathing',32);c.width=c.height=64;c.dataset.agent=row.id;c.style.filter='hue-rotate('+(parseInt(row.id.slice(0,4),16)%90-45)+'deg)';const ctx=c.getContext('2d');ctx.scale(2,2);E.p(ctx,E.M[p.mode](32,0,p.opts),true,null);a.append(c);}
     a.append(el('span','',text));};
@@ -1128,13 +1128,13 @@
     moveFailed(){status('Could not move');fit();},
     paused(on=true){
       $('thread').querySelector('.paused')?.remove();
-      if(!on){status('Atticus resumed');fit();return}
-      const d=document.createElement('div');d.className='ok offer paused';d.innerHTML='<b>Atticus is paused</b><div><button class="go">Resume</button></div>';d.querySelector('button').onclick=()=>post({resume:true});
+      if(!on){status('JoeyListens resumed');fit();return}
+      const d=document.createElement('div');d.className='ok offer paused';d.innerHTML='<b>JoeyListens is paused</b><div><button class="go">Resume</button></div>';d.querySelector('button').onclick=()=>post({resume:true});
       $('thread').append(d);status('Paused');unfoldForAnswer(focusAnswer);fit();
     },
     workerFailed(){
       working=false;clockStop();settle();status('Couldn’t start');
-      const d=document.createElement('div');d.className='ok offer worker';d.innerHTML='<b>Atticus’s helper couldn’t start</b><p>Retry, or open Setup & Permissions to repair it.</p><div><button>Open Setup</button><button class="go">Retry</button></div>';
+      const d=document.createElement('div');d.className='ok offer worker';d.innerHTML='<b>JoeyListens’s helper couldn’t start</b><p>Retry, or open Setup & Permissions to repair it.</p><div><button>Open Setup</button><button class="go">Retry</button></div>';
       const [setup,retry]=d.querySelectorAll('button');setup.onclick=()=>post({setup:true});retry.onclick=()=>{retry.disabled=true;status('Starting…',true);post({workerRetry:true})};
       (turn()||$('thread')).append(d);unfoldForAnswer(focusAnswer);fit();
     },
@@ -1155,7 +1155,7 @@
       pill.lastChild.textContent=label;pill.title=value.attention?'An agent needs you':'Open Agents';pill.setAttribute('aria-label',label+(value.attention?', one needs you':' running')+'. Open Agents');fit();},
     agentEscape(){const b=$('thread').querySelector('.agent-card [data-esc]');if(b)b.click();else post({agentGone:true});},   // Esc is a native hotkey: it picks the card's quiet choice
     graphShrink(){const g=$('thread').querySelector('.graph.expanded');if(!g)return false;g.click();return true;},
-    selected(t) {   // the text Atticus is working from, so the user knows it saw the right thing
+    selected(t) {   // the text JoeyListens is working from, so the user knows it saw the right thing
       const d = turn(); if (!d || !t.trim()) return;
       const s = document.createElement('div'); s.className = 'sel'; s.textContent = 'Selected: “' + t.trim().replace(/\s+/g, ' ') + '”';
       d.prepend(s); fit();
@@ -1169,7 +1169,7 @@
       for (const [label, action] of actions) {
         const b = document.createElement('button'); b.textContent = label;
         if (mode === 'draft' && action === 'copy' && !editable) b.className = 'go';
-        if (action === 'replace') { b.className = mode === 'delete' ? 'go del' : 'go'; b.disabled = !editable; b.title = !editable ? 'This app does not let Atticus edit here. Use Copy.' : mode === 'draft' ? 'Insert at your cursor' : label + ' the selected text'; }
+        if (action === 'replace') { b.className = mode === 'delete' ? 'go del' : 'go'; b.disabled = !editable; b.title = !editable ? 'This app does not let JoeyListens edit here. Use Copy.' : mode === 'draft' ? 'Insert at your cursor' : label + ' the selected text'; }
         b.onclick = e => { e.stopPropagation(); post(action === 'copy' ? {copy: draft} : {[action]: true}); };
         bar.append(b);
       }
@@ -1184,7 +1184,7 @@
       bar.querySelector('.go').disabled = true; fit();
     },
     mini(m) { miniUpdate(m); },
-    point(value) {   // {active, marked, picked, thumb}: pointing now, a mark is waiting, it is one of Atticus's marks, a picture of it; false: none
+    point(value) {   // {active, marked, picked, thumb}: pointing now, a mark is waiting, it is one of JoeyListens's marks, a picture of it; false: none
       const active = !!value?.active, marked = !!value?.marked, button = $('point'), img = bar.querySelector('img'), was = $('status').textContent;
       button.classList.toggle('active', active); button.classList.toggle('marked', marked);
       button.setAttribute('aria-pressed', active);
@@ -1525,7 +1525,7 @@
     improve() {   // once, after a task that worked: people who updated never saw setup's question
       $('thread').querySelectorAll('.ok.improve').forEach(e => e.remove());
       const d = document.createElement('div'); d.className = 'ok offer improve';
-      d.innerHTML = '<b>Help make Atticus better?</b><p>When a task fails, send what you asked, the steps and why. Anonymous, cleaned first. Change it in Settings.</p><div><button>Not Now</button><button class="go">Help Improve</button></div>';
+      d.innerHTML = '<b>Help make JoeyListens better?</b><p>When a task fails, send what you asked, the steps and why. Anonymous, cleaned first. Change it in Settings.</p><div><button>Not Now</button><button class="go">Help Improve</button></div>';
       d.querySelectorAll(':scope > div > button').forEach((b, i) => b.onclick = e => {
         e.stopPropagation(); if (d.classList.contains('gone')) return;
         post({ improve: !!i }); status(i ? 'Thank you' : '', true);

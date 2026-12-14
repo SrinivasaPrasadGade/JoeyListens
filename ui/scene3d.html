@@ -3,7 +3,7 @@
 <!-- 'unsafe-eval' and blob: workers: the model's own Three.js code runs in a Web Worker made here (see sandboxMain), which has no
      page, no window.webkit and, under default-src 'none', no network. The page itself never evaluates a string. -->
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval'; worker-src blob:; style-src 'unsafe-inline'; font-src data:; img-src data:">
-<!-- A 3D scene: checked JSON from [DRAW:3d …] (atticus.py scene3d) built from simple shapes with Three.js (MIT), drawn the way a
+<!-- A 3D scene: checked JSON from [DRAW:3d …] (joeylistens.py scene3d) built from simple shapes with Three.js (MIT), drawn the way a
      teacher builds a figure on a board: each sentence's parts grow in, a pointer flies to each one and its name is written
      out beside the model on a thin line. Solid colours, soft light, a white silhouette line and a soft shadow under it.
      Silhouette lines: the inverted-hull method of pmndrs/drei-vanilla Outlines (MIT). Shadow: the depth-blur method of
@@ -695,7 +695,7 @@ function freeMain() {   // runs inside the worker, after three.js
 const FREE = { on: false, worker: null, canvas: null, wait: null, n: 0, shown: [], live: [], tags: new Map(), ids: [], anchors: [], model: null,
                sphere: null, boxes: {}, cam: '', size: '', fresh: false, shots: new Set(), hoverAt: 0, fixes: new Map(), layers: null, waiting: false };
 const FREE_STEP_SECS = 8;
-const codeKey = c => c.length + ':' + c.slice(0, 80);   // atticus.py names a step's code the same way (scene_code_key)
+const codeKey = c => c.length + ':' + c.slice(0, 80);   // joeylistens.py names a step's code the same way (scene_code_key)
 function freeStop() {
   FREE.worker?.terminate(); FREE.worker = null; FREE.canvas?.remove(); FREE.canvas = null; FREE.live = [];
   if (FREE.wait) { const w = FREE.wait; FREE.wait = null; w.done({ error: 'Error: the 3D sandbox was stopped' }); }
@@ -767,7 +767,7 @@ function freeSync(list, animate) {   // a name beside each named part; parts gon
   for (const [id, tag] of [...FREE.tags]) if (!now.has(id)) { tag.remove(); FREE.tags.delete(id); }
   FREE.ids = [...now];
 }
-function freeShot(layer, title, wait) {   // the finished model, once, for atticus.py's second look (scene_fix)
+function freeShot(layer, title, wait) {   // the finished model, once, for joeylistens.py's second look (scene_fix)
   const key = codeKey(layer.code);
   if (FREE.shots.has(key)) return;
   FREE.shots.add(key);
@@ -804,7 +804,7 @@ async function freeShow(parsed, animate, g) {
     if (fresh) touched = false;
     const first = flat(parsed[0])[0];
     FREE.waiting = !first.code;
-    if (!first.code) {   // a new model's brief: its builder is still writing it (or failed); later steps wait for it in atticus.py
+    if (!first.code) {   // a new model's brief: its builder is still writing it (or failed); later steps wait for it in joeylistens.py
       FREE.shown = keys; freeStop();
       titleEl.textContent = first.title || '';
       building(first.failed ? "Couldn't build this model" : 'Building the model');
@@ -1203,7 +1203,7 @@ function stepTour(dt) {
   if (!pointer.fly) pointer.fly = { t: 0, x: pointer.x, y: pointer.y, secs: 0.35 + Math.min(0.45, Math.hypot(to.x - pointer.x, to.y - pointer.y) / 900) };
   const f = pointer.fly;
   if (f.t < 1) {
-    f.t = Math.min(1, f.t + dt / f.secs); const e = f.t * f.t * (3 - 2 * f.t);   // smoothstep, as Atticus's own pointer flies
+    f.t = Math.min(1, f.t + dt / f.secs); const e = f.t * f.t * (3 - 2 * f.t);   // smoothstep, as JoeyListens's own pointer flies
     pointer.x = f.x + (to.x - f.x) * e; pointer.y = f.y + (to.y - f.y) * e - Math.sin(Math.PI * f.t) * 18;
     return;
   }
@@ -1414,7 +1414,7 @@ window.scene3d = {
     return queue;
   },
   idle: () => queue,   // for tests: every queued step built and shown
-  fix(key, code) {   // the second look's fixed code (atticus.py scene_fix_job, via the app): the model on the card is rebuilt with it
+  fix(key, code) {   // the second look's fixed code (joeylistens.py scene_fix_job, via the app): the model on the card is rebuilt with it
     if (typeof key !== 'string' || typeof code !== 'string') return;
     FREE.fixes.set(key, code);
     if (FREE.on && FREE.layers) this.show(FREE.layers, false);
@@ -1550,7 +1550,7 @@ function draw(first) {
   report();
 }
 // Where each named part is on the page, now and then: a circle drawn round one on screen can then be asked about by name,
-// since a screenshot of the screen leaves Atticus's own windows (and so this model) out.
+// since a screenshot of the screen leaves JoeyListens's own windows (and so this model) out.
 let reported = 0, lastReport = '';
 function report() {
   const now = performance.now(); if (now - reported < 400) return; reported = now;

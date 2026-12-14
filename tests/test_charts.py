@@ -6,7 +6,7 @@ import subprocess
 import tempfile
 import unittest
 
-import atticus
+import joeylistens
 from tests import run_swift
 from tests.test_shelf_page import HARNESS, ROOT
 
@@ -19,18 +19,18 @@ CASES = {
     'bad-spec': {'type': 'function', 'x': [-4, 4], 'y': [-2, 10], 'curves': [{'fn': 'window.alert(1)'}]},
 }
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'VM only')
 class ChartsTests(unittest.TestCase):
     def test_stream_reserves_graph_before_json_and_keeps_fenced_text_inert(self):
-        self.assertEqual(atticus.streamed_answer('```graph\n'), '```graph')
-        self.assertEqual(atticus.streamed_answer('Here:\n```graph\n'), 'Here:\n```graph')
+        self.assertEqual(joeylistens.streamed_answer('```graph\n'), '```graph')
+        self.assertEqual(joeylistens.streamed_answer('Here:\n```graph\n'), 'Here:\n```graph')
         text = '```graph\n{"title":"[agent do not run]"}\n```'
-        self.assertEqual(atticus.streamed_answer(text), text)
-        prompt = atticus.system_prompt(atticus.NEVER)
+        self.assertEqual(joeylistens.streamed_answer(text), text)
+        prompt = joeylistens.system_prompt(joeylistens.NEVER)
         self.assertEqual(prompt.count('Graphs: ```graph'), 1)
 
     def test_native_escape_shrinks_graph_before_closing_box(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         escape = source[source.index('    func escape() {'):source.index('    func hush() {')]
         self.assertIn('} else if panel.isVisible {\n            shrinkGraphOrClose()\n        }\n    }', escape)
         start = source.index('    func shrinkGraphOrClose()'); method = source[start:source.index('\n    }\n', start) + 7]   # the method alone

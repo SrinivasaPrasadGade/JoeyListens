@@ -6,7 +6,7 @@ from tests import run_swift
 
 class VoiceStreamTests(unittest.TestCase):
     def test_sentences_are_ordered_once_capped_and_resettable(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         policy = source[source.index('struct SpeechSentences'):source.index('// Read-aloud uses')]
         spoken = source[source.index('func spoken('):source.index('// Cumulative, filtered')]
         run_swift(self, 'import Foundation\n' + spoken + policy + r'''
@@ -34,7 +34,7 @@ print("sentence order, final flush, cap, reset, markup, lines and CJK: OK")
 ''')
 
     def test_shush_mutes_only_what_it_stopped_and_one_voice_reads_an_answer(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         spoken = source[source.index('func spoken('):source.index('// Read-aloud uses')]
         speech = source[source.index('    var voice: SpokenSentence?'):source.index('    func deliver(_ a: String')]
         along = source[source.index('    func drawAlong('):source.index('    func leadToDrawing(')]
@@ -161,7 +161,7 @@ print("shush and per-answer voice: OK")
 ''')
 
     def test_sentence_is_made_at_48khz_without_playing(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         made = source[source.index('final class SpokenSentence'):source.index('// The talk shortcut')]
         self.assertIn('"--data-format=LEI16@48000"', made)   # a named voice, made by say -o
         run_swift(self, 'import Cocoa\nimport Carbon\nimport AVFoundation\nfunc telemetry(_ args: [String]) {}\n' + made + r'''
@@ -178,7 +178,7 @@ print("sentence made at 48 kHz: OK")
 ''', timeout=20)
 
     def test_apple_release_schedules_200ms_tail(self):
-        source = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
         start = source.index('        whisperReleasing = whisperListen && !clickTalk && !toggleTalk', source.index('    func dropAhead()'))
         schedule = source[start:source.index('        quietAudio.end()', start)]
         output = run_swift(self, 'import Foundation\n' + r'''

@@ -7,13 +7,13 @@ from unittest.mock import patch
 
 from tests import run_swift, scratch_dir, swift_motion
 from tests.test_drawing_math_page import HIS_CARD, MATH_STUB
-import atticus
+import joeylistens
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 def dismiss_vm_consent(test):
-    if os.environ.get('ATTICUS_VM') != '1':
+    if os.environ.get('JOEYLISTENS_VM') != '1':
         test.skipTest('native guide captures run only in the VM')
     out = run_swift(test, r'''import Cocoa
 func attribute(_ e: AXUIElement, _ key: String) -> CFTypeRef? {
@@ -60,7 +60,7 @@ class GuideCardTests(unittest.TestCase):
         dismiss_vm_consent(self)
 
     def test_filtered_display_marks_keep_their_original_shape_index(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drawing = source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         out = run_swift(self, 'import Cocoa\n' + MATH_STUB + swift_motion(source) + '\nfunc applySharing(_ w: NSWindow) {}\n' + drawing + r'''
 let view = DrawingView(frame:CGRect(x:0,y:0,width:400,height:400))
@@ -75,7 +75,7 @@ print("display mark identity ok")
         self.assertIn('display mark identity ok', out)
 
     def test_ring_by_the_menu_bar_draws_whole_and_its_target_takes_the_click(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drawing = source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         out = run_swift(self, 'import Cocoa\n' + MATH_STUB + swift_motion(source) + '\nfunc applySharing(_ w: NSWindow) {}\n' + drawing + r'''
 func strokePoint(_ view: DrawingView, _ target: CGRect) -> CGPoint {   // the drawn ring's ink straight above the target
@@ -147,12 +147,12 @@ print("ring by the menu bar: whole, target clickable, stroke picks")
                                                                 'target': {'pid': 1, 'windowID': '1', 'windowFrame': [x0, y0, 640, 420]}}))
             reply = (f'[DRAW:circle {px(*ring)} 20 yellow click:Button] Click the button. '
                      f'[DRAW:box {px(*box)} {px(box[0] + 150, box[1] + 80)} blue:Area] Then look here.')
-            with patch.dict(os.environ, {'ATTICUS_ASK': str(root)}):
-                _, events = atticus.InlineDrawing().feed(reply, final=True)
+            with patch.dict(os.environ, {'JOEYLISTENS_ASK': str(root)}):
+                _, events = joeylistens.InlineDrawing().feed(reply, final=True)
             payload = events[-1][1]
             self.assertEqual([s.get('wait') for s in payload['steps']], [True, None])
             guides.append(payload)
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drawing = source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         out = run_swift(self, 'import Cocoa\n' + MATH_STUB + swift_motion(source) + '\nfunc applySharing(_ w: NSWindow) {}\n' + drawing + r'''
 let args = CommandLine.arguments, top = NSScreen.screens[0].frame.maxY
@@ -261,7 +261,7 @@ print("real clicks in a live inline guide: inside the ring advances, elsewhere d
         self.assertIn('real clicks in a live inline guide: inside the ring advances, elsewhere does not', out)
 
     def test_edges_and_voice_navigation(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         drawing = source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         out = run_swift(self, 'import Cocoa\n' + MATH_STUB + swift_motion(source) + r'''
 func applySharing(_ w: NSWindow) {}
@@ -484,7 +484,7 @@ print("guide card edges, two display coordinates, silent lifetime, speech and na
         print(out)
 
     def test_real_native_and_webkit_renders(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         math = source[source.index('final class DrawingMath:'):source.index('// Screen drawings use Quartz')]
         card = source[source.index('final class DrawingCalloutView:'):source.index('final class ScreenDrawing {')]
         phase = 'after'

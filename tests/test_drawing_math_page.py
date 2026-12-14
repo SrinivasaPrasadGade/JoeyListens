@@ -9,11 +9,11 @@ import tempfile
 import unittest
 
 from tests.test_shelf_page import HARNESS, ROOT
-import atticus
+import joeylistens
 
 
 # Native geometry fixtures stub the pixel producer; they never need WebKit or app windows. The text gates are the app's own.
-_SOURCE = (ROOT / 'Atticus.swift').read_text()
+_SOURCE = (ROOT / 'JoeyListens.swift').read_text()
 MATH_STUB = 'enum DrawingMath {\n' + _SOURCE[_SOURCE.index('    static func contains(_ text: String)'):_SOURCE.index('    // Rendering: a clear image')] + r'''    static func image(_ text: NSAttributedString, width: CGFloat) -> NSImage? { nil }
     static func layer(_ text: NSAttributedString, image: NSImage?) -> CALayer {
         let layer = CATextLayer(); layer.string = text; layer.isWrapped = true; return layer
@@ -36,8 +36,8 @@ HIS_CARD = ('The channel has two videos on the Videos tab:\n'
 @unittest.skipUnless(sys.platform == 'darwin', 'macOS WebKit page check')
 class DrawingMathTests(unittest.TestCase):
     def test_drawing_contract_allows_typeset_math(self):
-        self.assertNotIn("Drawn text is plain Unicode, no LaTeX", atticus.DRAW_HELP)
-        self.assertIn("$…$", atticus.DRAW_HELP)
+        self.assertNotIn("Drawn text is plain Unicode, no LaTeX", joeylistens.DRAW_HELP)
+        self.assertIn("$…$", joeylistens.DRAW_HELP)
 
     @unittest.skipUnless(shutil.which('node'), 'Node required')
     def test_overlay_uses_safe_math_with_stubbed_measurement(self):

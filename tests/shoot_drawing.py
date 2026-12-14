@@ -101,7 +101,7 @@ print("drawing shots ok")
 class DrawingShots(unittest.TestCase):
     def test_graph_and_diagram(self):
         from tests import run_swift, swift_motion
-        source = (ROOT/'Atticus.swift').read_text()
+        source = (ROOT/'JoeyListens.swift').read_text()
         drawing = MATH_STUB + swift_motion(source) + source[source.index('// Screen drawings use Quartz'):source.index('// The box can take typing')]
         out = run_swift(self, 'import Cocoa\nfunc applySharing(_ window: NSWindow) {}\n' + drawing + SCENE, timeout=30)
         self.assertIn('drawing shots ok', out)

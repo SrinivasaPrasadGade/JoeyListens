@@ -1,4 +1,4 @@
-"""Kokoro read-aloud voices for Atticus: one long-lived process, run by Kokoro's own venv python.
+"""Kokoro read-aloud voices for JoeyListens: one long-lived process, run by Kokoro's own venv python.
 
   kokoro_server.py <dir>    loads <dir>/kokoro-v1.0.fp16.onnx and <dir>/voices-v1.0.bin, then answers stdin
                             one JSON line at a time: {"id", "text", "voice", "speed", "out"} writes a 24 kHz
@@ -44,7 +44,7 @@ def main():
             samples, rate = kokoro.create(str(ask['text'])[:2000], voice=voice, speed=speed, lang=lang(voice))
             write_wav(ask['out'], samples, rate)
             print(json.dumps({'id': ask.get('id'), 'ok': True}), flush=True)
-        except Exception as e:   # one bad sentence must not end the voice: Atticus says it with the system voice instead
+        except Exception as e:   # one bad sentence must not end the voice: JoeyListens says it with the system voice instead
             print(json.dumps({'id': ask.get('id'), 'error': str(e)[:200]}), flush=True)
 
 

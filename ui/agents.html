@@ -5,7 +5,7 @@
 /*TOKENS*/
 :root { color-scheme:dark; --fg:rgb(var(--gray-96-rgb)); --fg2:rgb(var(--gray-63-rgb)); --fg3:rgb(var(--gray-56-rgb)); --card:rgba(var(--gray-12-rgb),.92); --line:rgba(var(--white-rgb),.08); --fill:rgba(var(--white-rgb),.05); --fill2:rgba(var(--white-rgb),.09);
   --accent:rgb(var(--blue-rgb)); --green:rgb(var(--green-rgb)); --amber:rgb(var(--orange-rgb)); --red:rgb(var(--red-rgb)); 
-  /* motion: the same tokens in every page and in Atticus.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
+  /* motion: the same tokens in every page and in JoeyListens.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
   --t-fast:120ms; --t-base:200ms; --t-slow:280ms; --ease:cubic-bezier(.32,.72,0,1);
   --spring:linear(0, .057, .184, .334, .48, .61, .717, .801, .865, .912, .946, .969, .984, .993, .999, 1.002, 1); }
 * { box-sizing:border-box } html,body { margin:0; background:transparent }
@@ -235,10 +235,10 @@ function madeCards(r){const list=things(r);if(!list.length)return null;const box
  list.forEach((m,i)=>{const b=el('button','thing'+(i?'':' main')),tile=el('i','tile'),txt=el('span','t'),open=el('span','open','Open');tile.append(icon(m.kind));txt.append(el('b','',m.title),el('small','',m.sub));open.append(icon('out'));
   b.append(tile,txt,open);b.title=m.url;b.onclick=e=>{e.stopPropagation();command('open',r.id,{target:m.url});};box.append(b);});return box;}
 const keyButton=(text,key,fn,cls='')=>{const b=button(text,fn,cls),cap=el('kbd','',key);cap.setAttribute('aria-hidden','true');b.append(cap);b.setAttribute('aria-keyshortcuts',key==='↩'?'Enter':'Escape');if(key==='esc')b.dataset.esc='';return b;};
-// Setup an agent asked for: what and why in one line. Atticus's own settings say "Do it"; macOS switches only the user can flip, so Allow shows where.
+// Setup an agent asked for: what and why in one line. JoeyListens's own settings say "Do it"; macOS switches only the user can flip, so Allow shows where.
 function setup(r,q,card,actions){const answer=a=>command('answer',r.id,{answer:a,question:q._a}),mine=q.need==='page-js',connector=q.need==='connector';
  card.classList.add('setup');if(q.cmd)card.append(el('div','why',q.cmd));
- card.append(el('div','note'+(q.waiting?' waiting':''),q.waiting?(connector?'Waiting for you to connect it…':'Waiting for you to turn it on…'):mine?'Atticus can change this setting itself.':connector?'Connect it on claude.ai. The agent carries on by itself.':'macOS only lets you flip this one. Atticus shows you the switch.'));
+ card.append(el('div','note'+(q.waiting?' waiting':''),q.waiting?(connector?'Waiting for you to connect it…':'Waiting for you to turn it on…'):mine?'JoeyListens can change this setting itself.':connector?'Connect it on claude.ai. The agent carries on by itself.':'macOS only lets you flip this one. JoeyListens shows you the switch.'));
  actions.append(keyButton(mine?'No':'Not now','esc',()=>answer('n')));if(!q.waiting)actions.append(keyButton(mine?'Do it':connector?'Connect':'Allow','↩',()=>answer('y'),'go'));}
 function approval(r){const q=r.question,card=el('div','pk'),head=el('b');head.append(icon(q.need?'shield':'alert'),el('span','',q.pick||q.q||'Waiting for you'));card.append(head);const actions=el('div','actions');
  if(q.need)setup(r,q,card,actions);
@@ -388,7 +388,7 @@ function conversationTitle(r){const title=$('title');if(!title.children.length)t
 }]]);}
 function renderView(){const all=[...rows,...chatRows];if(!all.some(r=>r.id===selected))selected=([...all].sort((a,b)=>(ACTIVE.includes(b.status)-ACTIVE.includes(a.status))||b.created-a.created)[0]?.id)||'';renderList();
  const r=all.find(r=>r.id===selected),scroll=$('scroll'),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<90;$('followup').disabled=!r;$('send').disabled=!r;document.querySelector('header canvas').hidden=!r;
- if(!r){setText($('title'),'Agents');setText($('brief'),'Your tasks, while you do something else.');$('status').replaceChildren();$('tools').replaceChildren();sync($('body'),[['empty','',()=>{const n=el('div','empty');n.append(el('b','','No agents yet'),el('span','','Ask Atticus for something that takes a while.'));return n;}]]);return;}
+ if(!r){setText($('title'),'Agents');setText($('brief'),'Your tasks, while you do something else.');$('status').replaceChildren();$('tools').replaceChildren();sync($('body'),[['empty','',()=>{const n=el('div','empty');n.append(el('b','','No agents yet'),el('span','','Ask JoeyListens for something that takes a while.'));return n;}]]);return;}
  $('page').className=r.turns?'':'s-'+r.status;conversationTitle(r);setText($('brief'),r.brief||'');document.querySelector('header canvas').style.filter=hue(r);
  if(r.turns){if(hovered!==r.id){hovered=r.id;post({action:'hover',id:''});}$('status').dataset.sig='';$('status').replaceChildren(el('span','','Started '+begun(r)));
  sync($('tools'),[['chat-tools',r.id,()=>rename(r)]]);

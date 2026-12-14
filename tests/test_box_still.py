@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class BoxStillTests(unittest.TestCase):
     def test_new_marks_clear_but_resize_drag_and_pointer_keep_the_anchor(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         placement = source[source.index('    var boxHome:'):source.index('    func glide(')]
         follow = source[source.index('    func followPointerScreen()'):source.index('    func startFollowingPointerScreen()')]
         resize = source[source.index('    func frame(_ requested:'):source.index('    // Which edges the point')]

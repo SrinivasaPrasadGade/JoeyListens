@@ -12,7 +12,7 @@ class TalkTrailTests(unittest.TestCase):
         self.measure_circle()
 
     def measure_circle(self):
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         pen = source[source.index('final class TalkPen:'):source.index('func boxWidth(')]
         pen = pen.replace('guard let p = CGEvent(source:nil)?.location else { return }', 'let p = inputLock.withLock { inputPoint }')
         hook = 'func draw(_ now: Double, stroke: Stroke?, ring: RingFrame? = nil) {'
@@ -75,7 +75,7 @@ print("TRAIL_METRICS " + String(data:data,encoding:.utf8)!)
         print(result, flush=True)
 
     def test_hold_claims_its_clicks(self):
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         claims = source[source.index('    static func claims('):source.index('    func claimClicks()')]
         run_swift(self, 'import AppKit\nenum Pen {\n' + claims + '''}
 var held = Set<Int64>()
@@ -84,12 +84,12 @@ precondition(Pen.claims(.leftMouseDragged, button:0, holding:false, ours:false, 
 precondition(Pen.claims(.leftMouseUp, button:0, holding:false, ours:false, claimed:&held) && held.isEmpty,"the click's release kept ⌃")
 precondition(!Pen.claims(.leftMouseDown, button:0, holding:false, ours:false, claimed:&held),"a click after release lost its own ⌃")
 precondition(!Pen.claims(.leftMouseUp, button:0, holding:true, ours:false, claimed:&held),"a release of a click from before the hold was changed")
-precondition(!Pen.claims(.leftMouseDown, button:0, holding:true, ours:true, claimed:&held) && held.isEmpty,"Atticus's own mark click was changed")
+precondition(!Pen.claims(.leftMouseDown, button:0, holding:true, ours:true, claimed:&held) && held.isEmpty,"JoeyListens's own mark click was changed")
 precondition(Pen.claims(.rightMouseDown, button:1, holding:true, ours:false, claimed:&held) && !Pen.claims(.leftMouseUp, button:0, holding:true, ours:false, claimed:&held))
 ''')
 
     def test_plip_smoothing_and_persistent_layers(self):
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         pen = source[source.index('final class TalkPen:'):source.index('func boxWidth(')]
         pen = pen.replace('NSWorkspace.shared.accessibilityDisplayShouldReduceMotion', 'reduceMotion')
         run_swift(self, 'import AppKit\nfunc applySharing(_ w: NSWindow) {}\n' + swift_motion(source) +
@@ -265,7 +265,7 @@ precondition(pen.samples.count == stoppedCount,"sampling continued after release
         # A hand at 120 Hz: three turns while it drifts and grows, a pause, then round again near the ring. The ring
         # should follow its latest turn, stay dim while it circles, light after the pause, dim again on the resume,
         # and never pop, jitter, spin or turn over.
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         pen = source[source.index('final class TalkPen:'):source.index('func boxWidth(')]
         out = run_swift(self, 'import AppKit\nfunc applySharing(_ w: NSWindow) {}\n' + swift_motion(source) +
                         source[source.index('final class DrawingPanel:'):source.index('struct DrawingShape:')] + pen + '''
@@ -370,7 +370,7 @@ precondition(still.last!.ring.level < TalkPen.liveInk+0.03 && still.contains { $
 
     def test_circle_preview_setting(self):
         # Settings > Circle preview off: the trail still draws, a closed loop never forms a ring.
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         self.assertIn('talkPen.ringOn = Prefs.bool("circlePreview"); talkPen.start()', source)
         self.assertIn('"circlePreview": true', source)
         run_swift(self, 'import AppKit\nfunc applySharing(_ w: NSWindow) {}\n' + swift_motion(source) +
@@ -391,10 +391,10 @@ precondition(!ring(false),"Circle preview off still formed a ring")
 ''')
 
     def test_trail_follows_sharing_preference(self):
-        source = (Path(__file__).parents[1] / 'Atticus.swift').read_text()
+        source = (Path(__file__).parents[1] / 'JoeyListens.swift').read_text()
         prefs = source[source.index('enum Prefs'):source.index('func profileName(')]
         live = next(line for line in source.splitlines() if 'if k == "hideWhenSharing"' in line)
-        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, ATTICUS_DIR=root):
+        with tempfile.TemporaryDirectory() as root, patch.dict(os.environ, JOEYLISTENS_DIR=root):
             run_swift(self, 'import AppKit\nlet controlKey = 1, optionKey = 2\n' + prefs + swift_motion(source) +
                       source[source.index('final class DrawingPanel:'):source.index('struct DrawingShape:')] +
                       source[source.index('final class TalkPen:'):source.index('func boxWidth(')] + '''

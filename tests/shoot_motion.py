@@ -1,6 +1,6 @@
 """Motion clips of the box, Settings and setup, VM only (opt-in, not discovered: run this module by name).
 
-run.sh ~/Projects/atticus tests.shoot_motion  → screen recordings printed as base64 lines ("MOV <name> <data>").
+run.sh ~/Projects/joeylistens tests.shoot_motion  → screen recordings printed as base64 lines ("MOV <name> <data>").
 The box is the app's glass panel with the real page; its fade and height follow the app's own rule (the `Motion`
 timings when the tree has them, else the old instant resize).
 """
@@ -11,7 +11,7 @@ from tests.shoot_settings import PREFS, STATE, PERMS, ROUTINES, DICTATION
 from tests.shoot_agents_design import ROOT
 from tests.test_agents_native import run_fixture
 
-SOURCE = (ROOT / 'Atticus.swift').read_text()
+SOURCE = (ROOT / 'JoeyListens.swift').read_text()
 MOTION = 'enum Motion' in SOURCE
 RESIZE = ('if box.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { Motion.run(Motion.fast, { box.animator().setFrame(f, display: true) }) { box.invalidateShadow() } } else { box.setFrame(f, display: true) }'
           if MOTION else 'box.setFrame(f, display: true)')

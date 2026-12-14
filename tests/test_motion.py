@@ -4,7 +4,7 @@ import unittest
 
 from tests import run_swift, swift_motion
 
-SOURCE = (Path(__file__).resolve().parents[1] / 'Atticus.swift').read_text()
+SOURCE = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
 
 
 class MotionTests(unittest.TestCase):

@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 class EventTapTests(unittest.TestCase):
     def test_denied_granted_revoked_and_dead_taps(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         policy = source[source.index('    static func prepareTap('):source.index('    var nextTapCheck')]
         run_swift(self, '''
 final class CFMachPort {
@@ -49,7 +49,7 @@ precondition(!Pen.prepareTap(&tap) && tap == nil && !revoked.valid)
 ''')
 
     def test_both_creation_sites_are_gated_and_retried(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         pen = source[source.index('    func claimClicks()'):source.index('    static func resample(')]
         meeting = source[source.index('    func watchEnter('):source.index('    func watchEnter(') + 2000]
         self.assertLess(pen.index('guard Self.prepareTap(&tap)'), pen.index('CGEvent.tapCreate('))

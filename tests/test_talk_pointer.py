@@ -5,7 +5,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
-import atticus
+import joeylistens
 
 
 def stroke(points, step=1/60):
@@ -20,34 +20,34 @@ def circle(shaky=False):
 class TalkPointerTests(unittest.TestCase):
     def test_plip_classifier_cases(self):
         for shaky in (False, True):
-            self.assertEqual(atticus.read_gesture(circle(shaky)).kind, 'circle')
-        self.assertEqual(atticus.read_gesture(stroke([(i*2, 100) for i in range(81)])).kind, 'line')
+            self.assertEqual(joeylistens.read_gesture(circle(shaky)).kind, 'circle')
+        self.assertEqual(joeylistens.read_gesture(stroke([(i*2, 100) for i in range(81)])).kind, 'line')
         rests = stroke([(0, 0)]*25+[(i*4, 0) for i in range(1, 26)]+[(100, 0)]*40+
                        [(100, i*4) for i in range(1, 26)]+[(100, 100)]*40)
-        self.assertEqual(atticus.read_gesture(rests).kind, 'point')
+        self.assertEqual(joeylistens.read_gesture(rests).kind, 'point')
         corners = [(0,0),(200,0),(200,20),(0,20),(0,40),(200,40),(200,60),(0,60),(0,80),(20,80)]
         area = stroke([(a[0]+(b[0]-a[0])*i/30,a[1]+(b[1]-a[1])*i/30) for a,b in zip(corners,corners[1:]) for i in range(30)], step=1/120)
-        self.assertEqual(atticus.read_gesture(area).kind, 'area')
+        self.assertEqual(joeylistens.read_gesture(area).kind, 'area')
         jitter = stroke([(100+math.sin(i)*3, 100+math.cos(i)*3) for i in range(100)])
-        self.assertEqual(atticus.read_gesture(jitter).kind, 'rest')
-        self.assertIsNone(atticus.talk_pointer(jitter, 'weather tomorrow'))
-        self.assertEqual(atticus.talk_pointer(jitter, 'what is this').kind, 'point')
+        self.assertEqual(joeylistens.read_gesture(jitter).kind, 'rest')
+        self.assertIsNone(joeylistens.talk_pointer(jitter, 'weather tomorrow'))
+        self.assertEqual(joeylistens.talk_pointer(jitter, 'what is this').kind, 'point')
         parked = stroke([(0,0)]*10+[(i*4,0) for i in range(26)]+[(100,0)]*60)
-        self.assertIsNone(atticus.talk_pointer(parked, 'open Spotify'))
-        self.assertEqual(atticus.talk_pointer(parked, 'snap this left').kind, 'point')
+        self.assertIsNone(joeylistens.talk_pointer(parked, 'open Spotify'))
+        self.assertEqual(joeylistens.talk_pointer(parked, 'snap this left').kind, 'point')
 
     def test_untrusted_samples(self):
         for samples in (None, [], [[1, 2]], [[0, True, 2]], [[0, float('nan'), 2]], [[0, 10**400, 2]],
                         [[2, 0, 0], [1, 0, 0]], [[0, 0, 0]]*2401):
-            self.assertIsNone(atticus.talk_pointer(samples, 'this'))
+            self.assertIsNone(joeylistens.talk_pointer(samples, 'this'))
 
     def test_projection_and_description(self):
-        g = atticus.Gesture('point', spots=((-50,-150),(500,500)), moved=True)
-        shots = [atticus.Screenshot(atticus.ScreenInfo(2, atticus.Rect(-100,-200,2560,1440)), b'',1280,720)]
-        self.assertEqual(atticus.gesture_marks(g, shots[0])['spots'][0], [1,25,25])
-        self.assertIn('25,25', atticus.describe_gesture(g, shots, lambda x,y: 'Save button'))
-        self.assertIn('Save button', atticus.describe_gesture(g, shots, lambda x,y: 'Save button'))
-        self.assertEqual(atticus.describe_gesture(atticus.Gesture('rest'), shots), '')
+        g = joeylistens.Gesture('point', spots=((-50,-150),(500,500)), moved=True)
+        shots = [joeylistens.Screenshot(joeylistens.ScreenInfo(2, joeylistens.Rect(-100,-200,2560,1440)), b'',1280,720)]
+        self.assertEqual(joeylistens.gesture_marks(g, shots[0])['spots'][0], [1,25,25])
+        self.assertIn('25,25', joeylistens.describe_gesture(g, shots, lambda x,y: 'Save button'))
+        self.assertIn('Save button', joeylistens.describe_gesture(g, shots, lambda x,y: 'Save button'))
+        self.assertEqual(joeylistens.describe_gesture(joeylistens.Gesture('rest'), shots), '')
 
     def test_capture_receives_gesture_cursor_screen_first(self):
         calls = []
@@ -55,12 +55,12 @@ class TalkPointerTests(unittest.TestCase):
             calls.append(args)
             Path(args[3]).touch()
             return subprocess.CompletedProcess(args, 0, stdout='pointed\nunder:["AXButton: Save"]\n')
-        g = atticus.Gesture('point', spots=((-50,-150),), moved=True)
-        with tempfile.TemporaryDirectory() as root, patch.dict(atticus.os.environ, {'ATTICUS_ASK':root}), \
-             patch.object(atticus,'pref',return_value=False), \
-             patch.object(atticus,'screens',return_value=[['main',0,0,1280,720,True],['external',-100,-200,100,200,False]]), \
-             patch.object(atticus.subprocess,'run',side_effect=capture):
-            shots = atticus.look(pointer=g)
+        g = joeylistens.Gesture('point', spots=((-50,-150),), moved=True)
+        with tempfile.TemporaryDirectory() as root, patch.dict(joeylistens.os.environ, {'JOEYLISTENS_ASK':root}), \
+             patch.object(joeylistens,'pref',return_value=False), \
+             patch.object(joeylistens,'screens',return_value=[['main',0,0,1280,720,True],['external',-100,-200,100,200,False]]), \
+             patch.object(joeylistens.subprocess,'run',side_effect=capture):
+            shots = joeylistens.look(pointer=g)
             self.assertIn('Screen 2:',shots[0][1])
             self.assertIn('primary focus',shots[0][1])
             self.assertNotIn('primary focus',shots[1][1])
@@ -68,17 +68,17 @@ class TalkPointerTests(unittest.TestCase):
             self.assertIn('AXButton: Save',shots[0][1])
             pointed = next(c for c in calls if c[2]=='2')
             self.assertEqual(pointed[4], '')
-            shots = atticus.look()
+            shots = joeylistens.look()
             self.assertNotIn('pointed with the cursor',shots[0][1])
 
     def test_silent_point_and_line_keep_plip_default(self):
-        self.assertEqual(atticus.silent_ask(atticus.read_gesture(circle())), "what's this?")
-        self.assertEqual(atticus.silent_ask(atticus.Gesture('area')), '')
-        self.assertEqual(atticus.silent_ask(atticus.Gesture('rest')), '')
+        self.assertEqual(joeylistens.silent_ask(joeylistens.read_gesture(circle())), "what's this?")
+        self.assertEqual(joeylistens.silent_ask(joeylistens.Gesture('area')), '')
+        self.assertEqual(joeylistens.silent_ask(joeylistens.Gesture('rest')), '')
 
     def test_native_jitter_skips_classifier_but_pointing_words_do_not(self):
         from tests import run_swift
-        source = (Path(atticus.__file__).parent/'Atticus.swift').read_text()
+        source = (Path(joeylistens.__file__).parent/'JoeyListens.swift').read_text()
         settle = source[source.index('    func settleTalkPointer()'):source.index('    var pointContext:')]
         run_swift(self, 'import Cocoa\nimport Darwin\nfunc telemetry(_ args: [String]) {}\n' + '''
 var launches = 0
@@ -102,23 +102,23 @@ precondition(launches == 2,"movement bypassed Plip classification")
 ''')
 
     def test_failed_capture_never_falls_back_to_a_trail_inclusive_image(self):
-        with tempfile.TemporaryDirectory() as root, patch.dict(atticus.os.environ, {'ATTICUS_ASK':root}), \
-             patch.object(atticus,'pref',return_value=False), \
-             patch.object(atticus,'screens',return_value=[['main',0,0,1280,720,True]]):
-            for pointer in (None, atticus.Gesture('point', spots=((100,100),))):
+        with tempfile.TemporaryDirectory() as root, patch.dict(joeylistens.os.environ, {'JOEYLISTENS_ASK':root}), \
+             patch.object(joeylistens,'pref',return_value=False), \
+             patch.object(joeylistens,'screens',return_value=[['main',0,0,1280,720,True]]):
+            for pointer in (None, joeylistens.Gesture('point', spots=((100,100),))):
                 calls = []
                 def capture(args, **kwargs):
                     calls.append(args)
                     Path(args[3]).write_bytes(b'partial image')
                     return subprocess.CompletedProcess(args, 1, stdout='')
-                with patch.object(atticus.subprocess,'run',side_effect=capture):
-                    self.assertEqual(atticus.look(pointer=pointer), [])
+                with patch.object(joeylistens.subprocess,'run',side_effect=capture):
+                    self.assertEqual(joeylistens.look(pointer=pointer), [])
                 self.assertEqual(len(calls), 1)
                 self.assertEqual(list(Path(root).iterdir()), [])
 
     def test_native_pen_is_click_through_and_gone_on_release(self):
         from tests import run_swift
-        swift = (Path(atticus.__file__).parent/'Atticus.swift').read_text()
+        swift = (Path(joeylistens.__file__).parent/'JoeyListens.swift').read_text()
         pen = swift[swift.index('final class DrawingPanel:'):swift.index('struct DrawingShape:')] + swift[swift.index('final class TalkPen:'):swift.index('final class App:')]
         decision = swift[swift.index('    var talkMoved: Bool {'):swift.index('    func sampleTalkPointer()')]
         cancel = swift[swift.index('    func stopOfferInput()'):swift.index('        unwarm()', swift.index('    func stopOfferInput()'))]
@@ -160,7 +160,7 @@ precondition(state.engine.stopped && state.talkPen.windows.isEmpty && state.talk
 
     def test_native_pen_render_and_restart_during_fade(self):
         from tests import run_swift, swift_motion
-        source = (Path(atticus.__file__).parent/'Atticus.swift').read_text()
+        source = (Path(joeylistens.__file__).parent/'JoeyListens.swift').read_text()
         pen = swift_motion(source) + source[source.index('final class DrawingPanel:'):source.index('struct DrawingShape:')] + source[source.index('final class TalkPen:'):source.index('func boxWidth(')]
         out = run_swift(self, 'import AppKit\nfunc applySharing(_ w: NSWindow) {}\n' + pen + '''
 _ = NSApplication.shared
@@ -201,21 +201,21 @@ pen.stop(); precondition(pen.timer == nil && pen.windows.isEmpty)
         for screen, explicit in [('auto', False), ('never', False), ('auto', True)]:
             with self.subTest(screen=screen, explicit=explicit):
                 request = json.dumps(dict(front='Fixture', task='snap this left', pointerPath=circle(), point={} if explicit else None))
-                with patch.multiple(atticus, licensed=lambda:True, ping=lambda:None, allow_focus=lambda _:None,
+                with patch.multiple(joeylistens, licensed=lambda:True, ping=lambda:None, allow_focus=lambda _:None,
                                     front=lambda:('Fixture','Scratch'), osa=lambda *a:'', screens=lambda:[],
                                     selection_context=lambda:'', relevant_rules=lambda _:'', recent=lambda:[],
                                     workflows=lambda *a:'', tool_help=lambda *a,**k:'', profile_context=lambda *a:'',
                                     system_ui_context=lambda:'', start_ai=lambda *a:None,
                                     pref=lambda k,d=None: screen if k=='screen' else d), \
-                     patch.object(atticus,'point_context',return_value=('explicit mark' if explicit else '',[])), \
-                     patch.object(atticus,'look',return_value=[('fake.jpg','Screen 1')]) as look, \
-                     patch.object(atticus,'fast') as fast, \
-                     patch.object(atticus,'run',side_effect=RuntimeError('model boundary')) as run, \
-                     patch.object(atticus.threading,'Thread'), patch.object(atticus.os,'setpgrp'), \
-                     patch.object(atticus.signal,'signal'), patch('sys.argv',['atticus.py','--wait']), \
-                     patch('sys.stdin',io.StringIO(request+'\n')), patch.dict(atticus.os.environ, {'ATTICUS_COMMIT':'','ATTICUS_ASK':atticus.DIR}):
+                     patch.object(joeylistens,'point_context',return_value=('explicit mark' if explicit else '',[])), \
+                     patch.object(joeylistens,'look',return_value=[('fake.jpg','Screen 1')]) as look, \
+                     patch.object(joeylistens,'fast') as fast, \
+                     patch.object(joeylistens,'run',side_effect=RuntimeError('model boundary')) as run, \
+                     patch.object(joeylistens.threading,'Thread'), patch.object(joeylistens.os,'setpgrp'), \
+                     patch.object(joeylistens.signal,'signal'), patch('sys.argv',['joeylistens.py','--wait']), \
+                     patch('sys.stdin',io.StringIO(request+'\n')), patch.dict(joeylistens.os.environ, {'JOEYLISTENS_COMMIT':'','JOEYLISTENS_ASK':joeylistens.DIR}):
                     with self.assertRaisesRegex(RuntimeError, 'model boundary'):
-                        atticus.main()
+                        joeylistens.main()
                     fast.assert_not_called()
                     if screen=='never' or explicit:
                         look.assert_not_called()
@@ -225,9 +225,9 @@ pen.stop(); precondition(pen.timer == nil && pen.windows.isEmpty)
 
     def test_native_annotation_stays_light_for_each_shape(self):
         from tests import run_swift
-        swift = (Path(atticus.__file__).parent/'Atticus.swift').read_text()
+        swift = (Path(joeylistens.__file__).parent/'JoeyListens.swift').read_text()
         start = swift.index('        if a.count > 5, let data = a[5].data(using:.utf8),')
-        paint = swift[start:swift.index('            // Reuse Atticus AX naming', start)]
+        paint = swift[start:swift.index('            // Reuse JoeyListens AX naming', start)]
         run_swift(self, 'import AppKit\n' + '''
 func annotate(_ kind: String) -> NSBitmapImageRep {
     let mark: [String:Any] = ["kind":kind,"scale":1.0,"numbered":false,
@@ -261,16 +261,16 @@ for kind in ["circle","point","line","area"] {
         from tests import scratch_dir
         scratch_dir(self)
         request = json.dumps(dict(front='Notes', task='open Notes', pointerPath=stroke([(100,100),(102,101),(101,100)])))
-        with patch.multiple(atticus, **{name:unittest.mock.DEFAULT for name in
+        with patch.multiple(joeylistens, **{name:unittest.mock.DEFAULT for name in
                             ['start_ai','licensed','ping','fast','remember_turn','say','front','stop_claude','allow_focus']}) as mocks, \
-             patch.object(atticus,'look') as look, patch.object(atticus.threading,'Thread'), \
-             patch.object(atticus.os,'setpgrp'), patch.object(atticus.signal,'signal'), \
-             patch('sys.argv',['atticus.py','--wait']), patch('sys.stdin',io.StringIO(request+'\n')), \
-             patch.dict(atticus.os.environ, {'ATTICUS_COMMIT':''}):
+             patch.object(joeylistens,'look') as look, patch.object(joeylistens.threading,'Thread'), \
+             patch.object(joeylistens.os,'setpgrp'), patch.object(joeylistens.signal,'signal'), \
+             patch('sys.argv',['joeylistens.py','--wait']), patch('sys.stdin',io.StringIO(request+'\n')), \
+             patch.dict(joeylistens.os.environ, {'JOEYLISTENS_COMMIT':''}):
             mocks['start_ai'].return_value = None
             mocks['licensed'].return_value = True
             mocks['fast'].return_value = 'Opened Notes.'
-            atticus.main()
+            joeylistens.main()
             mocks['fast'].assert_called_once_with('open Notes')
             mocks['front'].assert_not_called()
             look.assert_not_called()

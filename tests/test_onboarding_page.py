@@ -129,7 +129,7 @@ class OnboardingPageTests(unittest.TestCase):
     def run_page(self, page, width, height, script):
         result = subprocess.run(
             [str(self.binary), str(page), str(width), str(height), script],
-            capture_output=True, text=True, timeout=30, env={**os.environ, 'ATTICUS_DIR': self.tmp.name})
+            capture_output=True, text=True, timeout=30, env={**os.environ, 'JOEYLISTENS_DIR': self.tmp.name})
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         return json.loads(result.stdout.strip().splitlines()[-1])
 
@@ -138,14 +138,14 @@ class OnboardingPageTests(unittest.TestCase):
 while (!window.ui) await new Promise(r=>setTimeout(r,10));
 ui.permission('Waiting for voice access…');
 const waiting=document.querySelector('.permission button').hidden;
-ui.permission('Allow Microphone for Atticus to listen to you.');
+ui.permission('Allow Microphone for JoeyListens to listen to you.');
 const card=document.querySelector('.permission'), text=card.querySelector('b').textContent;
 card.querySelector('button').click();
 const buttons=card.querySelectorAll('button').length;
 ui.permission(null);
 return {waiting,text,buttons,cleared:!document.querySelector('.permission')};
 """)
-        self.assertEqual(out['result'], dict(waiting=True, text='Allow Microphone for Atticus to listen to you.', buttons=1, cleared=True))
+        self.assertEqual(out['result'], dict(waiting=True, text='Allow Microphone for JoeyListens to listen to you.', buttons=1, cleared=True))
         self.assertEqual([p for p in out['posts'] if isinstance(p,dict) and 'permissionSettings' in p], [{'permissionSettings':True}])
 
     def test_every_step_scrolls_at_small_sizes(self):
@@ -230,7 +230,7 @@ ob.prefs({dictateHotkeyLabel:''});const hidden=$('idea-dict').hidden;
 $('feedback-link').click();const label=$('next').textContent;$('next').click();
 return {improve,no,yes,stays,keys,hidden,label,done:$('done').classList.contains('on'),actions:[...$('bar').querySelectorAll('button')].filter(b=>!b.hidden).map(b=>b.id)};
 """)
-        self.assertEqual(out['result'], dict(improve=True, no=True, yes=True, stays=True, keys='fn⌃', hidden=True, label='Start Using Atticus', done=True, actions=['back','next']))
+        self.assertEqual(out['result'], dict(improve=True, no=True, yes=True, stays=True, keys='fn⌃', hidden=True, label='Start Using JoeyListens', done=True, actions=['back','next']))
         self.assertEqual([p for p in out['posts'] if p.get('do') in ('set','kofi','feedback','done')], [
             {'do':'set','k':'improve','v':'false'}, {'do':'set','k':'improve','v':'true'},
             {'do':'kofi'}, {'do':'feedback'}, {'do':'done'}])

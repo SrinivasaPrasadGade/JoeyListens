@@ -1,8 +1,8 @@
-"""Sketch evals: how card sketches come out, through the real pen (Atticus --render-sketch), on varied subjects.
+"""Sketch evals: how card sketches come out, through the real pen (JoeyListens --render-sketch), on varied subjects.
 
     python3 tests/eval_sketches.py                 # render every recorded case, check it, write a contact sheet
     python3 tests/eval_sketches.py --live [case…]  # ask the real model each case's question first (costs money; by hand)
-    python3 tests/eval_sketches.py --live --review # …and let it look at its card and fix it, as Atticus does
+    python3 tests/eval_sketches.py --live --review # …and let it look at its card and fix it, as JoeyListens does
 
 Cases live in tests/evals/sketches/<case>/: question.txt, and steps/*.json or steps/*.svg (one per step, in order; a .json
 step is a code step {"code", "refs"}). A live run writes its steps to runs/<stamp>/<case>/ and never over the recorded ones.
@@ -20,10 +20,10 @@ RUNS = CASES / 'runs'
 
 
 def app():
-    """The Atticus binary to render with: $ATTICUS_BIN, else a fresh debug build in the scratch folder, else the installed app."""
-    for p in (os.environ.get('ATTICUS_BIN'), '/Applications/Atticus.app/Contents/MacOS/Atticus', os.path.expanduser('~/Applications/Atticus.app/Contents/MacOS/Atticus')):
+    """The JoeyListens binary to render with: $JOEYLISTENS_BIN, else a fresh debug build in the scratch folder, else the installed app."""
+    for p in (os.environ.get('JOEYLISTENS_BIN'), '/Applications/JoeyListens.app/Contents/MacOS/JoeyListens', os.path.expanduser('~/Applications/JoeyListens.app/Contents/MacOS/JoeyListens')):
         if p and os.access(p, os.X_OK): return p
-    sys.exit('Set ATTICUS_BIN to a built Atticus binary (swiftc Atticus.swift -o /tmp/Atticus).')
+    sys.exit('Set JOEYLISTENS_BIN to a built JoeyListens binary (swiftc JoeyListens.swift -o /tmp/JoeyListens).')
 
 
 def render(steps, out, grid=False):
@@ -31,7 +31,7 @@ def render(steps, out, grid=False):
     spec = out.with_suffix('.steps.json')
     spec.write_text(json.dumps({'steps': steps}))
     r = subprocess.run([app(), '--render-sketch', str(out), str(spec), *(['--grid'] if grid else [])],
-                       capture_output=True, text=True, timeout=60, env={**os.environ, 'ATTICUS_RESOURCES_DIR': str(ROOT)})
+                       capture_output=True, text=True, timeout=60, env={**os.environ, 'JOEYLISTENS_RESOURCES_DIR': str(ROOT)})
     try: report = json.loads(r.stdout.strip().splitlines()[-1])
     except (ValueError, IndexError): report = {'errors': [r.stderr.strip() or 'no report']}
     return report
@@ -55,27 +55,27 @@ def recorded(case):
 
 
 def live(question, review=False):
-    """The real model's answer to the question, drawn as Atticus would: its sketch steps, its words, and the review's fixes."""
+    """The real model's answer to the question, drawn as JoeyListens would: its sketch steps, its words, and the review's fixes."""
     sys.path.insert(0, str(ROOT))
-    import atticus
-    system = atticus.system_prompt(atticus.ASK_FIRST, 'opus')
+    import joeylistens
+    system = joeylistens.system_prompt(joeylistens.ASK_FIRST, 'opus')
     started = time.monotonic()
     p = subprocess.run(['claude', '-p', '--model', 'opus', '--system-prompt', system, '--tools', '', '--output-format', 'json', question],
                        capture_output=True, text=True, timeout=600)
     try: reply = json.loads(p.stdout).get('result') or ''
     except ValueError: reply = ''
     secs = round(time.monotonic() - started, 1)
-    chunks, tags, _ = atticus._drawing_parts(reply, True)
+    chunks, tags, _ = joeylistens._drawing_parts(reply, True)
     steps = []
     for tag in tags:
-        parsed = atticus.parse_draw(tag)
+        parsed = joeylistens.parse_draw(tag)
         if isinstance(parsed, dict) and parsed.get('screen') == 'card':
             for s in parsed['shapes']:
                 if s['kind'] == 'svg': steps.append(s['text'])
                 elif s['kind'] == 'svgcode': steps.append(json.loads(s['text']))
     fixed = None
-    if review and steps and hasattr(atticus, 'sketch_review'):
-        fixed = atticus.sketch_review(question, steps, [c.strip()[:120] for c in chunks[1:]])
+    if review and steps and hasattr(joeylistens, 'sketch_review'):
+        fixed = joeylistens.sketch_review(question, steps, [c.strip()[:120] for c in chunks[1:]])
     return {'reply': reply, 'steps': steps, 'fixed': fixed, 'secs': secs}
 
 

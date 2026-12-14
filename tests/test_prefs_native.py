@@ -1,4 +1,4 @@
-"""Native settings and usage regressions in a scratch ATTICUS_DIR."""
+"""Native settings and usage regressions in a scratch JOEYLISTENS_DIR."""
 import json
 import os
 import re
@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 @unittest.skipUnless(sys.platform == "darwin", "macOS Swift regression")
 class PrefsNativeTests(unittest.TestCase):
     def test_auto_minimize_default_and_saved_choice_across_launches(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func applySharing(")]
         swift = "import Foundation\nlet controlKey = 1, optionKey = 2\n" + prefs + r'''
 print(Prefs.bool("autoMinimize"))
@@ -27,12 +27,12 @@ if CommandLine.arguments.count > 1 { precondition(Prefs.set("autoMinimize", Comm
             self.assertEqual(built.returncode, 0, built.stderr)
             for args, expected in [(['false'], 'true'), (['true'], 'false'), ([], 'true')]:
                 run = subprocess.run([str(binary)] + args, capture_output=True, text=True,
-                                     env={**os.environ, 'ATTICUS_DIR': root})
+                                     env={**os.environ, 'JOEYLISTENS_DIR': root})
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout.strip(), expected)
 
     def test_meeting_copilot_defaults_on_and_keeps_a_switch_off(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func applySharing(")]
         swift = "import Foundation\nlet controlKey = 1, optionKey = 2\n" + prefs + r'''
 print(Prefs.bool("meeting"))
@@ -55,14 +55,14 @@ if CommandLine.arguments.count > 2 { precondition(Prefs.set(CommandLine.argument
                 with self.subTest(name), tempfile.TemporaryDirectory() as root:
                     if saved is not None: (Path(root)/'settings.json').write_text(json.dumps(saved))
                     if meetings: (Path(root)/'meetings'/'m1').mkdir(parents=True)
-                    env = {**os.environ, 'ATTICUS_DIR': root}
+                    env = {**os.environ, 'JOEYLISTENS_DIR': root}
                     # first launch writes something (the switch off on a new install, any other setting otherwise), then a relaunch reads it back
                     write = ['meeting', 'false'] if saved is None else ['speak', 'true']
                     seen = [subprocess.run([str(binary)] + args, capture_output=True, text=True, env=env).stdout.strip() for args in (write, [])]
                     self.assertEqual(seen, expected)
 
     def test_saved_dictation_speech_model_reads_as_speech(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func applySharing(")]
         swift = "import Foundation\nlet controlKey = 1, optionKey = 2\n" + prefs + '\nprint(Prefs.str("speechModel"))\n'
         with tempfile.TemporaryDirectory() as root:
@@ -72,12 +72,12 @@ if CommandLine.arguments.count > 2 { precondition(Prefs.set(CommandLine.argument
             self.assertEqual(built.returncode, 0, built.stderr)
             for saved, expected in [('dictation', 'speech'), ('whisper', 'whisper'), ('speech', 'speech')]:
                 (Path(root)/'settings.json').write_text('{"speechModel": "%s"}' % saved)
-                run = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, 'ATTICUS_DIR': root})
+                run = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, 'JOEYLISTENS_DIR': root})
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout.strip(), expected)
 
     def test_all_windows_follow_sharing_preference(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         self.assertEqual(source.count(".sharingType ="), 1)
         classes = re.findall(r'^final class (\w+): NS(?:Panel|Window) \{', source, re.M)
         self.assertGreaterEqual(len(classes), 3)
@@ -86,7 +86,7 @@ if CommandLine.arguments.count > 2 { precondition(Prefs.set(CommandLine.argument
         self.assertIn('applySharing(panel)', web)
         sites = list(re.finditer(made, source))
         self.assertGreaterEqual(len(sites), 19)
-        for site in sites:   # every window Atticus makes or shows, built in or system, is given the sharing rule before its name is reused
+        for site in sites:   # every window JoeyListens makes or shows, built in or system, is given the sharing rule before its name is reused
             name = site.group(1)
             later = source[site.end():]
             reuse = re.search(r'\blet %s = ' % name, later)
@@ -120,16 +120,16 @@ for enabled in [false, true, false] {
             compiled = subprocess.run(["swiftc", str(path), "-o", str(binary)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True,
-                                    env={**os.environ, "ATTICUS_DIR": root})
+                                    env={**os.environ, "JOEYLISTENS_DIR": root})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_old_long_asks_choices_are_not_read(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         self.assertNotIn('"longAsks"', source)
         self.assertNotIn('agentsAuto', source)
 
     def test_retired_settings_keep_saved_values_without_rewriting_disk(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func applySharing(")]
         swift = """import Foundation
 let controlKey = 1, optionKey = 2
@@ -151,16 +151,16 @@ if CommandLine.arguments.contains("--saved") {
             saved = '{"workIn":"front","askMe":false,"tips":false,"aheadDelay":1.2,"speak":true,"routing":"capable","quietAudio":true,"selection":false,"learn":false,"dictateLearn":false}'
             settings = Path(root) / "settings.json"
             settings.write_text(saved)
-            result = subprocess.run([str(binary), "--saved"], capture_output=True, text=True, env={**os.environ, "ATTICUS_DIR": root})
+            result = subprocess.run([str(binary), "--saved"], capture_output=True, text=True, env={**os.environ, "JOEYLISTENS_DIR": root})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertEqual(settings.read_text(), saved)
             fresh = Path(root) / "fresh"
-            result = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, "ATTICUS_DIR": str(fresh)})
+            result = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, "JOEYLISTENS_DIR": str(fresh)})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
             self.assertFalse((fresh / "settings.json").exists())
 
     def test_dictation_shortcut_defaults_to_fn_but_keeps_any_choice(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func applySharing(")]
         swift = """import Foundation
 let controlKey = 1, optionKey = 2
@@ -181,15 +181,15 @@ print(Prefs.str("dictateHotkeyLabel") + "|" + String(Int(Prefs.num("dictateHotke
             for i, (before, want) in enumerate(cases):
                 case = Path(root) / str(i); case.mkdir()
                 if before: (case / "settings.json").write_text(before)
-                result = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, "ATTICUS_DIR": str(case)})
+                result = subprocess.run([str(binary)], capture_output=True, text=True, env={**os.environ, "JOEYLISTENS_DIR": str(case)})
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertEqual(result.stdout.strip(), want, before)
 
     def test_settings_are_private_and_usage_counts_final_rows(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func audioProp")]
         today = source[source.index("    func today()"):source.index("    @objc func toggleMeeting")]
-        today = today.replace('NSString(string: "~/.config/atticus/log.jsonl").expandingTildeInPath',
+        today = today.replace('NSString(string: "~/.config/joeylistens/log.jsonl").expandingTildeInPath',
                               '(Prefs.path as NSString).deletingLastPathComponent + "/log.jsonl"')
         swift = """import Cocoa
 let controlKey = 1, optionKey = 2
@@ -219,11 +219,11 @@ precondition(usage == "Today: $0.03 · asks $0.01 · agents $0.02", "usage did n
             compiled = subprocess.run(["swiftc", str(path), "-o", str(binary)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True,
-                                    env={**os.environ, "ATTICUS_DIR": root})
+                                    env={**os.environ, "JOEYLISTENS_DIR": root})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
     def test_unwritable_settings_keep_the_old_value(self):
-        source = (ROOT / "Atticus.swift").read_text()
+        source = (ROOT / "JoeyListens.swift").read_text()
         prefs = source[source.index("enum Prefs"):source.index("func audioProp")]
         swift = """import Cocoa
 let controlKey = 1, optionKey = 2
@@ -233,11 +233,11 @@ precondition(Prefs.bool("speak"), "the unsaved value stayed in memory")
 """
         with tempfile.TemporaryDirectory() as root:
             path, binary, blocked = Path(root) / "check.swift", Path(root) / "check", Path(root) / "not-a-folder"
-            path.write_text(swift); blocked.write_text("")   # ATTICUS_DIR is a file, so settings.json can't be written
+            path.write_text(swift); blocked.write_text("")   # JOEYLISTENS_DIR is a file, so settings.json can't be written
             compiled = subprocess.run(["swiftc", str(path), "-o", str(binary)], capture_output=True, text=True)
             self.assertEqual(compiled.returncode, 0, compiled.stderr)
             result = subprocess.run([str(binary)], capture_output=True, text=True,
-                                    env={**os.environ, "ATTICUS_DIR": str(blocked)})
+                                    env={**os.environ, "JOEYLISTENS_DIR": str(blocked)})
             self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 

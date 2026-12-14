@@ -23,7 +23,7 @@ N, S, X0, Y0 = 9, 36, 20, 60                     # grid cells, cell size, canvas
 MARK = (370, 240, 24)                            # a magenta square on cyan, page x, y, side
 MINES = [(0, 7), (1, 2), (2, 8), (3, 0), (5, 8), (6, 1), (7, 5), (8, 0), (8, 8), (2, 4)]
 SAY = 'const say=(p,d)=>fetch(p,{method:"POST",body:JSON.stringify(d),keepalive:true});'
-GAME = '''<title>ATTICUS GRID %(tag)s</title><body style="margin:0;background:#00c8ff">
+GAME = '''<title>JOEYLISTENS GRID %(tag)s</title><body style="margin:0;background:#00c8ff">
 <div style="position:absolute;left:%(mx)dpx;top:%(my)dpx;width:%(ms)dpx;height:%(ms)dpx;background:#ff00ff"></div>
 <canvas id=c width=%(w)d height=%(w)d style="position:absolute;left:%(x0)dpx;top:%(y0)dpx"></canvas><script>%(say)s
 const N=%(n)d,S=%(s)d,mines=new Set(%(mines)s.map(([r,c])=>r*N+c)),open=new Set(),c=document.getElementById('c'),g=c.getContext('2d');
@@ -38,7 +38,7 @@ draw();state();
 const info=()=>say('/info',{w:'game',x:screenX,y:screenY,bar:outerHeight-innerHeight,ow:outerWidth,oh:outerHeight});info();setInterval(info,250);
 setInterval(async()=>{const t=await (await fetch('/cmd')).text();if(!t)return;const[a,b,d]=t.split(' ');if(a=='move')moveBy(+b,+d);if(a=='resize')resizeBy(+b,+d);if(a=='reset'){open.clear();draw();state()}},150);
 </script>'''
-FORM = '''<title>ATTICUS FORM %(tag)s</title><body style="margin:20px;font:16px sans-serif">%(fields)s<script>%(say)s
+FORM = '''<title>JOEYLISTENS FORM %(tag)s</title><body style="margin:20px;font:16px sans-serif">%(fields)s<script>%(say)s
 for(const i of document.querySelectorAll('input'))i.addEventListener('input',()=>say('/form',{[i.id]:i.value}));
 const info=()=>say('/info',{w:'form',x:screenX});info();setInterval(info,300);</script>'''
 FIELDS = ['First name', 'Last name', 'Email', 'City', 'Team']
@@ -57,14 +57,14 @@ def bmp_pixel(jpg, x, y):
     return r, g, b
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM') == '1' and sys.platform == 'darwin' and CHROME.exists(),
-                     'Scratch Chrome game fixture requires ATTICUS_VM=1 and macOS Chrome')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM') == '1' and sys.platform == 'darwin' and CHROME.exists(),
+                     'Scratch Chrome game fixture requires JOEYLISTENS_VM=1 and macOS Chrome')
 class ScreenLoopTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.tmp = tempfile.TemporaryDirectory(prefix='atticus-loop-'); cls.root = root = Path(cls.tmp.name)
-        cls.binary = root / 'Atticus'
-        compiled = subprocess.run(['swiftc', str(ROOT / 'Atticus.swift'), '-o', str(cls.binary)], capture_output=True, text=True)
+        cls.tmp = tempfile.TemporaryDirectory(prefix='joeylistens-loop-'); cls.root = root = Path(cls.tmp.name)
+        cls.binary = root / 'JoeyListens'
+        compiled = subprocess.run(['swiftc', str(ROOT / 'JoeyListens.swift'), '-o', str(cls.binary)], capture_output=True, text=True)
         if compiled.returncode: raise AssertionError(compiled.stderr)
         tag = root.name
         cls.tag = tag
@@ -92,10 +92,10 @@ class ScreenLoopTests(unittest.TestCase):
         threading.Thread(target=cls.server.serve_forever, daemon=True).start()
         cls.dir = root / 'config'; cls.dir.mkdir(); (cls.dir / 'settings.json').write_text(json.dumps({'safe': False}))
         cls.ask = root / 'ask'; cls.ask.mkdir()
-        cls.env = {k: v for k, v in os.environ.items() if not k.startswith('ATTICUS_') or k == 'ATTICUS_VM'}
-        cls.env.update(ATTICUS_DIR=str(cls.dir), ATTICUS_APP=str(cls.binary), ATTICUS_RESOURCES_DIR=str(ROOT), ATTICUS_ASK=str(cls.ask),
-                       ATTICUS_REQUEST='play the grid game in that window for me', ATTICUS_POSTHOG_KEY='')
-        if 'Allow Atticus' in subprocess.run([str(cls.binary), '--hands', 'see', '2147483647'], env=cls.env, capture_output=True, text=True).stdout:
+        cls.env = {k: v for k, v in os.environ.items() if not k.startswith('JOEYLISTENS_') or k == 'JOEYLISTENS_VM'}
+        cls.env.update(JOEYLISTENS_DIR=str(cls.dir), JOEYLISTENS_APP=str(cls.binary), JOEYLISTENS_RESOURCES_DIR=str(ROOT), JOEYLISTENS_ASK=str(cls.ask),
+                       JOEYLISTENS_REQUEST='play the grid game in that window for me', JOEYLISTENS_POSTHOG_KEY='')
+        if 'Allow JoeyListens' in subprocess.run([str(cls.binary), '--hands', 'see', '2147483647'], env=cls.env, capture_output=True, text=True).stdout:
             raise unittest.SkipTest('Temporary binary lacks Accessibility permission; no permission changes made')
         (root / 'window.swift').write_text('''import Cocoa
 // window <pid> <title words> full|raise: native full screen (its own Space, as the green button does), or that window front
@@ -141,9 +141,9 @@ print("no window"); exit(1)
 
     # -- helpers -----------------------------------------------------------------------------------------------------------
     def helper(self, *args, agent=False):
-        env = {**self.env, 'PYTHONFAULTHANDLER': '1', **({'ATTICUS_AGENT': 'f' * 32, 'ATTICUS_HANDS_STATE': str(self.ask / 'hands.json')} if agent else {})}
+        env = {**self.env, 'PYTHONFAULTHANDLER': '1', **({'JOEYLISTENS_AGENT': 'f' * 32, 'JOEYLISTENS_HANDS_STATE': str(self.ask / 'hands.json')} if agent else {})}
         began = time.monotonic()
-        p = subprocess.Popen([sys.executable, str(ROOT / 'atticus.py'), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        p = subprocess.Popen([sys.executable, str(ROOT / 'joeylistens.py'), *args], env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         try: out, err = p.communicate(timeout=45)
         except subprocess.TimeoutExpired:
             p.send_signal(signal.SIGABRT); out, err = p.communicate()   # faulthandler prints where every thread waits
@@ -171,7 +171,7 @@ print("no window"); exit(1)
         self.assertEqual(raised.stdout.strip(), '0', raised.stdout + raised.stderr); time.sleep(1)
 
     def front(self, agent=False):
-        out, secs = self.helper('--front', 'Google Chrome', f'ATTICUS GRID {self.tag}', agent=agent)
+        out, secs = self.helper('--front', 'Google Chrome', f'JOEYLISTENS GRID {self.tag}', agent=agent)
         path = next((line.rsplit(': ', 1)[1].strip() for line in out.splitlines() if line.startswith('Screen ') and line.strip().endswith('.jpg')), None)
         self.assertTrue(path and Path(path).exists(), out)
         return path, out, secs
@@ -196,13 +196,13 @@ print("no window"); exit(1)
 let app=NSApplication.shared; app.setActivationPolicy(.regular)
 let h=NSScreen.screens[0].frame.height
 let w=NSWindow(contentRect:NSRect(x:{x},y:h-{y}-160,width:160,height:160),styleMask:[.titled],backing:.buffered,defer:false)
-w.title="Atticus scratch cover"; w.backgroundColor = .yellow; w.orderFrontRegardless()
+w.title="JoeyListens scratch cover"; w.backgroundColor = .yellow; w.orderFrontRegardless()
 DispatchQueue.main.asyncAfter(deadline:.now()+0.2) {{ app.activate(ignoringOtherApps:true); w.makeKeyAndOrderFront(nil); print("up"); fflush(stdout) }}
 signal(SIGTERM) {{ _ in exit(0) }}; app.run()
 ''')
         cover = self.root / 'Cover.app/Contents/MacOS/cover'; cover.parent.mkdir(parents=True)
         with open(cover.parent.parent / 'Info.plist', 'wb') as f:
-            plistlib.dump({'CFBundleIdentifier': 'com.atticus.loop.cover', 'CFBundleExecutable': 'cover', 'CFBundleName': 'Loop Cover', 'CFBundlePackageType': 'APPL'}, f)
+            plistlib.dump({'CFBundleIdentifier': 'com.joeylistens.loop.cover', 'CFBundleExecutable': 'cover', 'CFBundleName': 'Loop Cover', 'CFBundlePackageType': 'APPL'}, f)
         subprocess.run(['swiftc', str(source), '-o', str(cover)], check=True, capture_output=True)
         p = subprocess.Popen([str(cover)], stdout=subprocess.PIPE, text=True)
         try:
@@ -216,8 +216,8 @@ signal(SIGTERM) {{ _ in exit(0) }}; app.run()
             p.terminate(); p.wait(timeout=5)
 
     def test_b_several_spots_from_one_look_land_in_order(self):
-        self.watch('ATTICUS GRID')
-        self.helper('--front', 'Google Chrome', f'ATTICUS GRID {self.tag}')
+        self.watch('JOEYLISTENS GRID')
+        self.helper('--front', 'Google Chrome', f'JOEYLISTENS GRID {self.tag}')
         first, _ = self.helper('--hands', 'click', self.cell(4, 4))   # the first click opens the middle
         deadline = time.time() + 3
         while not self.hits and time.time() < deadline: time.sleep(.1)
@@ -233,7 +233,7 @@ signal(SIGTERM) {{ _ in exit(0) }}; app.run()
         self.assertIn('Clicked 4 spots', out)
 
     def test_c_spots_follow_a_moved_window_and_a_resize_takes_no_click(self):
-        self.watch('ATTICUS GRID')
+        self.watch('JOEYLISTENS GRID')
         if not self.open: self.helper('--hands', 'click', self.cell(4, 4)); time.sleep(1)
         path, out, _ = self.front()
         target = next((r, k) for r, k in self.frontier())
@@ -260,9 +260,9 @@ signal(SIGTERM) {{ _ in exit(0) }}; app.run()
     # -- speed -------------------------------------------------------------------------------------------------------------
     def test_d_speed_of_a_look_act_loop_and_a_form(self):
         """Prints what the report's before/after table uses; asserts only that the fixture played."""
-        several = 'static func spots(' in (ROOT / 'Atticus.swift').read_text()   # this build takes several spots per call
+        several = 'static func spots(' in (ROOT / 'JoeyListens.swift').read_text()   # this build takes several spots per call
         self.cmds.append('resize -80 -60'); time.sleep(1)
-        self.watch('ATTICUS GRID')
+        self.watch('JOEYLISTENS GRID')
         fronts = {mode: [self.front(agent=mode == 'agent')[2] for _ in range(3)] for mode in ('main', 'agent')}
         singles = []
         for _ in range(3):
@@ -284,13 +284,13 @@ signal(SIGTERM) {{ _ in exit(0) }}; app.run()
         gate = []
         for _ in range(3):
             began = time.monotonic()
-            subprocess.run([sys.executable, str(ROOT / 'atticus.py'), '--gate'], input=json.dumps({'tool_name': 'Bash', 'tool_input': {'command': f'{ROOT / "atticus.py"} --hands click 1:10,10'}}),
+            subprocess.run([sys.executable, str(ROOT / 'joeylistens.py'), '--gate'], input=json.dumps({'tool_name': 'Bash', 'tool_input': {'command': f'{ROOT / "joeylistens.py"} --hands click 1:10,10'}}),
                            env=self.env, capture_output=True, text=True, timeout=30)
             gate.append(time.monotonic() - began)
         form, typed = [], 0
-        self.watch('ATTICUS FORM')
+        self.watch('JOEYLISTENS FORM')
         began = time.monotonic()
-        _, secs = self.helper('--front', 'Google Chrome', f'ATTICUS FORM {self.tag}', agent=True); form.append(secs)
+        _, secs = self.helper('--front', 'Google Chrome', f'JOEYLISTENS FORM {self.tag}', agent=True); form.append(secs)
         for i, name in enumerate(FIELDS):
             out, secs = self.helper('--hands', 'type', name, f'value {i}', agent=True)
             form.append(secs)
@@ -308,19 +308,19 @@ signal(SIGTERM) {{ _ in exit(0) }}; app.run()
     def test_e_a_full_screen_window_is_pictured_as_the_screen_shows_it(self):
         # Nov 17: a full-screen Chrome's own capture was a stale frame of another size, pasted over the real screen: every
         # picture spot sat about a row away from the square it showed, so clicks opened the wrong squares and then a mine.
-        (self.root / 'full.html').write_text(f'''<title>ATTICUS FULL {self.tag}</title><body style="margin:0;background:#00c8ff">
+        (self.root / 'full.html').write_text(f'''<title>JOEYLISTENS FULL {self.tag}</title><body style="margin:0;background:#00c8ff">
 <div style="position:absolute;left:{MARK[0]}px;top:{MARK[1]}px;width:{MARK[2]}px;height:{MARK[2]}px;background:#ff00ff"></div><script>{SAY}
 const info=()=>say('/info',{{w:'full',x:screenX,y:screenY,bar:outerHeight-innerHeight,ow:outerWidth,sw:screen.width}});info();setInterval(info,250);</script>''')
         subprocess.Popen([str(CHROME), f'--user-data-dir={self.root / "profile-main"}', '--new-window', f'http://127.0.0.1:{self.server.server_port}/full.html'],
                          env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).wait(timeout=30)
-        made = subprocess.run([str(self.root / 'window'), str(self.chrome.pid), f'ATTICUS FULL {self.tag}', 'full'], capture_output=True, text=True, timeout=30)
+        made = subprocess.run([str(self.root / 'window'), str(self.chrome.pid), f'JOEYLISTENS FULL {self.tag}', 'full'], capture_output=True, text=True, timeout=30)
         self.assertEqual(made.stdout.strip(), '0', made.stdout + made.stderr)
         deadline = time.time() + 30
         while not ('full' in self.seen and self.seen['full']['ow'] >= self.seen['full']['sw'] - 2):
             if time.time() > deadline: self.fail('Scratch Chrome did not reach full screen: ' + json.dumps(self.seen))
             time.sleep(.3)
         time.sleep(2)
-        out, _ = self.helper('--front', 'Google Chrome', f'ATTICUS FULL {self.tag}')
+        out, _ = self.helper('--front', 'Google Chrome', f'JOEYLISTENS FULL {self.tag}')
         path = next((line.rsplit(': ', 1)[1].strip() for line in out.splitlines() if line.startswith('Screen ') and line.strip().endswith('.jpg')), None)
         self.assertTrue(path and Path(path).exists(), out)
         mx, my = self.picture(MARK[0] + MARK[2] / 2, MARK[1] + MARK[2] / 2, self.seen['full'])

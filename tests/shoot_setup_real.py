@@ -66,7 +66,7 @@ ROWS = ['Accessibility', 'Microphone', 'Speech Recognition', 'Screen & System Au
 ANSWERS = ['Open System Settings', 'Allow', 'OK']   # what a person clicks on macOS's own box to go on
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'real app and real System Settings: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'real app and real System Settings: VM only')
 class RealSetup(unittest.TestCase):
     def drive(self, *args):
         run = subprocess.run([str(self.tool), *map(str, args)], capture_output=True, text=True, timeout=30)
@@ -138,24 +138,24 @@ class RealSetup(unittest.TestCase):
     def test_his_order(self):
         self.out = ROOT / 'test-artifacts' / 'setup-real'; shutil.rmtree(self.out, ignore_errors=True); self.out.mkdir(parents=True)
         self.lines, self.states = [], []
-        ident = f'local.atticus.perm2.{os.getpid()}'
+        ident = f'local.joeylistens.perm2.{os.getpid()}'
         with tempfile.TemporaryDirectory() as tmp:
             tmp = Path(tmp)
             self.tool = tmp / 'drive'; (tmp / 'drive.swift').write_text(DRIVE)
             self.assertEqual(subprocess.run(['swiftc', str(tmp / 'drive.swift'), '-o', str(self.tool)]).returncode, 0)
             print('runner', self.drive('trusted'), 'macOS', subprocess.run(['sw_vers', '-productVersion'], capture_output=True, text=True).stdout.strip(),
                   'displays', len([w for w in self.windows() if w['owner'] == 'Window Server' and w['name'] == 'Menubar']), flush=True)
-            app = tmp / 'Atticus.app' / 'Contents'
+            app = tmp / 'JoeyListens.app' / 'Contents'
             (app / 'MacOS').mkdir(parents=True); (app / 'Resources' / 'ui').mkdir(parents=True)
-            shutil.copy(ROOT / 'atticus.py', app / 'Resources')
+            shutil.copy(ROOT / 'joeylistens.py', app / 'Resources')
             for f in list((ROOT / 'ui').glob('*.html')) + list((ROOT / 'ui').glob('*.js')) + list((ROOT / 'ui').glob('*.css')): shutil.copy(f, app / 'Resources' / 'ui')
             shutil.copy(ROOT / 'ui/AppIcon.icns', app / 'Resources')
             (app / 'Info.plist').write_bytes(plistlib.dumps({
-                'CFBundleIdentifier': ident, 'CFBundleName': 'Atticus', 'CFBundleExecutable': 'Atticus', 'CFBundlePackageType': 'APPL',
+                'CFBundleIdentifier': ident, 'CFBundleName': 'JoeyListens', 'CFBundleExecutable': 'JoeyListens', 'CFBundlePackageType': 'APPL',
                 'CFBundleIconFile': 'AppIcon', 'LSUIElement': True, 'CFBundleShortVersionString': '0.0.1', 'CFBundleVersion': '1',
-                'NSMicrophoneUsageDescription': 'Atticus listens when you use its shortcut.', 'NSSpeechRecognitionUsageDescription': 'Atticus turns your words into text.'}))
+                'NSMicrophoneUsageDescription': 'JoeyListens listens when you use its shortcut.', 'NSSpeechRecognitionUsageDescription': 'JoeyListens turns your words into text.'}))
             t = time.time()
-            built = subprocess.run(['swiftc', '-target', f"{os.uname().machine}-apple-macos26.0", str(ROOT / 'Atticus.swift'), '-o', str(app / 'MacOS' / 'Atticus')], capture_output=True, text=True)
+            built = subprocess.run(['swiftc', '-target', f"{os.uname().machine}-apple-macos26.0", str(ROOT / 'JoeyListens.swift'), '-o', str(app / 'MacOS' / 'JoeyListens')], capture_output=True, text=True)
             self.assertEqual(built.returncode, 0, built.stderr[-3000:])
             print(f'built in {time.time() - t:.0f} s', flush=True)
             subprocess.run(['codesign', '-s', '-', '--force', str(app.parent)], capture_output=True)
@@ -163,12 +163,12 @@ class RealSetup(unittest.TestCase):
             subprocess.run(['killall', 'System Settings'], capture_output=True)
             data = tmp / 'data'; data.mkdir(); log = tmp / 'app.err'; log.touch()
             (data / 'settings.json').write_text('{"hideWhenSharing": false}')   # else setup and the helper are left out of the shots
-            opened = subprocess.Popen(['open', '-W', '-n', '--env', f'ATTICUS_DIR={data}', '--stdout', str(log), '--stderr', str(log), str(app.parent)])
+            opened = subprocess.Popen(['open', '-W', '-n', '--env', f'JOEYLISTENS_DIR={data}', '--stdout', str(log), '--stderr', str(log), str(app.parent)])
             try:
                 deadline = time.time() + 40
                 self.pid = None
                 while time.time() < deadline and not self.pid:
-                    found = subprocess.run(['pgrep', '-f', str(app / 'MacOS' / 'Atticus')], capture_output=True, text=True).stdout.split()
+                    found = subprocess.run(['pgrep', '-f', str(app / 'MacOS' / 'JoeyListens')], capture_output=True, text=True).stdout.split()
                     self.pid = int(found[0]) if found else None; time.sleep(0.5)
                 self.assertTrue(self.pid, 'app did not start')
                 while time.time() < deadline and not self.setup_window(): time.sleep(0.5)
@@ -200,7 +200,7 @@ class RealSetup(unittest.TestCase):
                 asked = {k: subprocess.run(['defaults', 'read', ident, k], capture_output=True, text=True).stdout.strip() or 'unset' for k in ('askedAX', 'askedScreen')}
                 print(f'prefs at end: {asked}', flush=True)
             finally:
-                subprocess.run(['pkill', '-f', str(app / 'MacOS' / 'Atticus')], capture_output=True)
+                subprocess.run(['pkill', '-f', str(app / 'MacOS' / 'JoeyListens')], capture_output=True)
                 try: opened.wait(timeout=10)
                 except subprocess.TimeoutExpired: opened.kill()
                 subprocess.run(['killall', 'System Settings'], capture_output=True)
@@ -215,7 +215,7 @@ class RealSetup(unittest.TestCase):
             if s['label'].endswith(('answered', 'settled')) and row in ('Accessibility', 'Screen & System Audio Recording') and s['order'] != 'no Settings window':
                 self.assertTrue(s['helper'], f"{s['label']}: Settings up without the icon to drag")
             if s['label'].endswith(('answered', 'settled')) and row in ('Microphone', 'Speech Recognition'):
-                self.assertEqual(s['front'], 'Atticus', f"{s['label']}: {s['front']} came forward")
+                self.assertEqual(s['front'], 'JoeyListens', f"{s['label']}: {s['front']} came forward")
                 self.assertNotEqual(s['order'], 'Settings in front', s['label'])
 
 

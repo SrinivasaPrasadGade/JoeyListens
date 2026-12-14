@@ -1,7 +1,7 @@
 """The answer box over real backdrops, VM only (opt-in, not discovered: run this module by name).
 
 run.sh <repo> tests.shoot_boxlook  → measured glass colors, then PNGs printed as base64 (the runner copies nothing back).
-The box is the app's own glass (sliced from Atticus.swift) with the real ui.html on top.
+The box is the app's own glass (sliced from JoeyListens.swift) with the real ui.html on top.
 """
 import base64
 import json
@@ -104,7 +104,7 @@ SCENES += [('picker-light', 'light', PICK, CHECK_PICK), ('picker-dark', 'dark', 
 
 
 def fixture():
-    source = (ROOT / 'Atticus.swift').read_text()
+    source = (ROOT / 'JoeyListens.swift').read_text()
     start = source.index('        let bg = NSView(frame: web.frame)')
     glass = source[start:source.index('bg.addSubview(tint)', start)] + 'bg.addSubview(tint)'
     found = re.search(r'alpha:([\d.]+)\)\.cgColor', glass)   # One-Bit: the paper tint is opaque white, no alpha to vary

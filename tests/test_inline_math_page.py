@@ -66,7 +66,7 @@ return results;
 '''
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'VM WebKit only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'VM WebKit only')
 class InlineMathPageTests(unittest.TestCase):
     def test_inline_math_clears_neighboring_lines_on_all_surfaces(self):
         orbs=(ROOT/'ui/orbs.js').read_text()

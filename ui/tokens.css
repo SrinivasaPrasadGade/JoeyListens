@@ -1,4 +1,4 @@
-/* One-Bit Desktop: every colour in ui/*.html. Atticus.swift's loadPage puts this file at each page's TOKENS marker (with
+/* One-Bit Desktop: every colour in ui/*.html. JoeyListens.swift's loadPage puts this file at each page's TOKENS marker (with
    VT323 as an inline @font-face before it); a raw colour in a page fails tests/test_design_ratchet.py.
    Three inks only: ink #000, paper #fff, quiet #555 (7.5:1 on paper). State is said with shape, pattern and line weight,
    never with colour, blur or glow. Token NAMES are kept from the old palette so every page still works; only values change.

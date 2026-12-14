@@ -1,13 +1,13 @@
 <!doctype html>
 <html><head><meta charset="utf-8">
-<!-- Atticus first-run window, eleven steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, show me how, Meeting Copilot, improve, tip and all set.
-     Atticus.swift loads this (orbs.js goes in place of the marker), calls ob.set({...}) every second with which permissions are on, mirrors the box's
+<!-- JoeyListens first-run window, eleven steps: welcome, AI, Mac access, try it (a first task), work model (Claude plans only), dictation, show me how, Meeting Copilot, improve, tip and all set.
+     JoeyListens.swift loads this (orbs.js goes in place of the marker), calls ob.set({...}) every second with which permissions are on, mirrors the box's
      calls into ob.app(call, arg), and gets {do:'grant', id} / {do:'provider', ...} / {do:'task', task, outcome} / {do:'done'} back. -->
 <style>
 /*TOKENS*/
   :root {
     --card: rgba(var(--white-rgb),.62); --green: rgb(var(--green-traffic-rgb));
-    /* motion: the same tokens in every page and in Atticus.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
+    /* motion: the same tokens in every page and in JoeyListens.swift's Motion (Plip's ease and Island spring, MIT, licenses/Plip.txt) */
     --t-fast: 120ms; --t-base: 200ms; --t-slow: 280ms; --ease: cubic-bezier(.32,.72,0,1);
     --spring: linear(0, .057, .184, .334, .48, .61, .717, .801, .865, .912, .946, .969, .984, .993, .999, 1.002, 1);
   }
@@ -134,7 +134,7 @@
   .mc .eg { margin-top: 4px; padding-top: 10px; box-shadow: inset 0 .5px 0 var(--line); font-size: 18px; line-height: 1.45; color: var(--fg2); }
   .mc .eg { flex: 1; display: flex; flex-direction: column; }
   .mc .eg em { display: block; margin-top: 4px; font-style: normal; color: var(--fg3); }
-  /* the drawing as Atticus inks it on screen: red 3 pt round strokes at .85, names in Noteworthy */
+  /* the drawing as JoeyListens inks it on screen: red 3 pt round strokes at .85, names in Noteworthy */
   .mc .eg svg { display: block; height: 80px; margin: auto auto 0; padding-top: 10px; pointer-events: none; overflow: visible;
     fill: none; stroke: rgb(var(--red-rgb)); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; stroke-opacity: .85; }
   .mc .eg svg text { stroke: none; fill: var(--fg); font: 700 16px Noteworthy, "Marker Felt", var(--font); text-anchor: middle; dominant-baseline: central; }
@@ -169,7 +169,7 @@
   #tryask .check { width: 20px; height: 20px; } #tryask.ok .check { display: block; } #try .stage { margin-top: 18px; }
   #dictate-say { margin: 24px 0 0; max-width: 420px; text-wrap: balance; }
 
-  /* show me how: one held ask on a small screen, built from Atticus's own parts at their real sizes, scaled to fit (--s): the shortcut
+  /* show me how: one held ask on a small screen, built from JoeyListens's own parts at their real sizes, scaled to fit (--s): the shortcut
      keys, the box in its corner (ui.html's card on the native glass tint), and TalkPen's fading trail around a photo the mouse circles.
      The photo is a photo, so it looks the same in light and dark. The script below draws each moment of the loop; Reduce Motion holds its last frame */
   .demo { position: relative; width: 480px; max-width: 100%; aspect-ratio: 640 / 300; margin-top: 22px; flex: none; text-align: left; border-radius: 12px;
@@ -358,13 +358,13 @@
   #live.listen #live-title, #live.done #live-title, #live.error #live-title { color: var(--ink); }
 </style></head>
 <body>
-<div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Meet Atticus</span></div>
+<div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Meet JoeyListens</span></div>
 <nav id="dots" aria-label="Setup steps"></nav>
 <button id="skip">Skip Setup</button>
 
 <section class="page" id="welcome">
   <div id="orbwrap" class="r"><canvas id="orb"></canvas></div>
-  <h1 class="r">Meet Atticus</h1>
+  <h1 class="r">Meet JoeyListens</h1>
   <p class="sub r" id="welcome-talk">Hold the shortcut, speak, release to send.</p>
   <div class="keys r" id="welkeys"><div class="key">⌃</div><div class="key">⌥</div><div class="key wide">Space</div></div>
   <button class="btn r" id="start">Get Started</button>
@@ -399,7 +399,7 @@
 
 <section class="page" id="perms">
   <h2 class="r">Set up Mac access</h2>
-  <p class="sub r">Allow Atticus to hear you, see your screen and control your Mac.</p>
+  <p class="sub r">Allow JoeyListens to hear you, see your screen and control your Mac.</p>
   <div class="list r" id="list"></div>
   <div class="note r" id="perms-note">Still says Allow after you switched it on? Click Allow again.</div>
   <div id="perms-done" class="r">Mac access is ready.</div>
@@ -420,7 +420,7 @@
 
 <section class="page" id="model">
   <h2 class="r" id="model-h">Pick a work model</h2>
-  <p class="sub r">Atticus uses it for bigger asks.</p>
+  <p class="sub r">JoeyListens uses it for bigger asks.</p>
   <p class="note anytime r">You can change this anytime.</p>
   <div class="says r"><span>Asked</span><i>“Teach me the Pythagorean theorem.”</i></div>
   <div class="mcards r" role="radiogroup" aria-labelledby="model-h">
@@ -501,7 +501,7 @@
 
 <section class="page" id="meeting">
   <h2 class="r">Meeting Copilot</h2>
-  <p class="sub r">On a call, press ⌘↩ and Atticus tells you what to say.</p>
+  <p class="sub r">On a call, press ⌘↩ and JoeyListens tells you what to say.</p>
   <div class="demo r" aria-hidden="true"><div class="scr">
     <div class="call"><i></i><i></i><i></i><span>Weekly sync</span>
       <div class="tiles"><div class="tile" style="--c:rgb(var(--teal-rgb))"><b>D</b><span>Dana</span></div><div class="tile" style="--c:rgb(var(--indigo-rgb))"><b>Y</b><span>You</span></div></div>
@@ -524,12 +524,12 @@
 
 <section class="page" id="improve">
   <div class="kicker r">Optional</div>
-  <h2 class="r">Help make Atticus better</h2>
-  <p class="sub r">When a task fails, Atticus can tell its maker what went wrong, so the next version gets it right.</p>
+  <h2 class="r">Help make JoeyListens better</h2>
+  <p class="sub r">When a task fails, JoeyListens can tell its maker what went wrong, so the next version gets it right.</p>
   <p class="note anytime r">You can change this anytime.</p>
   <div class="list r">
     <div class="row"><div class="ic" style="background:rgb(var(--blue-rgb))"><svg viewBox="0 0 24 24"><path d="M5 5h14v10H10l-5 4z"/></svg></div>
-      <div class="txt"><b>Only what failed</b><span>What you asked, the steps Atticus took, and why it didn’t work.</span></div></div>
+      <div class="txt"><b>Only what failed</b><span>What you asked, the steps JoeyListens took, and why it didn’t work.</span></div></div>
     <div class="row"><div class="ic" style="background:rgb(var(--green-rgb))"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></div>
       <div class="txt"><b>Anonymous</b><span>A random ID. Never your name, your screen, your files or passwords.</span></div></div>
     <div class="row"><div class="ic" style="background:rgb(var(--gray-56-rgb))"><svg viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.1A9.8 9.8 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-2.7 3.2M6.6 7.6A15 15 0 0 0 3 12s4 6 9 6a9 9 0 0 0 3.4-.7"/></svg></div>
@@ -539,8 +539,8 @@
 
 <section class="page" id="tip">
   <div id="tip-heart" class="r" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg></div>
-  <h2 class="r">Atticus is free and open source</h2>
-  <p class="sub r">A small tip helps keep Atticus free for everyone.</p>
+  <h2 class="r">JoeyListens is free and open source</h2>
+  <p class="sub r">A small tip helps keep JoeyListens free for everyone.</p>
   <div class="r" style="margin-top:26px"><button class="btn" id="kofi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>Leave a Tip</button></div>
 </section>
 
@@ -566,7 +566,7 @@
       <li class="idea right" style="--x:50%;--y:281px;--i:14;--c:rgb(var(--teal-rgb))"><span><b><svg viewBox="0 0 24 24"><path d="M4 7h15l-3-3M20 17H5l3 3"/></svg></b>“Convert this JPEG to PNG”</span></li>
     </ul>
   </div>
-  <h1 class="r">Go use Atticus. <span>Be great.</span></h1>
+  <h1 class="r">Go use JoeyListens. <span>Be great.</span></h1>
   <p class="sub r" id="done-sub">Hold the shortcut anywhere and try one.</p>
   <p class="done-note r" id="feedback-note"><button class="alt" id="feedback-link">Report feedback ↗</button></p>
 </section>
@@ -583,7 +583,7 @@
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let practice = null;
   let cur = '', orbWake = null, ahead = 0, arrivedReady = false, askedLocal = false, ideaTimer = 0, ideaAt = 0;
-  let planOK = false, planKnown = false, last = null, toggleMode = false, talkLabel = '⌃⌥Space', tried = false, doneNext = 'Start Using Atticus';
+  let planOK = false, planKnown = false, last = null, toggleMode = false, talkLabel = '⌃⌥Space', tried = false, doneNext = 'Start Using JoeyListens';
   const ready = id => id === 'perms' ? !!last && P.every(([k]) => last[k]) : id === 'ai' ? planOK : false;
   // The work model step: only where Settings shows its Work model row, and once the Claude plan works.
   let workModel = 'sonnet', routing = 'balanced';
@@ -668,7 +668,7 @@
     ['ax', 'Accessibility', 'Moves windows and clicks buttons for you.', 'rgb(var(--blue-rgb))', '<circle cx="12" cy="4.5" r="1.6"/><path d="M5 8.5l7 1.5 7-1.5M12 10v4.5M12 14.5l-3 6M12 14.5l3 6"/>'],
     ['mic', 'Microphone', 'Hears you while you hold the shortcut.', 'rgb(var(--orange-rgb))', '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>'],
     ['speech', 'Speech Recognition', 'Turns your words into text.', 'rgb(var(--gray-56-rgb))', '<path d="M4 10.5v3M8 7.5v9M12 4.5v15M16 7.5v9M20 10.5v3"/>'],
-    ['screen', 'Screen & System Audio Recording', 'Lets Atticus see your screen.', 'rgb(var(--purple-rgb))', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'],
+    ['screen', 'Screen & System Audio Recording', 'Lets JoeyListens see your screen.', 'rgb(var(--purple-rgb))', '<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>'],
     ['auto', 'System Events', 'Controls your apps for you.', 'rgb(var(--gray-39-rgb))', '<circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/>'],
   ];
   $('list').innerHTML = P.map(([id, name, why, color, svg]) => `
@@ -742,8 +742,8 @@
 
   // Try it: what stops a first ask, with the one click that fixes it.
   const paintBlock = () => {
-    const s = last || {}, b = !planOK ? ['Atticus needs an AI before it can answer.', 'Pick One', () => go('ai')]
-      : !s.ax ? ['Atticus can’t click or type for you yet.', 'Allow', 'ax'] : null;
+    const s = last || {}, b = !planOK ? ['JoeyListens needs an AI before it can answer.', 'Pick One', () => go('ai')]
+      : !s.ax ? ['JoeyListens can’t click or type for you yet.', 'Allow', 'ax'] : null;
     $('block').hidden = !b || !last;
     if (!b) return;
     if ($('block-text').textContent !== b[0]) $('block-fix').classList.remove('wait');   // a new blocker gets a fresh button
@@ -751,14 +751,14 @@
     if (!$('block-fix').classList.contains('wait')) $('block-fix').textContent = b[1];
     $('block-fix').onclick = typeof b[2] === 'function' ? b[2] : () => grant($('block-fix'), b[2]);
   };
-  // One first task to say (Plip tour.py's TASKS), and how each ask on this step went (its RESULTS), saved by Atticus.swift.
+  // One first task to say (Plip tour.py's TASKS), and how each ask on this step went (its RESULTS), saved by JoeyListens.swift.
   const task = 'explain'; let asking = false;
   const result = outcome => {   // done, failed or stopped: once per ask
     if (!asking) return;
     asking = false; post({ do: 'task', task, outcome });
     if (outcome === 'done') $('tryask').classList.add('ok');
   };
-  // The live line follows the box: Atticus.swift mirrors each of the box's calls here while setup is open.
+  // The live line follows the box: JoeyListens.swift mirrors each of the box's calls here while setup is open.
   let liveState = 'idle', liveSaid = '';
   const LIVE = { idle: () => 'Ready',
     listen: () => 'Listening…',
@@ -777,7 +777,7 @@
     const core = [['claude', 'AI provider'], ['ax', 'Accessibility'], ['mic', 'Microphone'], ['speech', 'Speech Recognition'], ['screen', 'Screen & System Audio Recording'], ['auto', 'System Events']], missing = core.filter(([id]) => !s[id]).map(([, name]) => name), voice = !!s.claude;
     $('done-title').textContent = !missing.length ? 'You’re all set' : voice ? 'AI is ready' : 'Setup isn’t finished yet'; $('done-status').className = missing.length ? 'warn' : '';
     $('done-sub').textContent = !missing.length ? (toggleMode ? 'Press' : 'Hold') + ' the shortcut anywhere.' : 'Still needed: ' + missing.join(', ') + '.';
-    doneNext = voice ? 'Start Using Atticus' : 'Finish Setup Later';
+    doneNext = voice ? 'Start Using JoeyListens' : 'Finish Setup Later';
   };
   const capsOf = label => { const m = label.match(/^((?:fn|[⌃⌥⇧⌘])*)(.*)$/); return (m[1].match(/fn|./g) || []).concat(m[2] ? [m[2]] : []); };
 
@@ -865,7 +865,7 @@
       if ('model' in p) workModel = p.model === 'opus' || p.model === 'haiku' && p.agentModel === 'opus' ? 'opus' : 'sonnet';   // as Settings shows it
       paintModel();
       const key = p.dictateHotkeyLabel;
-      const reason = !key ? 'Choose a dictation shortcut in Settings.' : p.dictateHotkeyTaken ? 'This shortcut is in use by another app.' : p.globeTaken ? 'Set the Globe key to Do Nothing in Keyboard Settings.' : p.paused ? 'Atticus is paused.' : last && !last.ax ? 'Allow Accessibility on the Mac access page.' : '';
+      const reason = !key ? 'Choose a dictation shortcut in Settings.' : p.dictateHotkeyTaken ? 'This shortcut is in use by another app.' : p.globeTaken ? 'Set the Globe key to Do Nothing in Keyboard Settings.' : p.paused ? 'JoeyListens is paused.' : last && !last.ax ? 'Allow Accessibility on the Mac access page.' : '';
       $('dictate-talk').textContent = reason || 'Hold the keys and say anything.';
       $('dictate-key').textContent = key || ''; $('dictate-say').hidden = !!reason;
       if ($('dictatekeys').textContent !== (key || '')) $('dictatekeys').replaceChildren(...capsOf(key || '').map(c => Object.assign(document.createElement('div'), { className: c.length > 3 ? 'key wide' : 'key', textContent: c })));
@@ -911,7 +911,7 @@
     from: [150, 268], around: [470, 204, 96, 70] };
   const demo = $('show').querySelector('.demo'), scr = demo.querySelector('.scr'), box = scr.querySelector('.box'), pen = scr.querySelector('.pen');
   const arrow = scr.querySelector('.cursor');
-  if (window.obCursor) {   // Atticus.swift hands over the system arrow
+  if (window.obCursor) {   // JoeyListens.swift hands over the system arrow
     const img = Object.assign(document.createElement('img'), { className: 'cursor', src: obCursor.src, width: obCursor.w, height: obCursor.h });
     img.dataset.x = obCursor.x; img.dataset.y = obCursor.y; arrow.replaceWith(img);
   }
@@ -1038,7 +1038,7 @@
     c.globalCompositeOperation = 'source-over';
     return o;
   };
-  // TalkPen.closedLoop: the gesture reader's circle (atticus.py CLOSE, MIN_LOOP_AREA, ROUND, SMOOTH), closed by the newest steady point
+  // TalkPen.closedLoop: the gesture reader's circle (joeylistens.py CLOSE, MIN_LOOP_AREA, ROUND, SMOOTH), closed by the newest steady point
   const CLOSE = 36, MIN_LOOP_AREA = 1600, ROUND = .55, SMOOTH = .1;
   const signedArea = p => p.reduce((a, q, i) => { const n = p[(i + 1) % p.length]; return a + q[0] * n[1] - n[0] * q[1]; }, 0) / 2;
   const perimeter = (p, closed) => p.slice(closed ? 0 : 1).reduce((a, q, i) => { const m = closed ? p[(i + 1) % p.length] : p[i]; return a + Math.hypot(m[0] - q[0], m[1] - q[1]); }, 0);

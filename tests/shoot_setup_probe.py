@@ -11,7 +11,7 @@ import time
 import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
-SOURCE = (ROOT / 'Atticus.swift').read_text()
+SOURCE = (ROOT / 'JoeyListens.swift').read_text()
 PRELUDE = r'''import Cocoa
 import AVFoundation
 setvbuf(stdout,nil,_IONBF,0)
@@ -58,7 +58,7 @@ for r in 1...ROUNDS {
   Step(name:"r\(r) first request Accessibility, Settings already open elsewhere",quit:false,pane:"Accessibility",delay:2,front:true,away:false,shot:"",listed:false),
   Step(name:"r\(r) Screen, Settings leaves the screen for a moment",quit:false,pane:"ScreenCapture",delay:0,front:true,away:true,shot:"",listed:false),
   Step(name:"r\(r) Accessibility, Settings leaves the screen for a moment",quit:false,pane:"Accessibility",delay:0,front:true,away:true,shot:s ? "helper-accessibility-back" : "",listed:false),
-  Step(name:"r\(r) Screen, Atticus already in the list",quit:false,pane:"ScreenCapture",delay:0,front:true,away:false,shot:s ? "helper-screen-listed" : "",listed:true)]
+  Step(name:"r\(r) Screen, JoeyListens already in the list",quit:false,pane:"ScreenCapture",delay:0,front:true,away:false,shot:s ? "helper-screen-listed" : "",listed:true)]
 }
 var failed:[String]=[]
 func snap(_ name:String){   // the whole screen: the helper over the real pane
@@ -69,8 +69,8 @@ func run(_ i:Int){
  let go={
   if s.front{NSApp.activate(ignoringOtherApps:true);fixture.makeKeyAndOrderFront(nil)}
   let open={_=NSWorkspace.shared.open(URL(string:pane+s.pane)!)}
-  if s.delay==0{open();help.show(drag:true,target:"Atticus",granted:{false})}
-  else{help.show(drag:true,target:"Atticus",granted:{false});after(s.delay,open)}
+  if s.delay==0{open();help.show(drag:true,target:"JoeyListens",granted:{false})}
+  else{help.show(drag:true,target:"JoeyListens",granted:{false});after(s.delay,open)}
   if s.away{after(1.5){settingsApp()?.hide()};after(2.5){settingsApp()?.unhide();settingsApp()?.activate()}}   // ⌘H, a Space or Stage Manager: gone, then back
   if s.listed{after(1.0){help.listed()}}
   if !s.shot.isEmpty{after(s.delay+(s.away ? 4.0 : 1.8)){snap(s.shot)}}
@@ -163,25 +163,25 @@ def answer(clicker, button):   # from the test, which may post clicks; the probe
 
 def bundle(tmp, name, ident, driver, extra=None):
     app = Path(tmp) / f'{name}.app' / 'Contents'
-    binary = app / 'MacOS' / 'Atticus'
+    binary = app / 'MacOS' / 'JoeyListens'
     binary.parent.mkdir(parents=True)
     (app / 'Resources').mkdir()
     shutil.copy(ROOT / 'ui/AppIcon.icns', app / 'Resources/AppIcon.icns')
-    (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable': 'Atticus', 'CFBundleIdentifier': ident, 'CFBundleName': 'Atticus',
+    (app / 'Info.plist').write_bytes(plistlib.dumps({'CFBundleExecutable': 'JoeyListens', 'CFBundleIdentifier': ident, 'CFBundleName': 'JoeyListens',
                                                      'CFBundleIconFile': 'AppIcon', **(extra or {})}))
     swift = Path(tmp) / f'{name}.swift'; swift.write_text(driver)
     built = subprocess.run(['swiftc', str(swift), '-o', str(binary)], capture_output=True, text=True)
     return binary, built
 
 
-@unittest.skipUnless(os.environ.get('ATTICUS_VM'), 'live System Settings: VM only')
+@unittest.skipUnless(os.environ.get('JOEYLISTENS_VM'), 'live System Settings: VM only')
 class SetupProbe(unittest.TestCase):
     def test_helper_against_real_settings(self):
-        help_source = SOURCE[SOURCE.index('final class PermissionIcon:'):SOURCE.index('// `Atticus --look')]
+        help_source = SOURCE[SOURCE.index('final class PermissionIcon:'):SOURCE.index('// `JoeyListens --look')]
         out = ROOT / 'test-artifacts' / 'setup-probe'; out.mkdir(parents=True, exist_ok=True)
         with tempfile.TemporaryDirectory() as tmp:
             driver = PRELUDE + help_source + HELPER.replace('ROUNDS', os.environ.get('PROBE_ROUNDS', '3')).replace('OUT+', f'"{out}"+')
-            binary, built = bundle(tmp, 'Helper', 'local.atticus.setup-probe', driver)
+            binary, built = bundle(tmp, 'Helper', 'local.joeylistens.setup-probe', driver)
             self.assertEqual(built.returncode, 0, built.stderr)
             run = subprocess.run([str(binary)], capture_output=True, text=True, timeout=260)
             subprocess.run(['killall', 'System Settings'], capture_output=True)
@@ -195,7 +195,7 @@ class SetupProbe(unittest.TestCase):
         after = 'enum Onboarding {\n' + SOURCE[line:SOURCE.index('\n', line) + 1] + '}\n' if line >= 0 else ''
         out = []
         with tempfile.TemporaryDirectory() as tmp:
-            binary, built = bundle(tmp, 'Focus', 'local.atticus.focus-probe', PRELUDE + after + FOCUS.replace('AFTER_POPUP', 'Onboarding.back(to: fixture)' if after else '()'))
+            binary, built = bundle(tmp, 'Focus', 'local.joeylistens.focus-probe', PRELUDE + after + FOCUS.replace('AFTER_POPUP', 'Onboarding.back(to: fixture)' if after else '()'))
             self.assertEqual(built.returncode, 0, built.stderr)
             for policy in ('accessory', 'regular'):
                 run = subprocess.run([str(binary), policy], capture_output=True, text=True, timeout=120)
@@ -216,7 +216,7 @@ class SetupProbe(unittest.TestCase):
             clicker = Path(tmp) / 'click'; (Path(tmp) / 'click.swift').write_text(CLICK)
             self.assertEqual(subprocess.run(['swiftc', str(Path(tmp) / 'click.swift'), '-o', str(clicker)]).returncode, 0)
             for variant, answered in (('without back(to:)', '()'), ('with back(to:)', 'Onboarding.back(to: asking)')):
-                ident = f'local.atticus.popup-probe.{os.getpid()}.{len(runs)}'   # never asked before: macOS can still show its popup
+                ident = f'local.joeylistens.popup-probe.{os.getpid()}.{len(runs)}'   # never asked before: macOS can still show its popup
                 tag = 'fixed' if runs else 'before'
                 binary, built = bundle(tmp, f'Popups{len(runs)}', ident, PRELUDE + back + POPUPS.replace('ANSWERED', answered), usage)
                 self.assertEqual(built.returncode, 0, built.stderr)
@@ -247,8 +247,8 @@ class SetupProbe(unittest.TestCase):
         before, fixed = runs['without back(to:)'], runs['with back(to:)']
         self.assertIn('POPUP Microphone answered ok=true status=authorized front=System Settings, settings in front', before)   # his bug, live
         self.assertNotIn('Settings fronted while asking: true', fixed)
-        self.assertIn('POPUP Microphone answered ok=true status=authorized front=Atticus, setup in front', fixed)
-        self.assertIn('POPUP Speech Recognition answered ok=false status=denied front=Atticus, setup in front', fixed)
+        self.assertIn('POPUP Microphone answered ok=true status=authorized front=JoeyListens, setup in front', fixed)
+        self.assertIn('POPUP Speech Recognition answered ok=false status=denied front=JoeyListens, setup in front', fixed)
 
 
 if __name__ == '__main__':

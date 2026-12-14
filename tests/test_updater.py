@@ -2,7 +2,7 @@ import os, re, subprocess, sys, tempfile, unittest
 from pathlib import Path
 
 ROOT = Path(__file__).parent.parent
-SCRIPT = re.search(r'let r = sh\(#"""\n(.*?)"""#\)', (ROOT / 'Atticus.swift').read_text(), re.S).group(1)
+SCRIPT = re.search(r'let r = sh\(#"""\n(.*?)"""#\)', (ROOT / 'JoeyListens.swift').read_text(), re.S).group(1)
 
 
 @unittest.skipUnless(sys.platform == 'darwin', 'the app runs this updater with macOS /bin/zsh')
@@ -31,8 +31,8 @@ class UpdaterTests(unittest.TestCase):
         return self.result.returncode
 
     def test_repeated_checks_do_not_start_overlapping_updates(self):
-        source = (ROOT / 'Atticus.swift').read_text()
-        updater = source.split('enum Updater {', 1)[1].split('// Opening Atticus again', 1)[0]
+        source = (ROOT / 'JoeyListens.swift').read_text()
+        updater = source.split('enum Updater {', 1)[1].split('// Opening JoeyListens again', 1)[0]
         self.assertIn('guard !checking else { done(); return }', updater)
         self.assertLess(updater.index('checking = true'), updater.index('status = "Checking…"'))
         self.assertIn('DispatchQueue.main.async {\n                checking = false', updater)
@@ -40,7 +40,7 @@ class UpdaterTests(unittest.TestCase):
     def build_source(self, security):
         source = self.root / 'build-source'; source.mkdir(); (source / 'ui').mkdir()
         (source / 'build.sh').write_text((ROOT / 'build.sh').read_text())
-        for name in ['Atticus.swift', 'atticus.py', 'ui/page.html', 'ui/page.js', 'ui/page.css', 'ui/AppIcon.icns']:
+        for name in ['JoeyListens.swift', 'joeylistens.py', 'ui/page.html', 'ui/page.js', 'ui/page.css', 'ui/AppIcon.icns']:
             (source / name).write_text('new app')
         (source / 'VERSION').write_text('1.6.1')
         commands = self.root / 'bin'; commands.mkdir()
@@ -53,14 +53,14 @@ class UpdaterTests(unittest.TestCase):
         return source, commands
 
     def run_build(self, source, commands):
-        return subprocess.run(['/bin/bash', str(source / 'build.sh')], env=dict(os.environ, HOME=str(self.root / 'home'), PATH=str(commands) + ':' + os.environ['PATH'], ATTICUS_NO_RESTART='1'), capture_output=True)
+        return subprocess.run(['/bin/bash', str(source / 'build.sh')], env=dict(os.environ, HOME=str(self.root / 'home'), PATH=str(commands) + ':' + os.environ['PATH'], JOEYLISTENS_NO_RESTART='1'), capture_output=True)
 
     def test_signing_key_never_needs_a_password_prompt(self):
         # codesign prompts for a key whose partition list lacks apple:, which only the keychain's password can add.
-        home = self.root / 'home'; kc = home / 'Library/Keychains/atticus-signing.keychain-db'; calls = home / 'security-calls'
+        home = self.root / 'home'; kc = home / 'Library/Keychains/joeylistens-signing.keychain-db'; calls = home / 'security-calls'
         source, commands = self.build_source(r'''echo "$*" >> "$HOME/security-calls"
 case $1 in
-  find-identity) case "$*" in *atticus-signing*) echo '1) OWN "Atticus Local Signing"';; *) echo '1) OLD "Atticus Local Signing"';; esac;;
+  find-identity) case "$*" in *joeylistens-signing*) echo '1) OWN "JoeyListens Local Signing"';; *) echo '1) OLD "JoeyListens Local Signing"';; esac;;
   dump-keychain) cat "$HOME/login-acl";;
   create-keychain) touch "$4";;
   list-keychains) [ "$3" = -s ] || echo '    "/fake/login.keychain-db"';;
@@ -75,21 +75,21 @@ esac''')
                 self.assertEqual(result.returncode, 0, result.stderr)
                 self.assertEqual((home / 'signed-with').read_text().strip(), expected)
                 log = calls.read_text()
-                self.assertEqual('set-key-partition-list -S apple-tool:,apple: -s -k atticus ' + str(kc) in log, created, log)
-                self.assertEqual(('unlock-keychain -p atticus ' + str(kc)) in log, expected == 'OWN', log)
+                self.assertEqual('set-key-partition-list -S apple-tool:,apple: -s -k joeylistens ' + str(kc) in log, created, log)
+                self.assertEqual(('unlock-keychain -p joeylistens ' + str(kc)) in log, expected == 'OWN', log)
                 self.assertEqual(('list-keychains -d user -s ' + str(kc) + ' /fake/login.keychain-db') in log, expected == 'OWN', log)
 
     def test_build_failure_steps_keep_entire_installed_app(self):
-        home = self.root / 'home'; app = home / 'Applications/Atticus.app/Contents'
+        home = self.root / 'home'; app = home / 'Applications/JoeyListens.app/Contents'
         (app / 'MacOS').mkdir(parents=True); (app / 'Resources').mkdir()
-        for name in ['Info.plist', 'MacOS/Atticus', 'Resources/atticus.py']:
+        for name in ['Info.plist', 'MacOS/JoeyListens', 'Resources/joeylistens.py']:
             (app / name).write_text('old app')
-        source, commands = self.build_source('echo 1\\) ABC Atticus Local Signing')
+        source, commands = self.build_source('echo 1\\) ABC JoeyListens Local Signing')
         for command, code, script in [
             ('swiftc', 61, 'exit 1'),
             ('cp', 64, 'exit 1'),
             ('codesign', 62, 'exit 1'),
-            ('mv', 63, '[ "$1" != "$HOME/Applications/Atticus.app" ] || exit 1; exec /bin/mv "$@"'),
+            ('mv', 63, '[ "$1" != "$HOME/Applications/JoeyListens.app" ] || exit 1; exec /bin/mv "$@"'),
         ]:
             with self.subTest(command=command):
                 path = commands / command
@@ -98,14 +98,14 @@ esac''')
                 result = self.run_build(source, commands)
                 self.assertEqual(result.returncode, code, result.stderr)
                 self.assertIn(b'intentional-failure', result.stderr)
-                for name in ['Info.plist', 'MacOS/Atticus', 'Resources/atticus.py']:
+                for name in ['Info.plist', 'MacOS/JoeyListens', 'Resources/joeylistens.py']:
                     self.assertEqual((app / name).read_text(), 'old app', name + ' changed after failed ' + command)
                 if original is None: path.unlink()
                 else: path.write_text(original)
 
     def test_build_log_overwrites_and_only_fixed_steps_reach_telemetry(self):
         self.push()
-        log = self.root / 'home/.config/atticus/update-build.log'
+        log = self.root / 'home/.config/joeylistens/update-build.log'
         for code, step in [(60, 'prepare'), (61, 'compile'), (62, 'sign'), (63, 'install'), (64, 'package'), (1, 'unknown')]:
             (self.other / 'build.sh').write_text('#!/bin/sh\necho private-build-detail-' + str(code) + ' >&2\nexit ' + str(code) + '\n')
             self.git(self.other, 'commit', '-qam', 'failure'); self.git(self.other, 'push', '-q')
@@ -113,7 +113,7 @@ esac''')
             self.assertEqual(self.result.stdout.strip(), step)
             self.assertEqual(log.read_text(), 'private-build-detail-' + str(code) + '\n')
         from tests import run_swift
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         mapping = source[source.index('    static func failureStage('):source.index('    static func restartWhenIdle()')]
         swift = 'import Foundation\nenum Updater {\n' + mapping + '}\n' + r'''
 for step in ["prepare", "compile", "package", "sign", "install", "pending", "log"] {
@@ -127,20 +127,20 @@ print("private output stays local")
         self.assertIn('private output stays local', run_swift(self, swift))
 
     def test_pending_marker_failure_is_distinct_from_build_failure(self):
-        self.push(); (self.src / '.git/atticus-update-pending').mkdir()
+        self.push(); (self.src / '.git/joeylistens-update-pending').mkdir()
         self.assertEqual(self.run_update(), 6)
         self.assertEqual(self.result.stdout.strip(), 'pending')
         self.assertFalse((self.src / 'built').exists())
 
     def test_unwritable_log_is_reported_before_build(self):
-        self.push(); (self.root / 'home/.config/atticus/update-build.log').mkdir(parents=True)
+        self.push(); (self.root / 'home/.config/joeylistens/update-build.log').mkdir(parents=True)
         self.assertEqual(self.run_update(), 6)
         self.assertEqual(self.result.stdout.strip(), 'log')
         self.assertFalse((self.src / 'built').exists())
 
     def test_restart_waits_for_each_activity(self):
         from tests import run_swift
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         idle = source[source.index('    static func restartWhenIdle()'):source.index('    static func schedule()')]
         swift = """import Foundation
 final class Queue {
@@ -183,7 +183,7 @@ print("15 idle gates defer and resume")
 
     def test_launch_and_periodic_timers_respect_preference(self):
         from tests import run_swift
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         schedule = source[source.index('    static func schedule()'):source.index('\n}\n', source.index('    static func schedule()'))]
         swift = """import Foundation
 final class Queue {
@@ -214,13 +214,13 @@ print("launch and six-hour timers respect preference and Nix")
         self.assertIn('six-hour timers', run_swift(self, swift))
 
     def test_any_new_build_shows_updated_once_and_fresh_installs_never(self):
-        source = (ROOT / 'Atticus.swift').read_text()
+        source = (ROOT / 'JoeyListens.swift').read_text()
         notice = source[source.index('    static let commit ='):source.index('    static func check(')]
         swift = r'''import Foundation
 let env = ProcessInfo.processInfo.environment, state = URL(fileURLWithPath: env["STATE"]!)
 struct Bundle {
  static let main = Bundle()
- func object(forInfoDictionaryKey k: String) -> Any? { ["AtticusCommit": env["COMMIT"]!, "CFBundleShortVersionString": env["VERSION"]!][k] }
+ func object(forInfoDictionaryKey k: String) -> Any? { ["JoeyListensCommit": env["COMMIT"]!, "CFBundleShortVersionString": env["VERSION"]!][k] }
 }
 struct UserDefaults {
  static let standard = UserDefaults()
@@ -243,8 +243,8 @@ try! JSONSerialization.data(withJSONObject: UserDefaults.values).write(to: state
         self.assertEqual(built.returncode, 0, built.stderr)
 
         def launch(version, commit, opens=True, preview=False):
-            run_env = {k: v for k, v in os.environ.items() if k != 'ATTICUS_DIR'}
-            run_env.update(STATE=str(state), VERSION=version, COMMIT=commit, **({'ATTICUS_DIR': str(self.root)} if preview else {}))
+            run_env = {k: v for k, v in os.environ.items() if k != 'JOEYLISTENS_DIR'}
+            run_env.update(STATE=str(state), VERSION=version, COMMIT=commit, **({'JOEYLISTENS_DIR': str(self.root)} if preview else {}))
             out = subprocess.run([str(binary)] + (['open'] if opens else []), env=run_env, capture_output=True, text=True, check=True).stdout
             return out.strip().removeprefix('notice=') if opens else None
 

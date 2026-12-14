@@ -12,7 +12,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests import scratch_dir
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -28,12 +28,12 @@ OPEN = '[DRAW:3d {"move":[{"id":"door","to":[0,1.6,-0.6],"turn":[-60,0,0]}],"foc
 
 
 def layer(tag):
-    return json.loads(atticus.parse_draw(tag)['shapes'][0]['text'])
+    return json.loads(joeylistens.parse_draw(tag)['shapes'][0]['text'])
 
 
 class SceneTagTests(unittest.TestCase):
     def test_scene_tag_becomes_one_card_shape(self):
-        out = atticus.parse_draw(FAN)
+        out = joeylistens.parse_draw(FAN)
         self.assertEqual(out['screen'], 'card')
         self.assertEqual([s['kind'] for s in out['shapes']], ['scene3d'])
         scene = layer(FAN)
@@ -42,7 +42,7 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual(scene['arrows'][0]['kind'], 'thrust')
 
     def test_bad_parts_are_dropped_and_the_rest_kept(self):
-        scene = atticus.scene3d('3d {"parts":[{"shape":"teapot","size":[1]},{"shape":"box","size":[1,1]},'
+        scene = joeylistens.scene3d('3d {"parts":[{"shape":"teapot","size":[1]},{"shape":"box","size":[1,1]},'
                                 '{"shape":"box","size":[1,1,-1]},{"shape":"box","size":[1,1,1],"at":[1e9,0,0]},'
                                 '{"shape":"tube","size":[0.1],"path":[[0,0,0]]},{"shape":"sphere","size":[1],"color":"url(x)"},'
                                 '{"id":"x y","shape":"cone","size":[1,2],"label":"' + 'a' * 200 + '"}]}')
@@ -53,11 +53,11 @@ class SceneTagTests(unittest.TestCase):
 
     def test_nothing_drawable_or_not_json_is_no_tag(self):
         for body in ('3d {}', '3d {"parts":[{"shape":"teapot"}]}', '3d {not json}', '3d [1,2]', '3d {"x":' + '1' * 31000 + '}'):
-            self.assertIsNone(atticus.scene3d(body), body)
-        self.assertIsNone(atticus.parse_draw('[DRAW:3d {"parts":[]}]'))
+            self.assertIsNone(joeylistens.scene3d(body), body)
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:3d {"parts":[]}]'))
 
     def test_true_silhouettes_lathe_tapered_tube_and_groups(self):
-        scene = atticus.scene3d('3d {"parts":[{"id":"lv","shape":"lathe","size":[1],"profile":[[0,0],[1,1],[0.6,2]],"group":"heart"},'
+        scene = joeylistens.scene3d('3d {"parts":[{"id":"lv","shape":"lathe","size":[1],"profile":[[0,0],[1,1],[0.6,2]],"group":"heart"},'
                                 '{"shape":"lathe","size":[1],"profile":[[0,0],[1,1]]},{"shape":"lathe","size":[1],"profile":[[-1,0],[1,1],[1,2]]},'
                                 '{"id":"aorta","shape":"tube","size":[0.4],"radii":[0.5,0.3,0.2],"path":[[0,0,0],[1,2,0],[2,1,0]]},'
                                 '{"shape":"ellipsoid","size":[1,1.4,0.8]},{"shape":"capsule","size":[0.2,2]},{"shape":"torus","size":[1,0.1]}]}')
@@ -73,7 +73,7 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual(len(layer(tag)['parts']), 50)
 
     def test_blob_xray_paths_and_closing_steps(self):
-        scene = atticus.scene3d('3d {"parts":[{"id":"body","shape":"blob","size":[0.5],"balls":[[0,0,0,1,1.4,1],[1,0,0,0.8],[0,0,0,1],[1,2,3,0,1,1],"x"],"xray":true},'
+        scene = joeylistens.scene3d('3d {"parts":[{"id":"body","shape":"blob","size":[0.5],"balls":[[0,0,0,1,1.4,1],[1,0,0,0.8],[0,0,0,1],[1,2,3,0,1,1],"x"],"xray":true},'
                                 '{"shape":"blob","size":[0.5],"balls":[]},{"shape":"blob","size":[9],"balls":[[0,0,0,1]]}],'
                                 '"arrows":[{"path":[[0,1,0],[0.5,0,0.3],[0,-1,0]],"color":"navy","label":"Flow"},{"path":[[0,0,0],[1,1,1]]}]}')
         body, big = scene['parts']
@@ -83,41 +83,41 @@ class SceneTagTests(unittest.TestCase):
         self.assertEqual(scene['arrows'][0]['path'][1], [0.5, 0, 0.3])
         self.assertEqual((scene['arrows'][0]['from'], scene['arrows'][0]['to'], scene['arrows'][0]['color']), ([0, 1, 0], [0, -1, 0], '#3c5a7d'))
         self.assertNotIn('path', scene['arrows'][1])   # two points: from and to, as before
-        closing = atticus.scene3d('3d {"solid":["body","bad id"],"view":"Front","photo":"Heart","xray":["vc"]}')
+        closing = joeylistens.scene3d('3d {"solid":["body","bad id"],"view":"Front","photo":"Heart","xray":["vc"]}')
         self.assertEqual(closing, {'xray': ['vc'], 'solid': ['body'], 'view': 'front', 'photo': 'Heart'})
-        self.assertEqual(atticus.scene3d('3d {"solid":true}'), {'solid': True})
-        self.assertIsNone(atticus.scene3d('3d {"view":"sideways"}'))
+        self.assertEqual(joeylistens.scene3d('3d {"solid":true}'), {'solid': True})
+        self.assertIsNone(joeylistens.scene3d('3d {"view":"sideways"}'))
 
     def test_a_circle_on_the_model_names_the_parts_inside_it(self):   # 23:40 Dec 11: it described the wallpaper instead
         scene = {'title': 'Heart', 'parts': [{'label': 'Aorta', 'rect': [500, 100, 120, 200]}, {'label': 'Left ventricle', 'rect': [450, 300, 200, 200]},
                                              {'label': 'Vena cava', 'rect': [380, 80, 40, 220]}, {'label': 5, 'rect': [0, 0, 1, 1]}]}
-        circle = atticus.Gesture('circle', box=atticus.Rect(490, 120, 140, 150))
-        note = atticus.scene_note(scene, circle)
+        circle = joeylistens.Gesture('circle', box=joeylistens.Rect(490, 120, 140, 150))
+        note = joeylistens.scene_note(scene, circle)
         self.assertIn('"Heart"', note)
         self.assertIn('not in the picture', note)
         self.assertIn('over: Aorta', note)
         self.assertNotIn('Vena cava', note)
-        point = atticus.Gesture('point', spots=((550, 400),))
-        self.assertIn('over: Left ventricle', atticus.scene_note(scene, point))
-        away = atticus.scene_note(scene, atticus.Gesture('circle', box=atticus.Rect(1200, 700, 50, 50)))
+        point = joeylistens.Gesture('point', spots=((550, 400),))
+        self.assertIn('over: Left ventricle', joeylistens.scene_note(scene, point))
+        away = joeylistens.scene_note(scene, joeylistens.Gesture('circle', box=joeylistens.Rect(1200, 700, 50, 50)))
         self.assertIn('not on any of its named parts', away)
-        self.assertIn('Its named parts: Aorta, Left ventricle, Vena cava', atticus.scene_note(scene))   # asked without a gesture
-        self.assertEqual(atticus.scene_note(None, circle), '')
-        self.assertEqual(atticus.scene_note({'parts': 'x'}), '')
+        self.assertIn('Its named parts: Aorta, Left ventricle, Vena cava', joeylistens.scene_note(scene))   # asked without a gesture
+        self.assertEqual(joeylistens.scene_note(None, circle), '')
+        self.assertEqual(joeylistens.scene_note({'parts': 'x'}), '')
 
     def test_later_steps_move_and_hide_by_id(self):
         self.assertEqual(layer(OPEN), {'move': [{'id': 'door', 'to': [0, 1.6, -0.6], 'turn': [-60, 0, 0]}], 'focus': 'fan'})
         self.assertEqual(layer('[DRAW:3d {"hide":["door","bad id"]}]'), {'hide': ['door']})
 
     def test_streamed_answer_splits_scene_tags_with_their_sentences(self):
-        chunks, tags, arriving = atticus._drawing_parts(FAN + ' Air goes down. ' + OPEN + ' The door opens.', final=True)
+        chunks, tags, arriving = joeylistens._drawing_parts(FAN + ' Air goes down. ' + OPEN + ' The door opens.', final=True)
         self.assertEqual((tags, arriving), ([FAN, OPEN], False))
         self.assertEqual(chunks, ['', ' Air goes down. ', ' The door opens.'])
-        _, tags, arriving = atticus._drawing_parts(FAN[:200], final=False)   # half a scene is never drawn or spoken
+        _, tags, arriving = joeylistens._drawing_parts(FAN[:200], final=False)   # half a scene is never drawn or spoken
         self.assertEqual((tags, arriving), ([], True))
 
     def test_prompt_teaches_the_format_briefly(self):
-        line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
+        line = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:3d' in l)
         self.assertLess(len(line), 3000)   # sent with every ask: the built-ins, the code API and the steps in one line
         for must in ('"build"', 'never code', '"focus"', 'add(id, object, label)', 'never draw text', 'no document', 'onFrame(',
                      'Never say you show or drew something without its tag', '{"molecule":"CH4"}'):
@@ -125,7 +125,7 @@ class SceneTagTests(unittest.TestCase):
         self.assertNotIn('{{', line)   # the f-string's braces came out single
 
     def test_app_takes_the_shape_and_its_page(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('case "scene3d": return r.card != nil', swift)
         self.assertIn('file("scene3d.html")', swift)
         show = swift[swift.index('func showScene('):swift.index('func hideScene(')]
@@ -144,8 +144,8 @@ class SceneCodeTests(unittest.TestCase):
     """A model the AI writes in three.js: the tag carries it whole, its parts are named for a follow-up, failures come back."""
     def setUp(self):
         self.dir = scratch_dir(self)
-        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
-        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+        p = patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
 
     def test_code_is_passed_through_whole_with_its_newlines(self):
         got = layer(CODE)
@@ -155,47 +155,47 @@ class SceneCodeTests(unittest.TestCase):
         self.assertEqual(layer(PISTON)['focus'], 'piston')
 
     def test_too_much_code_is_dropped_with_a_reason(self):
-        big = '[DRAW:3d {"code":"' + 'x' * (atticus.SCENE_CODE_MAX + 10) + '"}]'
-        self.assertFalse((atticus.parse_draw(big) or {}).get('shapes'))
-        self.assertIn('split it over more steps', atticus.scene3d_why(big[6:-1]))
-        self.assertIn('not built in: draw it with "code"', atticus.scene3d_why('3d {"molecule":"C6H6"}'))
-        self.assertIn('not valid JSON', atticus.scene3d_why('3d {"code":"x}'))
+        big = '[DRAW:3d {"code":"' + 'x' * (joeylistens.SCENE_CODE_MAX + 10) + '"}]'
+        self.assertFalse((joeylistens.parse_draw(big) or {}).get('shapes'))
+        self.assertIn('split it over more steps', joeylistens.scene3d_why(big[6:-1]))
+        self.assertIn('not built in: draw it with "code"', joeylistens.scene3d_why('3d {"molecule":"C6H6"}'))
+        self.assertIn('not valid JSON', joeylistens.scene3d_why('3d {"code":"x}'))
 
     def test_brackets_and_quotes_inside_code_do_not_end_the_tag(self):
         text = CODE + ' The block holds it. ' + PISTON + ' The piston moves.'
-        chunks, tags, arriving = atticus._drawing_parts(text, final=True)
+        chunks, tags, arriving = joeylistens._drawing_parts(text, final=True)
         self.assertEqual(tags, [CODE, PISTON])
         self.assertEqual(chunks, ['', ' The block holds it. ', ' The piston moves.'])
-        self.assertEqual(atticus._draw_end(CODE[:-30]), None)   # still inside the code: wait
-        self.assertEqual(atticus._draw_end('[DRAW:3d {"code":"a[0]]]"}] x'), len('[DRAW:3d {"code":"a[0]]]"}]'))
+        self.assertEqual(joeylistens._draw_end(CODE[:-30]), None)   # still inside the code: wait
+        self.assertEqual(joeylistens._draw_end('[DRAW:3d {"code":"a[0]]]"}] x'), len('[DRAW:3d {"code":"a[0]]]"}]'))
 
     def test_a_backtick_in_code_does_not_swallow_the_answer(self):
         tag = '[DRAW:3d {"code":"const s = `x`; add(\'a\', m, \'A\');"}]'
-        chunks, tags, _ = atticus._drawing_parts(tag + ' It is `here`. ' + PISTON + ' After.', final=True)
+        chunks, tags, _ = joeylistens._drawing_parts(tag + ' It is `here`. ' + PISTON + ' After.', final=True)
         self.assertEqual(tags, [tag, PISTON])
         self.assertEqual(chunks[-1], ' After.')
 
     def test_the_next_prompt_names_the_code_parts_and_what_failed(self):
-        atticus.InlineDrawing().feed(CODE + ' One. ' + PISTON + ' Two. [DRAW:3d {"molecule":"C6H6"}] Three.', final=True)
-        note = atticus.card_note()
+        joeylistens.InlineDrawing().feed(CODE + ' One. ' + PISTON + ' Two. [DRAW:3d {"molecule":"C6H6"}] Three.', final=True)
+        note = joeylistens.card_note()
         self.assertIn('block (Cylinder block)', note)
         self.assertIn('piston (Piston)', note)
         self.assertIn('THESE DID NOT DRAW', note)
         self.assertIn('C6H6', note)
-        (self.dir / atticus.CARD_ERRORS).write_text(json.dumps([{'error': 'ReferenceError: foo is not defined', 'code': 'foo()', 'time': time.time()}]))
-        self.assertIn('ReferenceError: foo is not defined', atticus.card_note())
-        self.assertEqual(atticus.code_parts('add(\'a\', new THREE.Mesh(g, m), \'Rod, bent\'); add(\'b\', grp); add("c", f(1, [2, 3]), "Cog")'),
+        (self.dir / joeylistens.CARD_ERRORS).write_text(json.dumps([{'error': 'ReferenceError: foo is not defined', 'code': 'foo()', 'time': time.time()}]))
+        self.assertIn('ReferenceError: foo is not defined', joeylistens.card_note())
+        self.assertEqual(joeylistens.code_parts('add(\'a\', new THREE.Mesh(g, m), \'Rod, bent\'); add(\'b\', grp); add("c", f(1, [2, 3]), "Cog")'),
                          [('a', 'Rod, bent'), ('b', ''), ('c', 'Cog')])
 
     def test_a_dropped_follow_up_keeps_the_last_card(self):
-        atticus.InlineDrawing().feed(CODE + ' One.', final=True)
-        atticus.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"molecule":"C6H6"}] Nothing drew.', final=True)
+        joeylistens.InlineDrawing().feed(CODE + ' One.', final=True)
+        joeylistens.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"molecule":"C6H6"}] Nothing drew.', final=True)
         stored = json.loads((self.dir / 'scene3d-last.json').read_text())
         self.assertEqual([l.get('title') for l in stored['layers']], ['Piston engine'])
 
     def test_after_a_clear_show_does_not_reach_back_to_the_old_figure(self):
-        atticus.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] One.', final=True)
-        inline = atticus.InlineDrawing()
+        joeylistens.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] One.', final=True)
+        inline = joeylistens.InlineDrawing()
         inline.feed('[DRAW:clear] [DRAW:3d {"molecule":"C6H6"}] One. [DRAW:3d {"show":["atoms"]}] Two.', final=True)
         self.assertNotIn('Heart', json.dumps(json.loads((self.dir / 'scene3d-last.json').read_text())['layers']))
 
@@ -204,32 +204,32 @@ class SceneAnswerTests(unittest.TestCase):
     """One answer's tags through InlineDrawing: the card size and a follow-up keeping the last scene."""
     def setUp(self):
         self.dir = scratch_dir(self)
-        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        p = patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
 
     def shapes(self, inline, tag):
-        with patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}):
+        with patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'}):
             return inline.shapes(tag)
 
     def test_a_3d_answer_gets_a_bigger_card_that_fits_the_screen(self):
-        inline = atticus.InlineDrawing(); self.shapes(inline, FAN)
+        inline = joeylistens.InlineDrawing(); self.shapes(inline, FAN)
         self.assertEqual(inline.card[2:], [960, 608])
-        sketch = atticus.InlineDrawing(); self.shapes(sketch, '[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
+        sketch = joeylistens.InlineDrawing(); self.shapes(sketch, '[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
         self.assertEqual(sketch.card[2:], [600, 380])
-        with patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 800, 600]]):
-            small = atticus.InlineDrawing(); self.shapes(small, FAN)
+        with patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 800, 600]]):
+            small = joeylistens.InlineDrawing(); self.shapes(small, FAN)
         self.assertLessEqual(small.card[2], 800 - 64)   # never past the screen
 
     def test_follow_up_keeps_the_last_scene_and_a_titled_one_starts_over(self):
-        first = atticus.InlineDrawing()
+        first = joeylistens.InlineDrawing()
         for tag in (FAN, OPEN): self.shapes(first, tag)
-        follow = atticus.InlineDrawing()
+        follow = joeylistens.InlineDrawing()
         nozzle = '[DRAW:3d {"parts":[{"id":"nozzle","shape":"cylinder","at":[-3,0,0],"size":[0.4,0.6]}]}]'
         got = json.loads(self.shapes(follow, nozzle)[0]['text'])
         self.assertEqual([l.get('title') for l in got['base']], ['Lift fan', None])   # the jet and its open door stay
         self.assertEqual(got['parts'][0]['id'], 'nozzle')
         later = json.loads(self.shapes(follow, '[DRAW:3d {"focus":"nozzle"}]')[0]['text'])
         self.assertNotIn('base', later)   # only an answer's first layer carries the earlier scene
-        fresh = atticus.InlineDrawing()
+        fresh = joeylistens.InlineDrawing()
         heart = '[DRAW:3d {"title":"Heart","parts":[{"shape":"sphere","size":[2]}]}]'
         self.assertNotIn('base', json.loads(self.shapes(fresh, heart)[0]['text']))
         stored = json.loads((self.dir / 'scene3d-last.json').read_text())
@@ -246,21 +246,21 @@ class SceneAnswerTests(unittest.TestCase):
             if 'rest_v1' in req.full_url: return Reply(json.dumps({'title': 'Mikoyan MiG-29', 'thumbnail': {'source': 'https://thumb.wikimedia.org/x/330px-mig.jpg?utm_source=en.wikipedia.org'}}).encode())
             return Reply(b'JPEGDATA', 'image/jpeg')
         tag = '[DRAW:3d {"title":"Jet","parts":[{"id":"f","shape":"sphere","size":[1]}],"photo":"MiG-29"}]'
-        with patch.object(atticus.urllib.request, 'urlopen', side_effect=urlopen):
-            got = json.loads(self.shapes(atticus.InlineDrawing(), tag)[0]['text'])
-            again = json.loads(self.shapes(atticus.InlineDrawing(), tag)[0]['text'])
+        with patch.object(joeylistens.urllib.request, 'urlopen', side_effect=urlopen):
+            got = json.loads(self.shapes(joeylistens.InlineDrawing(), tag)[0]['text'])
+            again = json.loads(self.shapes(joeylistens.InlineDrawing(), tag)[0]['text'])
         self.assertEqual(got['photo'], {'src': 'data:image/jpeg;base64,' + base64.b64encode(b'JPEGDATA').decode(), 'caption': 'Mikoyan MiG-29'})
         self.assertEqual(again['photo'], got['photo'])
         self.assertEqual(len(asked), 2)   # the second answer reads it from disk
         self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['layers'][0]['photo'], 'MiG-29')
-        with patch.object(atticus.urllib.request, 'urlopen', side_effect=OSError('offline')):
-            offline = json.loads(self.shapes(atticus.InlineDrawing(), tag.replace('MiG-29', 'Heart'))[0]['text'])
+        with patch.object(joeylistens.urllib.request, 'urlopen', side_effect=OSError('offline')):
+            offline = json.loads(self.shapes(joeylistens.InlineDrawing(), tag.replace('MiG-29', 'Heart'))[0]['text'])
         self.assertNotIn('photo', offline)   # no picture: the scene still draws
 
     def test_an_old_scene_is_not_continued(self):
-        self.shapes(atticus.InlineDrawing(), FAN)
-        with patch.object(atticus.time, 'time', return_value=time.time() + 601):
-            got = json.loads(self.shapes(atticus.InlineDrawing(), OPEN)[0]['text'])
+        self.shapes(joeylistens.InlineDrawing(), FAN)
+        with patch.object(joeylistens.time, 'time', return_value=time.time() + 601):
+            got = json.loads(self.shapes(joeylistens.InlineDrawing(), OPEN)[0]['text'])
         self.assertNotIn('base', got)
 
 
@@ -272,22 +272,22 @@ class FollowUpCardTests(unittest.TestCase):
     """Phase 3: a follow-up builds on the last answer's card with [DRAW:add]; [DRAW:clear] or a new subject starts over."""
     def setUp(self):
         self.dir = scratch_dir(self)
-        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
-        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+        p = patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
 
     def answer(self, text):
         """The last payload's steps for one whole streamed answer."""
-        events = atticus.InlineDrawing().feed(text, final=True)[1]
+        events = joeylistens.InlineDrawing().feed(text, final=True)[1]
         return events[-1][1]['steps'] if events else []
 
     def sketches(self, step):
         return [s['text'] for s in step['shapes'] if s['kind'] == 'svg']
 
     def test_add_and_clear_are_their_own_tags(self):
-        self.assertEqual(atticus.parse_draw('[DRAW:add]'), 'add')
-        self.assertEqual(atticus.parse_draw('[DRAW: add ]'), 'add')
-        self.assertIsNone(atticus.parse_draw('[DRAW:add 10,10]'))
-        self.assertEqual(atticus.parse_draw('[DRAW:clear]'), 'clear')
+        self.assertEqual(joeylistens.parse_draw('[DRAW:add]'), 'add')
+        self.assertEqual(joeylistens.parse_draw('[DRAW: add ]'), 'add')
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:add 10,10]'))
+        self.assertEqual(joeylistens.parse_draw('[DRAW:clear]'), 'clear')
 
     def test_a_sketch_follow_up_with_add_draws_on_the_last_card(self):
         self.answer(SKETCH + ' A bicycle has two wheels.')
@@ -324,22 +324,22 @@ class FollowUpCardTests(unittest.TestCase):
     def test_a_clear_with_nothing_after_it_takes_the_card_down(self):
         """20:40 Dec 12: "[DRAW:clear] I cleared it" sent the app nothing, five times; the piston engine stayed and was still saved."""
         self.answer(FAN + ' A lift fan.')
-        events = atticus.InlineDrawing().feed('[DRAW:clear] Okay, the board is clear.', final=True)[1]
+        events = joeylistens.InlineDrawing().feed('[DRAW:clear] Okay, the board is clear.', final=True)[1]
         self.assertEqual(events, [(None, {'clear': True})])
         self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['layers'], [])
-        self.assertEqual(atticus.card_note(), '')
-        inline, sent = atticus.InlineDrawing(), []
+        self.assertEqual(joeylistens.card_note(), '')
+        inline, sent = joeylistens.InlineDrawing(), []
         text = '[DRAW:clear] Okay, the board is clear. Is it gone?'
         for k in range(14, len(text) + 1, 5): sent += inline.feed(text[:k])[1]
         sent += inline.feed(text, final=True)[1]
         self.assertEqual(sent, [(None, {'clear': True})])   # once, as soon as it streams in
-        events = atticus.InlineDrawing().feed('[DRAW:clear] ' + FAN + ' A lift fan.', final=True)[1]
+        events = joeylistens.InlineDrawing().feed('[DRAW:clear] ' + FAN + ' A lift fan.', final=True)[1]
         self.assertEqual(events[0][1], {'clear': True}); self.assertIn('steps', events[-1][1])   # the old card goes, then the new one draws
         self.assertEqual(len(json.loads((self.dir / 'scene3d-last.json').read_text())['layers']), 1)   # the new card is kept
-        events = atticus.InlineDrawing().feed(SKETCH + ' A bicycle. [DRAW:clear] Never mind.', final=True)[1]
+        events = joeylistens.InlineDrawing().feed(SKETCH + ' A bicycle. [DRAW:clear] Never mind.', final=True)[1]
         self.assertEqual(events[0][1], {'clear': True})   # cleared at the end with nothing after: the sketch goes too
-        self.assertIn('[DRAW:clear]', (ROOT / 'atticus.py').read_text())
-        self.assertIn('j["clear"] as? Bool == true', (ROOT / 'Atticus.swift').read_text())   # the app takes it down
+        self.assertIn('[DRAW:clear]', (ROOT / 'joeylistens.py').read_text())
+        self.assertIn('j["clear"] as? Bool == true', (ROOT / 'JoeyListens.swift').read_text())   # the app takes it down
 
     def test_a_new_kind_of_card_forgets_the_other(self):
         self.answer(FAN + ' A lift fan.')
@@ -349,19 +349,19 @@ class FollowUpCardTests(unittest.TestCase):
         self.assertEqual(json.loads((self.dir / 'scene3d-last.json').read_text())['tags'], [])
 
     def test_the_next_prompt_says_what_the_card_holds(self):
-        self.assertEqual(atticus.card_note(), '')
+        self.assertEqual(joeylistens.card_note(), '')
         self.answer(FAN + ' A lift fan. ' + '[DRAW:3d {"hide":["wing"]}] No wing.')
-        note = atticus.card_note()
+        note = joeylistens.card_note()
         self.assertIn('3D "Lift fan"', note); self.assertIn('fan (Lift fan)', note); self.assertIn('door', note)
         self.assertNotIn('wing', note.partition('part ids:')[2].partition('.')[0])   # hidden parts aren't offered
         self.assertIn('[DRAW:add]', note); self.assertIn('[DRAW:clear]', note)
         self.answer(SKETCH + ' A bicycle.')
-        self.assertIn('a sketch "Bicycle" in 1 layer', atticus.card_note())
-        with patch.object(atticus.time, 'time', return_value=time.time() + 601):
-            self.assertEqual(atticus.card_note(), '')   # past 10 minutes the card is not offered
+        self.assertIn('a sketch "Bicycle" in 1 layer', joeylistens.card_note())
+        with patch.object(joeylistens.time, 'time', return_value=time.time() + 601):
+            self.assertEqual(joeylistens.card_note(), '')   # past 10 minutes the card is not offered
 
     def test_the_app_forgets_the_card_with_the_chat(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('"/scene3d-last.json"', swift)
         self.assertNotIn('removeItem(atPath: app.recent)', swift)
         self.assertEqual(swift.count('forgetChat()'), 5)   # the definition and the four ways a conversation ends
@@ -376,7 +376,7 @@ class BuiltinFigureTests(unittest.TestCase):
     """Built-in 3D figures (12:20 Dec 12: a hand-built heart was "a red bag", an sp3 carbon a flat star): exact parts
     by name, still drawn sentence by sentence through "show"."""
     def figure(self, data, active=None):
-        return atticus.scene3d('3d ' + json.dumps(data), active)
+        return joeylistens.scene3d('3d ' + json.dumps(data), active)
 
     def atoms(self, scene):
         return {p['id']: p['at'] for p in scene['parts'] if p['id'] == 'center' or p['id'].startswith('atom')}
@@ -438,8 +438,8 @@ class BuiltinFigureTests(unittest.TestCase):
         self.assertEqual(len([p for p in self.figure({'molecule': 'C2H2', 'show': ['pi']})['parts'] if p['id'].startswith('pi')]), 4)   # two π bonds
 
     def test_atom_and_dna(self):
-        self.assertEqual(atticus._shells(11), [2, 8, 1])
-        self.assertEqual(atticus._shells(26), [2, 8, 14, 2])
+        self.assertEqual(joeylistens._shells(11), [2, 8, 1])
+        self.assertEqual(joeylistens._shells(26), [2, 8, 14, 2])
         na = self.figure({'atom': 'sodium'})
         self.assertEqual(na['title'], 'Sodium atom')
         self.assertEqual(len([p for p in na['parts'] if p['id'].startswith('e')]), 11)
@@ -447,34 +447,34 @@ class BuiltinFigureTests(unittest.TestCase):
         self.assertEqual(len([p for p in dna['parts'] if p['id'].startswith('b')]), 16)
 
     def test_the_prompt_offers_the_built_ins(self):
-        line = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:3d' in l)
+        line = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:3d' in l)
         for word in ('"molecule":"CH4"', '"atom":"Na"', '"dna":10', '"show"'): self.assertIn(word, line)
         self.assertNotIn('"model":"heart"', line)   # an organ is the model's own three.js now, not a figure built from preset shapes
-        sketch = next(l for l in atticus.DRAWING.splitlines() if '[DRAW:sketch' in l)
+        sketch = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:sketch' in l)
         self.assertIn('never a redraw, a second picture', sketch)
-        self.assertIn('molecule or orbital is 3D', atticus.DRAWING)
+        self.assertIn('molecule or orbital is 3D', joeylistens.DRAWING)
 
 
 class CardNameTests(unittest.TestCase):
     def setUp(self):
         self.dir = scratch_dir(self)
-        p = patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
-        e = patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
+        p = patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]); p.start(); self.addCleanup(p.stop)
+        e = patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'}); e.start(); self.addCleanup(e.stop)
 
     def test_a_card_names_each_thing_once(self):   # 11:31 Dec 12: "Bond" four times and "H" four times
         text = ''.join(f'[DRAW:line 300,190 {x},{y} blue:Bond:card] ' for x, y in ((300, 60), (180, 290), (430, 290))) + 'Three bonds. [DRAW:circle 300,48 16 green fill:H:card] [DRAW:circle 168,300 16 green fill:H:card] Two hydrogens.'
-        steps = atticus.InlineDrawing().feed(text, final=True)[1][-1][1]['steps']
+        steps = joeylistens.InlineDrawing().feed(text, final=True)[1][-1][1]['steps']
         names = [s['text'] for step in steps for s in step['shapes'] if s['kind'] == 'label']
         self.assertEqual(names, ['Bond', 'H'])
         self.assertEqual(len([s for step in steps for s in step['shapes'] if s['kind'] in ('line', 'circle')]), 5)   # every mark stays
 
     def test_a_follow_up_hears_the_built_in_figure_and_the_sketch_itself(self):
-        atticus.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] The heart.', final=True)
-        note = atticus.card_note()
+        joeylistens.InlineDrawing().feed('[DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] The heart.', final=True)
+        note = joeylistens.card_note()
         self.assertIn('built-in {"model": "heart"}', note); self.assertIn('not shown yet: ', note); self.assertIn('aorta', note)
-        atticus.InlineDrawing().feed(SKETCH + ' A bicycle.', final=True)
-        self.assertIn('<circle cx="150" cy="250" r="60"/>', atticus.card_note())   # the frame the next strokes go in
-        steps = atticus.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] Back to the heart.', final=True)[1]
+        joeylistens.InlineDrawing().feed(SKETCH + ' A bicycle.', final=True)
+        self.assertIn('<circle cx="150" cy="250" r="60"/>', joeylistens.card_note())   # the frame the next strokes go in
+        steps = joeylistens.InlineDrawing().feed('[DRAW:add] [DRAW:3d {"title":"Heart","model":"heart","show":["chambers"]}] Back to the heart.', final=True)[1]
         self.assertTrue(steps)
 
 
@@ -517,7 +517,7 @@ NSApplication.shared.run()
 class ScenePageTests(unittest.TestCase):
     def test_sample_scene_renders_and_steps_build_on_it(self):
         page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
-        fan, door = (atticus.parse_draw(t)['shapes'][0]['text'] for t in (FAN, OPEN))
+        fan, door = (joeylistens.parse_draw(t)['shapes'][0]['text'] for t in (FAN, OPEN))
         nozzle = json.dumps({'base': [json.loads(fan)], 'parts': [{'id': 'nozzle', 'shape': 'cone', 'at': [-3, 0, 0], 'size': [0.4, 0.6], 'color': '#fed7aa'}]})
         script = 'scene3d.show(%s, false); await new Promise(r => setTimeout(r, 300));' % json.dumps([fan]) + r'''
 const c = document.querySelector('canvas'), gl = c.getContext('webgl2') || c.getContext('webgl');
@@ -670,7 +670,7 @@ return {{a, first, redraw, midway, b, next, back}};""")
 
     def test_the_built_in_heart_draws_every_part(self):
         page = (ROOT / 'ui/scene3d.html').read_text().replace('/*THREE*/', (ROOT / 'ui/vendor/three.min.js').read_text())
-        layers = [atticus.parse_draw('[DRAW:3d ' + json.dumps(l) + ']', {'model': 'heart'})['shapes'][0]['text']
+        layers = [joeylistens.parse_draw('[DRAW:3d ' + json.dumps(l) + ']', {'model': 'heart'})['shapes'][0]['text']
                   for l in ({'title': 'Heart', 'model': 'heart', 'show': ['chambers']}, {'show': ['vessels']}, {'show': ['flow', 'valves'], 'xray': ['outside']})]
         got = run_page(self, page, 'scene3d', 'const L = %s; for (let i = 1; i <= L.length; i++) scene3d.show(L.slice(0, i), false); scene3d.settle(); return {parts: scene3d.parts(), xray: scene3d.xray()};' % json.dumps(layers))
         self.assertEqual(len(got['parts']), 21)
@@ -740,52 +740,52 @@ class BesideTests(unittest.TestCase):
     DISPLAY = [0, 0, 1728, 1117]
 
     def test_tag_parses_to_a_subject_box(self):
-        self.assertEqual(atticus.parse_draw('[DRAW:beside 500,300 100,100]'), {'screen': None, 'beside': [100, 100, 400, 200], 'shapes': []})
-        self.assertEqual(atticus.parse_draw('[DRAW:beside 10,10 50,60:screen 2]')['screen'], 2)
-        self.assertIsNone(atticus.parse_draw('[DRAW:beside 10,10]'))
+        self.assertEqual(joeylistens.parse_draw('[DRAW:beside 500,300 100,100]'), {'screen': None, 'beside': [100, 100, 400, 200], 'shapes': []})
+        self.assertEqual(joeylistens.parse_draw('[DRAW:beside 10,10 50,60:screen 2]')['screen'], 2)
+        self.assertIsNone(joeylistens.parse_draw('[DRAW:beside 10,10]'))
 
     def test_picks_the_roomiest_side_and_never_covers_the_subject(self):
         for subject in ([40, 200, 500, 400], [1200, 200, 480, 400], [100, 60, 1500, 300], [100, 700, 1500, 380]):
-            card = atticus.beside_card(subject, self.DISPLAY, (600, 380))
+            card = joeylistens.beside_card(subject, self.DISPLAY, (600, 380))
             self.assertIsNotNone(card, subject)
             x, y, w, h = card; sx, sy, sw, sh = subject
             self.assertTrue(x + w <= sx or x >= sx + sw or y + h <= sy or y >= sy + sh, (subject, card))
             self.assertTrue(0 <= x and x + w <= 1728 and 40 <= y and y + h <= 1117, (subject, card))
-        self.assertEqual(atticus.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380))[0], 556)   # right of it
+        self.assertEqual(joeylistens.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380))[0], 556)   # right of it
 
     def test_shrinks_to_fit_or_gives_up(self):
-        w = atticus.beside_card([0, 0, 1100, 1117], self.DISPLAY, (960, 608))[2]
+        w = joeylistens.beside_card([0, 0, 1100, 1117], self.DISPLAY, (960, 608))[2]
         self.assertLess(w, 960); self.assertGreaterEqual(w, 960 * 0.6)
-        self.assertIsNone(atticus.beside_card([20, 50, 1690, 1050], self.DISPLAY, (600, 380)))   # full screen: usual spot
+        self.assertIsNone(joeylistens.beside_card([20, 50, 1690, 1050], self.DISPLAY, (600, 380)))   # full screen: usual spot
 
     def test_place_card_keeps_off_every_kept_area(self):
         subject, video = [40, 200, 500, 400], [560, 150, 600, 500]   # the photo, and a video right of it
-        card = atticus.place_card((600, 380), [subject, video], self.DISPLAY, subject=subject)
+        card = joeylistens.place_card((600, 380), [subject, video], self.DISPLAY, subject=subject)
         self.assertIsNotNone(card)
-        for kept in (subject, video): self.assertEqual(atticus._overlap(card, kept), 0, (card, kept))
+        for kept in (subject, video): self.assertEqual(joeylistens._overlap(card, kept), 0, (card, kept))
         self.assertGreaterEqual(card[2], 600 * 0.6)
 
     def test_place_card_with_no_subject_avoids_kept_areas_near_the_point(self):
         kept = [[0, 0, 1728, 600]]   # the top of the screen matters
-        card = atticus.place_card((600, 380), kept, self.DISPLAY, near=(864, 300))
-        self.assertEqual(atticus._overlap(card, kept[0]), 0)
-        self.assertIsNone(atticus.place_card((600, 380), [], [0, 0, 100, 100]))   # too small a display
+        card = joeylistens.place_card((600, 380), kept, self.DISPLAY, near=(864, 300))
+        self.assertEqual(joeylistens._overlap(card, kept[0]), 0)
+        self.assertIsNone(joeylistens.place_card((600, 380), [], [0, 0, 100, 100]))   # too small a display
 
     def test_beside_card_takes_extra_keep_out(self):
-        card = atticus.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380), keep_out=[[540, 0, 700, 1117]])
-        self.assertEqual(atticus._overlap(card, [540, 0, 700, 1117]), 0)
+        card = joeylistens.beside_card([40, 200, 500, 400], self.DISPLAY, (600, 380), keep_out=[[540, 0, 700, 1117]])
+        self.assertEqual(joeylistens._overlap(card, [540, 0, 700, 1117]), 0)
 
     def test_an_answer_places_its_card_beside_the_subject(self):
         root = scratch_dir(self)
         (root / 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': self.DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}}}))
-        with patch.dict(os.environ, {'ATTICUS_ASK': str(root), 'ATTICUS_SCREEN': 'Main'}), patch.object(atticus, 'DIR', str(root)):
-            inline = atticus.InlineDrawing()
+        with patch.dict(os.environ, {'JOEYLISTENS_ASK': str(root), 'JOEYLISTENS_SCREEN': 'Main'}), patch.object(joeylistens, 'DIR', str(root)):
+            inline = joeylistens.InlineDrawing()
             inline.shapes('[DRAW:beside 80,400 1080,1200]')   # pixels: 40,200 to 540,600 in points
             inline.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
             self.assertEqual(inline.card[:3], [556, 200, 600])
             payload = inline.payload([{'say': 'x', 'shapes': []}])
             self.assertEqual(payload['keepOut'], [[40.0, 200.0, 500.0, 400.0]])   # Swift keeps the steps box off the subject
-            plain = atticus.InlineDrawing()
+            plain = joeylistens.InlineDrawing()
             plain.shapes('[DRAW:sketch <svg viewBox="0 0 600 380"><circle cx="9" cy="9" r="5"/></svg>]')
             self.assertEqual(plain.card[0], (1728 - 600) / 2)   # no subject: the usual spot
 
@@ -793,15 +793,15 @@ class BesideTests(unittest.TestCase):
         root = scratch_dir(self)
         (root / 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': self.DISPLAY, 'pixels': [3456, 2234], 'name': 'Main'}},
                                                              'pointed': [40, 200, 500, 400]}))
-        with patch.dict(os.environ, {'ATTICUS_ASK': str(root), 'ATTICUS_SCREEN': 'Main'}), patch.object(atticus, 'DIR', str(root)):
-            inline = atticus.InlineDrawing()
+        with patch.dict(os.environ, {'JOEYLISTENS_ASK': str(root), 'JOEYLISTENS_SCREEN': 'Main'}), patch.object(joeylistens, 'DIR', str(root)):
+            inline = joeylistens.InlineDrawing()
             inline.shapes(FAN)   # a 3D answer that forgot [DRAW:beside]
             x, y, w, h = inline.card
             self.assertGreaterEqual(x, 540)   # right of the circled photo, not over it
             self.assertIn('keepOut', inline.payload([{'say': 'x', 'shapes': []}]))
 
     def test_swift_keeps_the_steps_box_off_the_subject_and_folds_the_notch(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('var keepOut: [[Double]]?', swift)
         self.assertIn('(r.keepOut ?? []).filter { $0.count == 4 }.map(Self.rect)', swift)
         self.assertIn('cardShown?(card != nil || r.teaching)', swift)
@@ -874,7 +874,7 @@ return {{free: scene3d.free(), parts: scene3d.parts(), names: scene3d.labels().f
         self.assertEqual(len(shots), 1)   # one picture, for the one titled step
         shot = shots[0]
         self.assertEqual(shot['title'], 'Piston engine')
-        self.assertEqual(shot['key'], atticus.scene_code_key(ENGINE_JS))   # the page and atticus.py name the step alike
+        self.assertEqual(shot['key'], joeylistens.scene_code_key(ENGINE_JS))   # the page and joeylistens.py name the step alike
         w, h, ch, rows = png_pixels(base64.b64decode(shot['shot'].split(',', 1)[1]))
         red = sum(1 for row in rows[::4] for i in range(0, len(row), ch * 4)
                   if abs(row[i] - 0xa8) < 18 and abs(row[i + 1] - 0x50) < 18 and abs(row[i + 2] - 0x3f) < 18)
@@ -884,7 +884,7 @@ return {{free: scene3d.free(), parts: scene3d.parts(), names: scene3d.labels().f
         box = "add('box', new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshStandardMaterial({color: 0x3366ff})), 'Box');"
         ball = "add('ball', new THREE.Mesh(new THREE.SphereGeometry(1, 32, 16), new THREE.MeshStandardMaterial({color: 0xff6633})), 'Ball');"
         first, later = json.dumps({'title': 'Toy', 'code': box}), json.dumps({'focus': 'box'})
-        redo = json.dumps({'redo': atticus.scene_code_key(box), 'code': ball})
+        redo = json.dumps({'redo': joeylistens.scene_code_key(box), 'code': ball})
         broken = json.dumps({'title': 'Broken', 'code': "add('x', 42, 'X');"})
         got = run_page(self, self.page(), 'scene3d', f"""
 scene3d.show([{json.dumps(first)}, {json.dumps(later)}], false); await scene3d.idle(); const before = scene3d.parts();
@@ -902,13 +902,13 @@ class SecondLookTests(unittest.TestCase):
     """A new model is written by Opus on its own (scene_build) while the answer talks; after the answer, a second look may fix it."""
     def setUp(self):
         self.dir = scratch_dir(self)
-        for p in (patch.object(atticus, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
-                  patch.object(atticus, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'ATTICUS_SCREEN': 'Main'})):
+        for p in (patch.object(joeylistens, 'draw_target', return_value={'pid': 1, 'windowID': '1', 'windowFrame': [0, 0, 800, 600]}),
+                  patch.object(joeylistens, 'screens', return_value=[['Main', 0, 0, 1728, 1117]]), patch.dict(os.environ, {'JOEYLISTENS_SCREEN': 'Main'})):
             p.start(); self.addCleanup(p.stop)
 
     def test_the_code_key_counts_like_javascript(self):
-        self.assertEqual(atticus.scene_code_key('abc'), '3:abc')
-        self.assertEqual(atticus.scene_code_key('🔥' + 'x' * 100), '102:🔥' + 'x' * 78)   # an emoji is two UTF-16 units, as in the page
+        self.assertEqual(joeylistens.scene_code_key('abc'), '3:abc')
+        self.assertEqual(joeylistens.scene_code_key('🔥' + 'x' * 100), '102:🔥' + 'x' * 78)   # an emoji is two UTF-16 units, as in the page
 
     def test_a_new_model_is_built_apart_and_its_explanation_waits_for_it(self):
         import threading
@@ -918,9 +918,9 @@ class SecondLookTests(unittest.TestCase):
         go, said = threading.Event(), []
         code = "add('lv', new THREE.Mesh(new THREE.SphereGeometry(1)), 'Left ventricle'); onFrame(t => {});"
         def build(title, b): go.wait(5); return code
-        with patch.object(atticus, 'scene_build', side_effect=build) as builder, patch.object(atticus, 'scene_fix_on', return_value=True), \
-             patch.object(atticus, 'start_scene_fix') as fix, patch.object(atticus, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
-            inline = atticus.InlineDrawing()
+        with patch.object(joeylistens, 'scene_build', side_effect=build) as builder, patch.object(joeylistens, 'scene_fix_on', return_value=True), \
+             patch.object(joeylistens, 'start_scene_fix') as fix, patch.object(joeylistens, 'say', side_effect=lambda k, v: said.append(json.loads(v))):
+            inline = joeylistens.InlineDrawing()
             text, events = inline.feed(reply)
             self.assertIn('It never rests.', text)   # the intro is spoken while it builds
             self.assertNotIn('left ventricle', text)   # what explains the model waits for it
@@ -931,51 +931,51 @@ class SecondLookTests(unittest.TestCase):
             builder.assert_called_once_with('Human heart', brief)
             self.assertEqual(len(said), 1)   # the built model goes up by itself
             shapes = [json.loads(s['text']) for s in said[0]['steps'][0]['shapes']]
-            self.assertEqual(shapes[1], {'redo': atticus.scene_code_key(brief), 'code': code})
+            self.assertEqual(shapes[1], {'redo': joeylistens.scene_code_key(brief), 'code': code})
             text, events = inline.feed(reply, final=True)
             self.assertIn('left ventricle', text)   # and now the explanation goes on
             self.assertEqual(len(events[-1][1]['steps']), 2)
             fix.assert_called_once_with('Human heart', code)   # the second look, after the answer, in its own process
-        self.assertIn('lv (Left ventricle)', atticus.card_note())   # a follow-up builds on the built model
+        self.assertIn('lv (Left ventricle)', joeylistens.card_note())   # a follow-up builds on the built model
 
     def test_a_model_that_could_not_be_built_says_so_and_the_answer_goes_on(self):
         tag = '[DRAW:3d {"title":"Brain","build":"a brain"}]'
-        with patch.object(atticus, 'scene_build', return_value=None), patch.object(atticus, 'say') as say:
-            inline = atticus.InlineDrawing()
+        with patch.object(joeylistens, 'scene_build', return_value=None), patch.object(joeylistens, 'say') as say:
+            inline = joeylistens.InlineDrawing()
             inline.feed(tag + ' The brain has two halves. [DRAW:3d {"focus":"cortex"}] The cortex folds.')
             inline.wait_build(5)
             shapes = [json.loads(s['text']) for s in json.loads(say.call_args[0][1])['steps'][0]['shapes']]
-            self.assertEqual(shapes[1], {'redo': atticus.scene_code_key('a brain'), 'failed': True})
+            self.assertEqual(shapes[1], {'redo': joeylistens.scene_code_key('a brain'), 'failed': True})
             self.assertIn('The cortex folds.', inline.feed(tag + ' The brain has two halves. [DRAW:3d {"focus":"cortex"}] The cortex folds.', final=True)[0])
-        self.assertIn('could not be built', atticus.card_note())
+        self.assertIn('could not be built', joeylistens.card_note())
 
     def test_only_a_titled_new_model_gets_a_builder(self):
-        self.assertNotIn('build', atticus.scene3d('3d {"build":"x"}') or {})   # a later step can't start a new model
-        self.assertEqual(atticus.scene3d('3d {"title":"T","build":"' + 'x ' * 4000 + '"}')['build'], ('x ' * 1500).strip()[:atticus.SCENE_BRIEF_MAX])
+        self.assertNotIn('build', joeylistens.scene3d('3d {"build":"x"}') or {})   # a later step can't start a new model
+        self.assertEqual(joeylistens.scene3d('3d {"title":"T","build":"' + 'x ' * 4000 + '"}')['build'], ('x ' * 1500).strip()[:joeylistens.SCENE_BRIEF_MAX])
 
     def test_the_second_look_runs_after_the_answer_and_leaves_its_fix_for_the_app(self):
         code = "add('box', new THREE.Mesh(new THREE.BoxGeometry(1,1,1)), 'Box');"
         fixed = code.replace('BoxGeometry(1,1,1)', 'BoxGeometry(2,1,1)')
-        with patch.object(atticus.subprocess, 'Popen') as popen:
-            atticus.start_scene_fix('Toy', code)
+        with patch.object(joeylistens.subprocess, 'Popen') as popen:
+            joeylistens.start_scene_fix('Toy', code)
         args = popen.call_args[0][0]
         self.assertEqual(args[2:4], ['--scene-fix', args[3]]); self.assertTrue(popen.call_args[1]['start_new_session'])
-        atticus.save_card([{'title': 'Toy', 'code': code}], [])
-        with patch.object(atticus, 'scene_built', return_value={'shot': '/x.png'}), patch.object(atticus, 'scene_fix', return_value=fixed):
-            atticus.scene_fix_job(args[3])
+        joeylistens.save_card([{'title': 'Toy', 'code': code}], [])
+        with patch.object(joeylistens, 'scene_built', return_value={'shot': '/x.png'}), patch.object(joeylistens, 'scene_fix', return_value=fixed):
+            joeylistens.scene_fix_job(args[3])
         self.assertFalse(os.path.exists(args[3]))
-        got = json.loads((self.dir / atticus.SCENE_FIX).read_text())
-        self.assertEqual((got['key'], got['code']), (atticus.scene_code_key(code), fixed))
-        self.assertEqual(atticus.last_card()['layers'][0]['code'], fixed)   # a follow-up builds on the fixed model
+        got = json.loads((self.dir / joeylistens.SCENE_FIX).read_text())
+        self.assertEqual((got['key'], got['code']), (joeylistens.scene_code_key(code), fixed))
+        self.assertEqual(joeylistens.last_card()['layers'][0]['code'], fixed)   # a follow-up builds on the fixed model
 
     def test_an_answer_that_claims_a_drawing_it_lacks_takes_the_old_card_down(self):   # 10:43 Dec 13: the eye answer left the heart up
-        atticus.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
-        inline = atticus.InlineDrawing(); inline.feed("Here's a 3D cutaway of the eye.", final=True)
+        joeylistens.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
+        inline = joeylistens.InlineDrawing(); inline.feed("Here's a 3D cutaway of the eye.", final=True)
         self.assertTrue(inline.claims_unshown("Here's a 3D cutaway of the eye."))
-        self.assertEqual(atticus.last_card()['layers'], [])
-        self.assertIn('had no drawing tag', atticus.card_note())
-        atticus.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
-        self.assertFalse(atticus.InlineDrawing().claims_unshown('The left ventricle has the thickest wall.'))   # a plain follow-up keeps it
+        self.assertEqual(joeylistens.last_card()['layers'], [])
+        self.assertIn('had no drawing tag', joeylistens.card_note())
+        joeylistens.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
+        self.assertFalse(joeylistens.InlineDrawing().claims_unshown('The left ventricle has the thickest wall.'))   # a plain follow-up keeps it
 
     def test_the_fix_call_sends_the_picture_and_reads_back_only_code(self):
         shot = self.dir / 'shot.png'; shot.write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 64)
@@ -987,26 +987,26 @@ class SecondLookTests(unittest.TestCase):
             def communicate(self, data, timeout=None):
                 sent['data'] = json.loads(data)
                 return json.dumps({'type': 'result', 'result': Fake.answer}) + '\n', ''
-        with patch.object(atticus, 'client', return_value='claude'), patch.object(atticus.subprocess, 'Popen', Fake):
+        with patch.object(joeylistens, 'client', return_value='claude'), patch.object(joeylistens.subprocess, 'Popen', Fake):
             Fake.answer = 'Here:\n```js\n' + code.replace('BoxGeometry(1,1,1)', 'BoxGeometry(2,1,1)') + '\n```'
-            self.assertIn('BoxGeometry(2,1,1)', atticus.scene_fix('Toy', code, shot=str(shot)))
+            self.assertIn('BoxGeometry(2,1,1)', joeylistens.scene_fix('Toy', code, shot=str(shot)))
             content = sent['data']['message']['content']
             self.assertEqual([c['type'] for c in content], ['image', 'text'])
             self.assertIn('--tools', sent['args']); self.assertEqual(sent['args'][sent['args'].index('--tools') + 1], '')   # it can only answer
             Fake.answer = 'OK'
-            self.assertIsNone(atticus.scene_fix('Toy', code, shot=str(shot)))   # right as it is
+            self.assertIsNone(joeylistens.scene_fix('Toy', code, shot=str(shot)))   # right as it is
             Fake.answer = '```js\nconst x = 1;\n```'
-            self.assertIsNone(atticus.scene_fix('Toy', code, shot=str(shot)))   # code that adds nothing is not a fix
+            self.assertIsNone(joeylistens.scene_fix('Toy', code, shot=str(shot)))   # code that adds nothing is not a fix
             Fake.answer = '```js\n' + code + '\n```'
-            self.assertIsNone(atticus.scene_fix('Toy', code, error='TypeError: x'))   # the same code again is not a fix
+            self.assertIsNone(joeylistens.scene_fix('Toy', code, error='TypeError: x'))   # the same code again is not a fix
             self.assertEqual([c['type'] for c in sent['data']['message']['content']], ['text'])   # an error needs no picture
 
     def test_the_app_writes_what_the_card_built(self):
-        swift = (ROOT / 'Atticus.swift').read_text()
+        swift = (ROOT / 'JoeyListens.swift').read_text()
         self.assertIn('body["kind"] as? String == "built"', swift)
         record = swift[swift.index('static func recordBuilt('):swift.index('func run(_ js: String)', swift.index('static func recordBuilt('))]
         self.assertIn('data:image/png;base64,', record)   # only a PNG is written
         self.assertIn('[0x89, 0x50, 0x4E, 0x47]', record)
-        self.assertIn('"/scene3d-built.json"', swift); self.assertIn(atticus.SCENE_BUILT, swift)
+        self.assertIn('"/scene3d-built.json"', swift); self.assertIn(joeylistens.SCENE_BUILT, swift)
         self.assertIn('"/" + "scene3d-fix.json"'.replace('"/" + "', '"/'), swift); self.assertIn('scene3d.fix(', swift)
         self.assertIn('scene3d.show(...\\(args)); void 0', swift)

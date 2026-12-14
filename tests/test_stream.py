@@ -11,7 +11,7 @@ import tempfile
 import unittest
 from unittest.mock import Mock, patch
 
-import atticus
+import joeylistens
 
 ROOT = Path(__file__).resolve().parents[1]
 ANSWER = ('Paris is the capital of France. It sits on the Seine in the north of the country, and about two million people '
@@ -51,35 +51,35 @@ def result(tool_id, content='Observed state'):
 class StreamTests(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.TemporaryDirectory(); self.addCleanup(self.root.cleanup)
-        patcher = patch.multiple(atticus, DIR=self.root.name, HOME=self.root.name, PREFS=str(Path(self.root.name) / 'settings.json'))
+        patcher = patch.multiple(joeylistens, DIR=self.root.name, HOME=self.root.name, PREFS=str(Path(self.root.name) / 'settings.json'))
         patcher.start(); self.addCleanup(patcher.stop)
 
     def run_stream(self, rows, final, env=None, ask=''):
         p = Mock(); p.stdin = io.StringIO(); p.ask = ask; p.returncode = 0
         p.stdout = map(json.dumps, rows + [{'type': 'result', 'result': final, 'total_cost_usd': .001}])
-        with patch.dict(os.environ, {'ATTICUS_UI': '1', 'ATTICUS_COMMIT': '', **(env or {})}), patch.object(atticus.threading, 'Thread'), \
-             patch.object(atticus.threading, 'Timer'), patch.object(atticus, 'preview_commands'), contextlib.redirect_stdout(io.StringIO()) as out:
-            reply, _, _ = atticus.run('Request: fixture', p)
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1', 'JOEYLISTENS_COMMIT': '', **(env or {})}), patch.object(joeylistens.threading, 'Thread'), \
+             patch.object(joeylistens.threading, 'Timer'), patch.object(joeylistens, 'preview_commands'), contextlib.redirect_stdout(io.StringIO()) as out:
+            reply, _, _ = joeylistens.run('Request: fixture', p)
         lines = out.getvalue().rstrip('\n').split('\n')   # not splitlines(): an answer's own line breaks travel as U+2028
         return reply, lines, [line[2:] for line in lines if line.startswith('… ')]
 
     def test_streamed_answer_never_shows_tags_drafts_handoffs_or_sources(self):
         long = ANSWER + ' '
-        self.assertEqual(atticus.streamed_answer(long), ANSWER)
-        self.assertEqual(atticus.streamed_answer(ANSWER[:100]), '')   # could still be a 3-8 word note
+        self.assertEqual(joeylistens.streamed_answer(long), ANSWER)
+        self.assertEqual(joeylistens.streamed_answer(ANSWER[:100]), '')   # could still be a 3-8 word note
         for held in ('[draft] ' + long, '[insert] ' + long, '[replace] ' + long, '  \n[agent {\n  "title": "x",\n' + long,
                      '```json\n[agent ' + long, '[sonnet]', '[steer {"id":"a","text":"' + long, '[agent-profile {' + long):
-            self.assertEqual(atticus.streamed_answer(held), '', held)
+            self.assertEqual(joeylistens.streamed_answer(held), '', held)
         for tag in ('[tip Say "remember: x"]', '[point 1 20 30]', '[workflow x | y]', '[replay open -a Notes]', '[done]',
                     '[agent {"title":"x","brief":"y"}]', '[agent-result {}]', '[steer {"id":"a"}]'):
-            self.assertEqual(atticus.streamed_answer(long + tag + ' after the tag'), ANSWER, tag)
-        self.assertEqual(atticus.streamed_answer(long + '\nSources: https://x.example'), ANSWER)
-        self.assertEqual(atticus.streamed_answer(long + '\nSour'), ANSWER)   # may still become "Sources:"
-        self.assertEqual(atticus.streamed_answer(ANSWER + '\n- More'), ANSWER + '\n- More')
+            self.assertEqual(joeylistens.streamed_answer(long + tag + ' after the tag'), ANSWER, tag)
+        self.assertEqual(joeylistens.streamed_answer(long + '\nSources: https://x.example'), ANSWER)
+        self.assertEqual(joeylistens.streamed_answer(long + '\nSour'), ANSWER)   # may still become "Sources:"
+        self.assertEqual(joeylistens.streamed_answer(ANSWER + '\n- More'), ANSWER + '\n- More')
         for text in ('See [1], [ ] and a[0].', 'See [the guide](https://x.example) and [Apple](https://apple.example).'):
-            self.assertEqual(atticus.streamed_answer(long + text), long + text)   # not a tag: the rest keeps streaming
-        self.assertEqual(atticus.streamed_answer(long + 'See [the guide'), long + 'See')   # may still be a tag until it closes as a link
-        self.assertEqual(atticus.streamed_answer(long + '[agent {"brief":"read [x](y)"}] after'), ANSWER)
+            self.assertEqual(joeylistens.streamed_answer(long + text), long + text)   # not a tag: the rest keeps streaming
+        self.assertEqual(joeylistens.streamed_answer(long + 'See [the guide'), long + 'See')   # may still be a tag until it closes as a link
+        self.assertEqual(joeylistens.streamed_answer(long + '[agent {"brief":"read [x](y)"}] after'), ANSWER)
 
     def test_plain_answer_streams_and_the_final_reply_replaces_it(self):
         reply, lines, shown = self.run_stream(message(ANSWER), ANSWER)
@@ -91,7 +91,7 @@ class StreamTests(unittest.TestCase):
 
     def test_voice_off_keeps_original_answer_fixtures(self):
         from tests.test_spoken import FIXTURES
-        Path(atticus.PREFS).write_text(json.dumps({'speak': False}))
+        Path(joeylistens.PREFS).write_text(json.dumps({'speak': False}))
         for text, _ in FIXTURES:
             with self.subTest(text=text):
                 reply, lines, _ = self.run_stream(message(text), text)
@@ -99,7 +99,7 @@ class StreamTests(unittest.TestCase):
                 self.assertFalse(any(line.startswith('♬ ') for line in lines))
 
     def test_speech_stream_is_short_filtered_and_independent_of_visual_stream(self):
-        Path(atticus.PREFS).write_text(json.dumps({'speak': True, 'showAnswers': 'once'}))
+        Path(joeylistens.PREFS).write_text(json.dumps({'speak': True, 'showAnswers': 'once'}))
         _, lines, shown = self.run_stream(message('A short answer. Next sentence.'), 'A short answer. Next sentence.')
         speech = [line[2:] for line in lines if line.startswith('♬ ')]
         self.assertFalse(shown)
@@ -121,9 +121,9 @@ class StreamTests(unittest.TestCase):
                 'Each tab across the top is a terminal or an agent.', 'This button starts a new agent on the open worktree.']
         tour = (f'{said[0]} [DRAW:box 0,40 220,790 blue:projects] {said[1]} [DRAW:arrow 600,200 330,30 yellow:new tab] {said[2]} '
                 f'[DRAW:circle 1180,30 18 green] {said[3]} Want to start one on the drawing branch?')
-        env = {'ATTICUS_ASK': self.root.name, 'ATTICUS_SCREEN': 'Built-in'}
+        env = {'JOEYLISTENS_ASK': self.root.name, 'JOEYLISTENS_SCREEN': 'Built-in'}
         for speak in (True, False):
-            Path(atticus.PREFS).write_text(json.dumps({'speak': speak}))
+            Path(joeylistens.PREFS).write_text(json.dumps({'speak': speak}))
             with self.subTest(speak=speak):
                 reply, lines, shown = self.run_stream(message(tour), tour, env)
                 marks = [i for i, line in enumerate(lines) if line.startswith('✎ ')]
@@ -143,7 +143,7 @@ class StreamTests(unittest.TestCase):
                     self.assertFalse(any(said[k + 1] in text for j, text in speech if j < i), k)
 
     def test_drawing_controls_never_leak_from_final_replies_or_tool_notes(self):
-        Path(atticus.PREFS).write_text(json.dumps({'speak': True}))
+        Path(joeylistens.PREFS).write_text(json.dumps({'speak': True}))
         for suffix in ('[DRAW', '[DRAW:text 1,1:unfinished', '[DRAW:text 1,1:arr[i]]'):
             text = 'The array is arr[i]. ' + suffix
             with self.subTest(suffix=suffix):
@@ -155,11 +155,11 @@ class StreamTests(unittest.TestCase):
     def test_multi_line_agent_handoff_never_prints_text_and_hands_off(self):
         marker = '[agent ' + json.dumps({'title': 'Research desks', 'brief': 'Compare standing desks under $600 across sources', 'context': ANSWER}, indent=2) + ']'
         ask = tempfile.mkdtemp(dir=self.root.name)
-        with patch.object(atticus, 'wait_commit', return_value=True):
+        with patch.object(joeylistens, 'wait_commit', return_value=True):
             reply, lines, shown = self.run_stream(message(marker + '\n' + ANSWER), marker + '\n' + ANSWER, ask=ask)
         self.assertEqual(reply, ''); self.assertEqual(shown, [])
         self.assertEqual(sum(line.startswith('⤴ ') for line in lines), 1)
-        self.assertEqual(atticus.run.handoff['title'], 'Research desks')
+        self.assertEqual(joeylistens.run.handoff['title'], 'Research desks')
         self.assertFalse(any(line.startswith(('✓', '·')) for line in lines))
 
     def test_note_before_a_tool_never_shows_as_the_answer(self):
@@ -189,22 +189,22 @@ class StreamTests(unittest.TestCase):
 
     def test_nothing_streams_before_the_transcript_is_confirmed_or_outside_the_box(self):
         commit = Path(self.root.name) / 'commit'
-        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'ATTICUS_COMMIT': str(commit)})
+        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'JOEYLISTENS_COMMIT': str(commit)})
         self.assertEqual(shown, [])
         commit.write_text('go')
-        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'ATTICUS_COMMIT': str(commit)})
+        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'JOEYLISTENS_COMMIT': str(commit)})
         self.assertEqual(shown[-1], ANSWER)
-        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'ATTICUS_UI': ''})
+        _, _, shown = self.run_stream(message(ANSWER), ANSWER, env={'JOEYLISTENS_UI': ''})
         self.assertEqual(shown, [])
 
-    def failed_early_start(self, commit, getppid=os.getppid, sleep=atticus.time.sleep):
+    def failed_early_start(self, commit, getppid=os.getppid, sleep=joeylistens.time.sleep):
         p = Mock(); p.stdin = io.StringIO(); p.ask = ''; p.returncode = 0; p.errors = io.StringIO()
         p.stdout = map(json.dumps, [{'type': 'result', 'is_error': True, 'result': 'API Error: fixture', 'total_cost_usd': 0,
                                      'usage': {'input_tokens': 0, 'output_tokens': 0}, 'modelUsage': {}}])   # ended before any model call
-        with patch.dict(os.environ, {'ATTICUS_UI': '1', 'ATTICUS_COMMIT': str(commit)}), patch.object(atticus.threading, 'Thread'), \
-             patch.object(atticus.threading, 'Timer'), patch.object(atticus.os, 'getppid', getppid), \
-             patch.object(atticus.time, 'sleep', sleep), contextlib.redirect_stdout(io.StringIO()) as out:
-            reply, _, _ = atticus.run('Request: fixture', p)
+        with patch.dict(os.environ, {'JOEYLISTENS_UI': '1', 'JOEYLISTENS_COMMIT': str(commit)}), patch.object(joeylistens.threading, 'Thread'), \
+             patch.object(joeylistens.threading, 'Timer'), patch.object(joeylistens.os, 'getppid', getppid), \
+             patch.object(joeylistens.time, 'sleep', sleep), contextlib.redirect_stdout(io.StringIO()) as out:
+            reply, _, _ = joeylistens.run('Request: fixture', p)
         return reply, out.getvalue().splitlines()
 
     def test_a_failed_early_start_opens_setup_only_after_the_transcript_is_confirmed(self):
@@ -214,8 +214,8 @@ class StreamTests(unittest.TestCase):
         self.assertNotIn('! setup', lines)
         _, lines = self.failed_early_start(commit, sleep=lambda _: commit.write_text('go'))   # the user lets go and these words are confirmed
         self.assertEqual(lines.count('! setup'), 1)
-        with patch.dict(os.environ, {'ATTICUS_COMMIT': ''}), contextlib.redirect_stdout(io.StringIO()) as out:
-            atticus.say('!', 'setup')   # typed asks have no transcript to wait for
+        with patch.dict(os.environ, {'JOEYLISTENS_COMMIT': ''}), contextlib.redirect_stdout(io.StringIO()) as out:
+            joeylistens.say('!', 'setup')   # typed asks have no transcript to wait for
         self.assertEqual(out.getvalue(), '! setup\n')
 
     def test_show_answers_setting_streams_as_they_arrive_or_shows_all_at_once(self):
@@ -223,21 +223,21 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(shown[-1], ANSWER)   # default: as they arrive
         for value, streams in (('stream', True), ('once', False)):
             with self.subTest(value=value):
-                Path(atticus.PREFS).write_text(json.dumps({'showAnswers': value}))
+                Path(joeylistens.PREFS).write_text(json.dumps({'showAnswers': value}))
                 reply, _, shown = self.run_stream(message(ANSWER), ANSWER)
                 self.assertEqual(bool(shown), streams); self.assertEqual(reply, ANSWER)   # all at once: only the final reply, with its classic fade
-        self.assertEqual(atticus.picks()['showAnswers'], ('Show answers', {'As they arrive': 'stream', 'All at once': 'once'}))
-        self.assertIn('"showAnswers": "stream"', (ROOT / 'Atticus.swift').read_text())
+        self.assertEqual(joeylistens.picks()['showAnswers'], ('Show answers', {'As they arrive': 'stream', 'All at once': 'once'}))
+        self.assertIn('"showAnswers": "stream"', (ROOT / 'JoeyListens.swift').read_text())
 
     def test_drawing_or_pointing_replies_do_not_stream(self):
-        rows = message('Drawing it', ('d1', f'{atticus.ME} --draw \'{{"steps":[]}}\'')) + [result('d1', 'Guide shown (step 1 of 1).')] + message(ANSWER)
+        rows = message('Drawing it', ('d1', f'{joeylistens.ME} --draw \'{{"steps":[]}}\'')) + [result('d1', 'Guide shown (step 1 of 1).')] + message(ANSWER)
         _, _, shown = self.run_stream(rows, ANSWER)
         self.assertEqual(shown, [])
 
     def test_main_asks_request_partial_messages_and_stay_strict(self):
-        with patch.object(atticus.shutil, 'which', return_value='/fixture/claude'), patch.object(atticus.subprocess, 'Popen') as popen, \
-             patch.object(atticus.atexit, 'register'), patch.object(atticus.signal, 'signal'):
-            atticus.start_claude().errors.close()
+        with patch.object(joeylistens.shutil, 'which', return_value='/fixture/claude'), patch.object(joeylistens.subprocess, 'Popen') as popen, \
+             patch.object(joeylistens.atexit, 'register'), patch.object(joeylistens.signal, 'signal'):
+            joeylistens.start_claude().errors.close()
         args = popen.call_args.args[0]
         for flag in ('--include-partial-messages', '--no-session-persistence', '--strict-mcp-config'): self.assertIn(flag, args)
 
@@ -331,7 +331,7 @@ check(thread.scrollTop===40,'the final reply does not jump to the bottom');
     @unittest.skipUnless(shutil.which('node'), 'Node runs the box handler')
     def test_a_long_streamed_answer_fades_in_reading_order_once(self):
         _, _, shown = self.run_stream(message(FRIDGE), FRIDGE)
-        with contextlib.redirect_stdout(io.StringIO()) as out: atticus.say('✓', FRIDGE)
+        with contextlib.redirect_stdout(io.StringIO()) as out: joeylistens.say('✓', FRIDGE)
         lines = ['… ' + s for s in shown] + [out.getvalue().strip().replace('\u2028', '\n')]   # Swift unfolds the final reply's lines
         self.assertGreater(len(lines), 100)
         self.box('const lines=' + json.dumps(lines) + r''';
@@ -371,10 +371,10 @@ ui.line('… '+long(6));now=1000;ui.line('… '+long(20));check(thread.scrollTop
 
     def test_closed_output_pipe_cancels_without_a_traceback(self):
         with patch('builtins.print', side_effect=BrokenPipeError), patch('sys.stdout', io.StringIO()), \
-             patch.object(atticus, 'stop_workers', side_effect=SystemExit(0)) as stop:
+             patch.object(joeylistens, 'stop_workers', side_effect=SystemExit(0)) as stop:
             with self.assertRaises(SystemExit) as ended:
-                atticus.say('✓', 'Finished.')
-            atticus.sys.stdout.close()
+                joeylistens.say('✓', 'Finished.')
+            joeylistens.sys.stdout.close()
         self.assertEqual(ended.exception.code, 0)
         stop.assert_called_once_with()
 
@@ -385,7 +385,7 @@ ui.line('… '+long(6));now=1000;ui.line('… '+long(20));check(thread.scrollTop
                 "1. Compression raises the pressure.\n2. Expansion drops it again.\n\n```\nstate: cooling\nfan: on\n```\n\n"
                 "| Part | Where |\n|---|---|\n| Coils | Back |\n| Fan | Inside |\n")
         _, _, shown = self.run_stream(message(text), text)
-        with contextlib.redirect_stdout(io.StringIO()) as out: atticus.say('✓', text)
+        with contextlib.redirect_stdout(io.StringIO()) as out: joeylistens.say('✓', text)
         lines = ['… ' + s for s in shown] + [out.getvalue().strip().replace('\u2028', '\n')]
         self.box('const lines=' + json.dumps(lines) + r''';
 const unit=c=>c.className==='w'||c.namespaceURI||/\btex\b/.test(c.className);

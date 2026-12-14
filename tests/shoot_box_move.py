@@ -1,6 +1,6 @@
 """The box making room for a drawing, on a real panel, VM only (opt-in, not discovered: run this module by name).
 
-run.sh ~/Projects/atticus tests.shoot_box_move  → the box's top-left corner every 1/120 s ("TRACE"), a summary ("MOVE ...")
+run.sh ~/Projects/joeylistens tests.shoot_box_move  → the box's top-left corner every 1/120 s ("TRACE"), a summary ("MOVE ...")
 and one screen recording ("MOV box-move <base64>"). The placement, glide, frame and page-resize code are the app's own.
 """
 import base64
@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def box_move_source(source, scenario, reduced=False):
-    """A box harness around Atticus.swift's own avoidDrawing, glide, frame and page-resize code, then `scenario`."""
+    """A box harness around JoeyListens.swift's own avoidDrawing, glide, frame and page-resize code, then `scenario`."""
     app = source[source.index('final class App: NSObject, WKScriptMessageHandler {'):]
     placement = app[app.index('    var boxHome:'):app.index('    func followPointerScreen()')]
     fold = app[app.index('            if let id = b["fold"] as? Int'):app.index('            if let h = b["comp"] as? NSNumber')]
@@ -54,7 +54,7 @@ let box = Box()
 box.panel.isOpaque = false; box.panel.backgroundColor = .clear; box.panel.hasShadow = true; box.panel.level = .floating
 let glass = NSVisualEffectView(frame: NSRect(x:0,y:0,width:360,height:120)); glass.material = .hudWindow; glass.state = .active
 glass.appearance = NSAppearance(named: .darkAqua); glass.wantsLayer = true; glass.layer?.cornerRadius = 18; glass.layer?.masksToBounds = true; glass.autoresizingMask = [.width, .height]
-let label = NSTextField(labelWithString: "Atticus  ·  Thinking…"); label.textColor = .white; label.font = .systemFont(ofSize: 14, weight: .medium)
+let label = NSTextField(labelWithString: "JoeyListens  ·  Thinking…"); label.textColor = .white; label.font = .systemFont(ofSize: 14, weight: .medium)
 label.frame = NSRect(x: 20, y: 80, width: 300, height: 22); label.autoresizingMask = [.minYMargin]; glass.addSubview(label)
 box.panel.contentView = glass
 box.panel.setFrame(NSRect(x: vf.minX + 14, y: vf.maxY - 10 - 120, width: 360, height: 120), display: true); box.panel.orderFrontRegardless()
@@ -119,7 +119,7 @@ class BoxMoveClip(unittest.TestCase):
         mov.unlink(missing_ok=True)
         os.environ['BOX_MOVE_MOV'] = str(mov)
         try:
-            print(run_swift(self, box_move_source((ROOT / 'Atticus.swift').read_text(), SCENARIO), timeout=60), flush=True)
+            print(run_swift(self, box_move_source((ROOT / 'JoeyListens.swift').read_text(), SCENARIO), timeout=60), flush=True)
         finally:
             os.environ.pop('BOX_MOVE_MOV', None)
         if mov.exists(): print('MOV box-move', base64.b64encode(mov.read_bytes()).decode(), flush=True)

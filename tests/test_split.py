@@ -1,5 +1,5 @@
 """Window commands replay against fake apps and placement, with no desktop actions.
-Optional old/new replay: git show 8fe3da9:atticus.py > tests/_split_base.py.
+Optional old/new replay: git show 8fe3da9:joeylistens.py > tests/_split_base.py.
 """
 import os
 import importlib.util
@@ -7,7 +7,7 @@ from pathlib import Path
 import unittest
 from unittest.mock import patch
 
-import atticus
+import joeylistens
 from tests import scratch_dir
 
 
@@ -17,9 +17,9 @@ def receipt(proc, where, screen='current', title=''):
 
 class SplitTests(unittest.TestCase):
     def test_receipts_are_checked(self):
-        self.assertFalse(atticus.place_failed(receipt('Fixture', 'left')))
-        self.assertTrue(atticus.place_failed('placed'))
-        self.assertTrue(atticus.place_failed(receipt('Fixture', 'left') + '\nplaced'))
+        self.assertFalse(joeylistens.place_failed(receipt('Fixture', 'left')))
+        self.assertTrue(joeylistens.place_failed('placed'))
+        self.assertTrue(joeylistens.place_failed(receipt('Fixture', 'left') + '\nplaced'))
 
     def test_review_replay(self):
         root = scratch_dir(self)
@@ -43,7 +43,7 @@ class SplitTests(unittest.TestCase):
         verbs = ('open', 'open up', 'launch', 'start', 'pull up', 'bring up', 'focus', 'focus on', 'switch to', 'go to')
         sentences += [f'{verb} the Mail app on the left and Terminal on the right' for verb in verbs]
         sentences = list(dict.fromkeys(sentences))
-        modules = [atticus]
+        modules = [joeylistens]
         base = Path(__file__).with_name('_split_base.py')
         if base.exists():
             spec = importlib.util.spec_from_file_location('split_base', base)
@@ -53,9 +53,9 @@ class SplitTests(unittest.TestCase):
         results = []
         for module in modules:
             rows = {}
-            with patch.dict(os.environ, {'ATTICUS_LIVE': '0'}), \
+            with patch.dict(os.environ, {'JOEYLISTENS_LIVE': '0'}), \
                  patch.multiple(module, LAST=str(root / 'last'), installed_apps=lambda: apps,
-                                SHOW=atticus.SHOW, PLACE=atticus.PLACE,
+                                SHOW=joeylistens.SHOW, PLACE=joeylistens.PLACE,
                                 skills=lambda: {}, fast_hands=lambda _: None, place=receipt,
                                 place_many=lambda args: '\n'.join(receipt(*m.split('\0')) for m in '\0'.join(args).split('\0+\0')),
                                 pref=lambda key, default=None: default, free_focus=lambda **k: None,
@@ -89,13 +89,13 @@ class SplitTests(unittest.TestCase):
         self.assertIsNone(rows['open the Terminal window'][0])
         for verb in verbs:
             self.assertEqual(rows[f'{verb} the Mail app on the left and Terminal on the right'][0], 'Mail: left; Terminal: right.')
-        with patch.object(atticus, 'installed_apps', return_value={'Tor Browser', 'Arc Browser', 'Fixture Alpha Browser'}):
-            self.assertEqual(atticus.app_named('the Tor Browser'), 'Tor Browser')
-            self.assertEqual(atticus.app_named('the Arc Browser app'), 'Arc Browser')
-            self.assertEqual(atticus.app_named('fa browser'), 'Fixture Alpha Browser')
-            self.assertIsNone(atticus.app_named('browser'))
-        with patch.object(atticus, 'installed_apps', return_value={'Fixture', 'Fixture Window'}):
-            self.assertEqual(atticus.move_target('put fixture window on the left'), ('Fixture Window', 'left', 'current'))
+        with patch.object(joeylistens, 'installed_apps', return_value={'Tor Browser', 'Arc Browser', 'Fixture Alpha Browser'}):
+            self.assertEqual(joeylistens.app_named('the Tor Browser'), 'Tor Browser')
+            self.assertEqual(joeylistens.app_named('the Arc Browser app'), 'Arc Browser')
+            self.assertEqual(joeylistens.app_named('fa browser'), 'Fixture Alpha Browser')
+            self.assertIsNone(joeylistens.app_named('browser'))
+        with patch.object(joeylistens, 'installed_apps', return_value={'Fixture', 'Fixture Window'}):
+            self.assertEqual(joeylistens.move_target('put fixture window on the left'), ('Fixture Window', 'left', 'current'))
         for sentence, (result, _, _) in rows.items():
             if sentence.startswith(('what ', 'read ', 'is ')):
                 self.assertIsNone(result, sentence)
@@ -116,19 +116,19 @@ class SplitTests(unittest.TestCase):
             ('open the Safari browser and read the Notes app on the left', None),
             ('the Chrome browser and the Terminal window', None),
         ]
-        with patch.dict(os.environ, {'ATTICUS_LIVE': '0'}), \
-             patch.multiple(atticus, LAST=str(root / 'last'),
+        with patch.dict(os.environ, {'JOEYLISTENS_LIVE': '0'}), \
+             patch.multiple(joeylistens, LAST=str(root / 'last'),
                             installed_apps=lambda: {'Google Chrome', 'Terminal', 'Safari', 'Notes'},
                             skills=lambda: {}, fast_hands=lambda _: None, place=receipt,
                             place_many=lambda args: '\n'.join(receipt(*m.split('\0')) for m in '\0'.join(args).split('\0+\0')),
                             show=lambda *a, **k: 'opened fixture', osa=lambda *a, **k: ''), \
-             patch.object(atticus.subprocess, 'run') as shell:
+             patch.object(joeylistens.subprocess, 'run') as shell:
             for sentence, expected in cases:
                 with self.subTest(sentence=sentence):
                     shell.reset_mock()
-                    result = atticus.fast(sentence)
-                    print(f'REPLAY {sentence!r} -> {result!r}; commands={atticus.fast.cmds!r}', flush=True)
+                    result = joeylistens.fast(sentence)
+                    print(f'REPLAY {sentence!r} -> {result!r}; commands={joeylistens.fast.cmds!r}', flush=True)
                     self.assertEqual(result, expected)
                     self.assertFalse([c for c in shell.call_args_list if c.args and c.args[0][:1] == ['open']])
                     if expected is None:
-                        self.assertEqual(atticus.fast.cmds, [])
+                        self.assertEqual(joeylistens.fast.cmds, [])
