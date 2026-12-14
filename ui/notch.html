@@ -28,7 +28,7 @@ body.reduce .eye { animation: none !important; }
 .meter i:nth-child(2) { animation-delay: .15s; } .meter i:nth-child(3) { animation-delay: .3s; } .meter i:nth-child(4) { animation-delay: .1s; }
 @keyframes lvl { from { height: 3px; } to { height: 13px; } }
 .rec { display: inline-block; width: 8px; height: 8px; background: var(--ink); border-radius: 50%; }
-.small { font-size: 17px; }
+.small { font-size: var(--fs-sm); }
 /* helpers: one tiny Joey per background agent, hanging off the right wing */
 .helpers { display: inline-flex; gap: 4px; align-items: center; }
 .helper { display: inline-flex; padding: 2px 3px; border: 1px solid var(--ink); line-height: 0; }
@@ -50,10 +50,10 @@ body.reduce .say { animation: none; }
 .bub .line.hover { background: var(--paper-ink); color: var(--paper); }
 .bub .line.hover .dim { color: var(--paper); }
 .bub .line .t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.bub .heard { font-size: 21px; }
+.bub .heard { font-size: calc(var(--fs-ans) + 1px); }
 .bub .cmd { border-left: 2px solid var(--paper-ink); padding-left: 8px; white-space: pre-wrap; word-break: break-word; }
 .bub .field { min-height: 26px; }
-.bub .who { font-size: 16px; }
+.bub .who { font-size: calc(var(--fs-sm) - 1px); }
 /* A file dragged over Joey: a dashed place in the bubble to let go; once dropped, its name rides above the field until sent. */
 .bub .drop { border: 1px dashed var(--paper-ink); padding: 10px; text-align: center; }
 .bub .files { display: flex; gap: 6px; flex-wrap: wrap; }
@@ -61,6 +61,16 @@ body.reduce .say { animation: none; }
 .bub .file .nm { min-width: 0; max-width: 200px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bub .file .x { padding: 0 6px; border-left: 1px solid var(--paper-ink); }
 .bub .file .x.hover { background: var(--paper-ink); color: var(--paper); }
+/* a drawing's steps, a permission checklist and a meeting whisper, all inside the bubble */
+.bub .steps { display: inline-flex; gap: 3px; }
+.bub .steps i { width: 9px; height: 9px; border: 1px solid var(--paper-ink); }
+.bub .steps i.on { background: var(--paper-ink); }
+.bub .perms { display: flex; flex-direction: column; gap: 1px; }
+.bub .perm { display: flex; gap: 8px; align-items: center; }
+.bub .perm .bx { width: 1.2em; text-align: center; }
+.bub .perm.ask { font-weight: bold; }
+.bub .tipline { border-left: 2px solid var(--paper-ink); padding-left: 8px; }
+.bub .key[disabled] { opacity: .45; pointer-events: none; }
 </style></head>
 <body><div id="root"></div>
 <script>/*NOTCHCORE*/</script>
@@ -93,6 +103,10 @@ body.reduce .say { animation: none; }
   const cells = () => '<span class="cells run"><i></i><i></i><i></i><i></i></span>';
   const meter = () => '<span class="meter"><i></i><i></i><i></i><i></i></span>';
   const key = (label, act, extra, main) => '<button class="key' + (main ? ' main' : '') + '" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>';
+  const big = S => ({ 'a+': 1.1, 'a++': 1.25 })[S.textSize] || 1;   // the bubble widens with A+ and A++
+  // Where the work is, from Swift's look [x -1..1, y 0..1]: Joey's eyes turn to it. [0, 0] means nothing to look at.
+  const lookAt = S => { const l = S.look; if (!Array.isArray(l) || l.length !== 2 || (!l[0] && !l[1])) return null; return l[0] < -.3 ? 'left' : l[0] > .3 ? 'right' : 'down'; };
+  const fresh = S => { const t = S.meeting && S.meeting.tip; return t && t.lines && t.lines.length && now() - t.at < 300 ? t : null; };
   const prefs = S => ({ lively: S.prefs.notchMood !== 'calm', follow: S.prefs.notchEyesFollow !== false, helpers: S.prefs.notchHelpers !== false });
   // an ask nobody answered shrinks to a ? over one eye; pointing at Joey brings it back
   const shrunk = (S, ui) => S.mode === 'needsYou' && S.card === 'allow' && !S.hover && !ui.near && S.now - S.since > 20;
@@ -102,17 +116,18 @@ body.reduce .say { animation: none; }
     const p = prefs(S), g = p.follow && ui.gaze ? ui.gaze : 'open';
     if (S.paused) return { l: 'closed', r: 'closed', z: true };
     if (ui.dragging) return { l: 'wide', r: 'wide' };   // something's coming his way
-    if (S.drawing && S.mode !== 'needsYou') return { l: 'down', r: 'down' };
+    if (S.drawing && S.mode !== 'needsYou') { const t = p.follow && lookAt(S) || 'down'; return { l: t, r: t }; }   // following the pen
     if (S.typing) return { l: 'down', r: 'down' };
     switch (S.mode) {
       case 'listening': return { l: 'wide', r: 'wide' };
       case 'dictating': return { l: 'closed', r: 'closed' };
       case 'thinking': return { l: 'up', r: 'up' };
-      case 'working': { const s = p.lively && !S.reduce && Math.floor(now() / 2) % 2 ? 'left' : 'right'; return { l: s, r: s }; }   // glancing over at the work
+      case 'working': { const t = p.follow && lookAt(S); if (t) return { l: t, r: t };   // looking at the window he is working in
+        const s = p.lively && !S.reduce && Math.floor(now() / 2) % 2 ? 'left' : 'right'; return { l: s, r: s }; }   // nothing to look at: glancing about
       case 'speaking': return { l: 'open', r: 'open' };
       case 'done': return S.label === 'Typed' ? { l: 'down', r: 'down' } : { l: 'happy', r: 'happy' };
       case 'needsYou': return S.card === 'permission' ? { l: 'up', r: 'up' } : S.card === 'pick' ? { l: 'open', r: 'open' } : { l: 'brow', r: 'open', q: shrunk(S, ui) };
-      case 'failed': return { l: 'x', r: 'x' };
+      case 'failed': return S.retry && !S.online ? { l: 'closed', r: 'open' } : { l: 'x', r: 'x' };
       case 'peek': return ui.intro ? { l: 'wide', r: 'wide' } : { l: g, r: g };
     }
     if (ui.intro) return { l: 'wide', r: 'wide' };
@@ -128,8 +143,11 @@ body.reduce .say { animation: none; }
     if (S.meeting.on) { l = '<span class="rec blink"></span> <span class="small">' + api.clock(S.meeting.since) + '</span>'; lw = 70; }
     if (ui.flash === 'copied') { l = '<span class="small">copied</span>'; lw = 60; }
     if (ui.flash === 'busy') { l = '<span class="small">busy</span>'; lw = 50; }
+    if (ui.flash === 'pinned') { l = '<span class="small">pinned</span>'; lw = 60; }
+    if (S.mode === 'failed' && S.retry && !S.online) { l = '<span class="small">offline</span>'; lw = 64; }
     if (S.mode === 'listening') { r = meter(); rw = 26; }
     else if (S.mode === 'dictating') { r = meter() + ' <span class="small dim">fn</span>'; rw = 50; }
+    else if (S.drawing && S.draw && S.draw.of > 1 && S.mode !== 'needsYou') { r = cells() + ' <span class="small">' + S.draw.step + '/' + S.draw.of + '</span>'; rw = 70; }
     else if (S.mode === 'thinking' || S.mode === 'working' || S.drawing) { r = cells(); rw = 32; }
     const ag = p.helpers ? S.agents.filter(a => live(a) || (a.status === 'done' || a.status === 'failed') && !a.seen) : [];
     if (ag.length) {
@@ -147,6 +165,8 @@ body.reduce .say { animation: none; }
     const e = api.esc;
     const need = prefs(S).helpers && S.agents.find(a => a.status === 'needs-you');
     if (ui.dragging) return { w: 300, html: '<div class="drop">Ooh, a file? Let go, and ask me about it.</div>' };
+    const said = { moved: 'Moved it to Agents. It keeps working there.', cantMove: 'I can’t move this one. It has to finish here.', resent: 'Back online. Asking again.', pinned: 'Pinned it to your desktop.' }[ui.flash];
+    if (said) return { w: 280, html: '<div>' + said + '</div>' };
     if (ui.helper) {   // pointing at a helper: what that agent is doing, from its own small bubble
       const a = S.agents.find(x => x.id === ui.helper);
       if (a) return { w: 300, who: 'helper', html: '<div class="who dim">' + e(a.title) + '</div><div>' +
@@ -156,7 +176,7 @@ body.reduce .say { animation: none; }
     if (ui.hist) {
       if (ui.chat) { const c = ui.chat;
         return { w: 440, html: '<div class="row">' + key('‹ Back', 'ui:back') + '<span class="dim t">' + e(clip(c.q || c.title, 38)) + '</span></div><div class="scroll answer" data-keep="hc">' + api.rich(c.a) + '</div>' +
-          '<div class="row end">' + key('Copy', 'copy', ' data-text="' + e(c.a) + '"') + key('Open in Chats', 'open', ' data-what="chats"') + '</div>' }; }
+          '<div class="row end">' + key('Pin', 'pin', ' data-title="' + e(clip(c.q || c.title || 'Chat', 50)) + '" data-text="' + e(c.a) + '" title="Keep it on the desktop as a note (⌘↩)"') + key('Copy', 'copy', ' data-text="' + e(c.a) + '"') + key('Open in Chats', 'open', ' data-what="chats" data-id="' + e(c.id || '') + '"', true) + '</div>' }; }
       return { w: 400, html: '<div class="dim">Here’s what we talked about:</div>' + (ui.hist === 'loading' ? '<div class="dim">Remembering…</div>' : !ui.hist.length ? '<div>Nothing saved yet. Save chats is in Settings.</div>' :
         '<div class="scroll" data-keep="h">' + ui.hist.slice(0, 20).map((c, i) => '<div class="line" data-act="ui:chat" data-i="' + i + '"><span class="t">' + e(c.q || c.title || 'Chat') + '</span><span class="dim">' + e(api.ago(c.when)) + '</span></div>').join('') + '</div>') +
         '<div class="row end">' + key('All chats <span class="n">⌘O</span>', 'open', ' data-what="chats"') + '</div>' };
@@ -164,6 +184,24 @@ body.reduce .say { animation: none; }
     if (S.typing && S.mode !== 'needsYou' && ui.attach) return { w: 420, html: '<div class="dim small">' + (ui.attach.length > 1 ? 'Got them. What should I do with them?' : 'Got it. What should I do with it?') + '</div>' + files(ui, e) +
       '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div><div class="dim small">Return asks · esc lets go of ' + (ui.attach.length > 1 ? 'them' : 'it') + '</div>' };
     if (S.typing && S.mode !== 'needsYou') return { w: 420, html: (ui.follow && ui.last ? '<div class="dim small">About: ' + e(clip(ui.last.q || ui.last.a, 50)) + '</div>' : '') + '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div>' };
+    if (S.drawing && S.draw && S.mode !== 'needsYou' && (S.hover || ui.near) && !S.typing) {   // the drawing's steps: Back, Done, Next
+      const d = S.draw;
+      return { w: 360, keys: 1, html: (d.of > 1 ? '<div class="row"><span class="steps">' + Array.from({ length: Math.min(d.of, 12) }, (_, i) => '<i' + (i < d.step ? ' class="on"' : '') + '></i>').join('') + '</span><span class="t"></span><span class="dim small">Step ' + d.step + ' of ' + d.of + '</span></div>' : '') +
+        (d.say ? '<div class="answer">' + api.rich(d.say) + '</div>' : '') + (d.waiting ? '<div class="dim small">Do it, and I’ll follow.</div>' : '') +
+        '<div class="row end">' + (d.of > 1 ? key('← Back', 'draw', ' data-d="back"' + (d.step < 2 ? ' disabled' : '')) : '') + key(d.of > 1 ? 'Done' : 'Got it', 'draw', ' data-d="clear"', d.of < 2) +
+        (d.of > 1 ? key(d.step < d.of ? 'Next →' : 'Finish', 'draw', ' data-d="' + (d.step < d.of ? 'next' : 'clear') + '"', true) : '') + '</div>' };
+    }
+    if ((S.mode === 'thinking' || S.mode === 'working') && S.hover && !S.typing && !S.drawing) {   // pointing at a busy Joey: what he's on, Stop, or move it to Agents
+      return { w: 360, keys: 1, html: (S.asked ? '<div class="dim small">“' + e(clip(S.asked, 70)) + '”</div>' : '') + (S.mode === 'working' && S.label ? '<div>' + e(clip(S.label, 80)) + '</div>' : '<div>Thinking about it…</div>') +
+        '<div class="row end">' + key('Stop', 'stop') + (S.movable ? key('Keep working in Agents <span class="n">⌃⌥↩</span>', 'move', '', true) : '') + '</div>' };
+    }
+    if (S.meeting.on && (S.mode === 'hidden' || S.mode === 'peek') && !S.typing) {   // a meeting: Joey whispers a reply when asked, or when the copilot has one
+      const tip = fresh(S), justIn = tip && now() - tip.at < 25;
+      if (S.hover || ui.near || justIn) return { w: 400, keys: 1, html: '<div class="row"><span class="rec blink"></span><span class="t">Psst. I’m listening to the meeting.</span><span class="dim small">' + api.clock(S.meeting.since) + '</span></div>' +
+        (tip ? (tip.q ? '<div class="dim small">“' + e(clip(tip.q, 90)) + '”</div>' : '') + tip.lines.slice(0, 4).map(l => '<div class="tipline answer">' + api.rich(l) + '</div>').join('')
+             : S.meeting.line ? '<div class="dim small">' + e(S.meeting.line.slice(-80)) + '</div>' : '<div class="dim small">When they ask you something, ask me what to say.</div>') +
+        '<div class="row end">' + key('Open copilot', 'open', ' data-what="meeting"') + key((tip ? 'Another' : 'What should I say?') + ' <span class="n">⌘↩</span>', 'meetingAsk', '', true) + '</div>' };
+    }
     if (S.paused) return S.hover || S.mode === 'peek' ? { w: 270, html: '<div>Shh, I’m asleep. Wake me from the menu bar.</div>' } : null;
     if (ui.intro && (S.mode === 'peek' || S.mode === 'hidden')) return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
       '<div class="row end">' + key('Hi, ' + e(S.name), 'pref', ' data-k="notchIntroSeen" data-v="true"', true) + '</div>' };
@@ -176,17 +214,20 @@ body.reduce .say { animation: none; }
         if (!S.detail || S.mode === 'done' && S.folded) return null;
         const long = S.detail.length > 140;
         return { w: long ? 460 : 320, html: '<div class="scroll answer" data-keep="a" data-follow="' + (S.mode === 'speaking' ? 1 : 0) + '">' + api.rich(S.detail) + '</div>' +
-          (S.mode === 'done' ? '<div class="row end">' + key('Copy', 'copy') + key('Ask more', 'ui:follow') + (long ? key('Open in Chats', 'open', ' data-what="chats"') : '') + '</div>' : '') };
+          (S.mode === 'done' ? '<div class="row end">' + key('Pin <span class="n">⌘↩</span>', 'pin', ' data-title="' + e(clip(ui.q || 'Answer', 50)) + '" title="Keep it on the desktop as a note"') + key('Copy', 'copy') + key('Ask more', 'ui:follow') + key('Open in Chats', 'open', ' data-what="chats"') + '</div>' : '') };
       }
       case 'needsYou': {
         if (shrunk(S, ui)) return null;
         const [q, ...rest] = api.lines(S.detail), what = rest.join('\n');
         if (S.card === 'pick') return { w: 360, html: '<div>' + e(q) + '</div><div class="scroll" data-keep="p">' + S.buttons.slice(1).map((b, i) => '<div class="line" data-act="press" data-i="' + (i + 1) + '"><span>' + (i + 1) + '</span><span class="t">' + e(b) + '</span></div>').join('') + '</div>' +
           '<div class="row end"><span class="dim small">say it or press its number</span>' + key(e(S.buttons[0]), 'press', ' data-i="0"') + '</div>' };
+        const perm = S.card === 'permission', ask = { mic: 'mic', microphone: 'mic', speech: 'speech', accessibility: 'ax', ax: 'ax', screen: 'screen', screenRecording: 'screen' }[S.permKind];
         return { w: 380, html: '<div>' + e(q) + '</div>' + (what ? '<div class="cmd">' + e(what) + '</div>' : '') +
-          '<div class="row end">' + S.buttons.map((b, i) => key(e(b), 'press', ' data-i="' + i + '"', i === S.buttons.length - 1)).join('') + '</div>' };
+          (perm ? '<div class="perms">' + api.perms().map(r => '<div class="perm' + (r.k === ask ? ' ask' : '') + '"><span class="bx">' + (r.ok ? '✓' : '□') + '</span><span>' + e(r.name) + '</span></div>').join('') + '</div><div class="dim small">I tick each one the moment you turn it on.</div>' : '') +
+          '<div class="row end">' + (perm && S.permKind ? key('Show me how', 'showHow', ' data-k="' + e(S.permKind) + '"') : '') + S.buttons.map((b, i) => key(e(b), 'press', ' data-i="' + i + '"', i === S.buttons.length - 1)).join('') + '</div>' };
       }
-      case 'failed': return { w: 340, html: '<div>Oops. ' + e(S.label || 'That didn’t work.') + '</div>' + (S.detail ? '<div class="dim">' + e(clip(S.detail, 160)) + '</div>' : '') +
+      case 'failed': if (S.retry && !S.online) return { w: 360, keys: 1, html: '<div>I lost the connection. When it’s back I’ll ask again:</div><div class="cmd">' + e(clip(S.asked || ui.q, 140)) + '</div><div class="row end">' + key('Don’t', 'retryCancel') + '</div>' };
+        return { w: 340, html: '<div>Oops. ' + e(S.label || 'That didn’t work.') + '</div>' + (S.detail ? '<div class="dim">' + e(clip(S.detail, 160)) + '</div>' : '') +
         (ui.q ? '<div class="dim small">You asked: ' + e(clip(ui.q, 60)) + '</div>' : '') + '<div class="row end">' + key('Ask again', ui.q ? 'ui:resend' : 'talk', '', true) + '</div>' };
     }
     if (S.missed && (S.hover || ui.near)) return { w: 340, html: '<div>You didn’t answer me:</div><div class="cmd">' + e(S.missed) + '</div><div class="row end">' + key('OK', 'seen') + key('Ask again', 'talk', '', true) + '</div>' };
@@ -199,7 +240,7 @@ body.reduce .say { animation: none; }
     return '<div class="files">' + ui.attach.map((f, i) => '<span class="file" title="' + e(f.path) + '"><span class="nm">' + e(f.name) + '</span><span class="x" data-act="ui:unattach" data-i="' + i + '">×</span></span>').join('') + '</div>';
   }
   const askAbout = ui => !ui.attach || !ui.attach.length ? null : ui.attach.length === 1 ? 'Ask about ' + ui.attach[0].name : 'Ask about these ' + ui.attach.length + ' files';
-  const act = (S, b) => S.mode === 'needsYou' || S.typing || S.mode === 'failed' || (b && !['speaking', 'listening', 'thinking', 'working'].includes(S.mode)) ? 'none' : 'click';
+  const act = (S, b) => b && b.keys || S.mode === 'needsYou' || S.typing || S.mode === 'failed' || (b && !['speaking', 'listening', 'thinking', 'working'].includes(S.mode)) ? 'none' : 'click';
   let who = '';
 
   window.NotchDirection = {
@@ -210,6 +251,7 @@ body.reduce .say { animation: none; }
       who = '';
       if (!S.enabled) { ui.hist = null; ui.chat = null; return '<div data-island data-rest="1"></div>'; }
       ui.intro = S.prefs.notchIntroSeen !== true && !S.paused && !S.typing && !ui.dragging && !ui.attach;
+      if (ui.intro && S.prefs.notchHello !== false) api.hello('Oh! Hello. I’m ' + S.name + '. I live in your notch. Hold ' + S.hotkey.replace(/⌃/g, 'control ').replace(/⌥/g, 'option ').replace(/⌘/g, 'command ').replace(/⇧/g, 'shift ') + ' and talk to me.');
       if (ui.attach && !S.typing && !S.hover && now() - ui.attachAt > 3) ui.attach = null;   // they clicked away from the field: the drop is let go
       if (S.mode === 'listening' && S.detail) ui.q = S.detail;
       if (S.mode === 'done' && S.detail && S.label !== 'Typed' && (!ui.last || ui.last.a !== S.detail)) ui.last = { q: ui.q, a: S.detail };
@@ -217,7 +259,7 @@ body.reduce .say { animation: none; }
       if (!['hidden', 'peek'].includes(S.mode) || (!S.hover && !S.typing && ui.hist && now() - (ui.histAt || 0) > 15)) { ui.hist = null; ui.chat = null; }
       if (ui.helper && !S.agents.some(a => a.id === ui.helper)) ui.helper = null;
       const f = face(S, ui), w = wings(S, api, ui), b = bubble(S, api, ui);
-      if (S.mode === 'hidden' && !S.hover && !S.typing && !b && !w.l && !w.r && !S.missed && !ui.flash) return '<div data-island data-rest="1"></div>';   // eyes shut: the notch looks like a notch
+      if (S.mode === 'hidden' && !S.hover && !S.typing && !b && !w.l && !w.r && !S.missed && !ui.flash && !S.meeting.on) return '<div data-island data-rest="1"></div>';   // eyes shut: the notch looks like a notch
       who = b && b.who || '';
       const fd = api.field('ask', askAbout(ui) || (ui.follow ? 'Ask more about that' : 'Talk to ' + S.name)); fd.dataset.focus = '1';
       const L = (f.q ? '<span class="qm">?</span>' : '') + eye(f.l), R = eye(f.r) + (f.z ? '<span class="z">z</span>' : '');
@@ -229,7 +271,7 @@ body.reduce .say { animation: none; }
       } else {   // no notch: a small floating face under the menu bar
         island = '<div data-island data-act="' + act(S, b) + '"><div class="band"><div class="wing">' + w.l + '</div><div class="wing">' + L + R + '</div><div class="wing">' + w.r + '</div></div></div>';
       }
-      const say = b ? '<div data-paper class="say" style="width:' + Math.min(S.maxW, b.w) + 'px"><span class="tail"></span><div class="paper bub">' + b.html + '</div></div>' : '';
+      const say = b ? '<div data-paper class="say" style="width:' + Math.min(S.maxW, Math.round(b.w * big(S))) + 'px"><span class="tail"></span><div class="paper bub">' + b.html + '</div></div>' : '';
       return island + say;
     },
     after(S, r) {   // the bubble hangs just under Joey's face; a helper's bubble hangs under the helpers
@@ -286,12 +328,17 @@ body.reduce .say { animation: none; }
     },
     keydown(e, f, api) {
       if (e.metaKey && (e.key === 'o' || e.key === 'O')) { api.post({ a: 'open', what: 'chats' }); return true; }
-      const S = api.S;   // a pick: its number answers, while the field is open and empty
+      const S = api.S, ui = api.ui;
+      if (S && e.metaKey && e.key === 'Enter') {
+        if (S.meeting.on && !(f && f.value)) { api.post({ a: 'meetingAsk' }); return true; }
+        if (ui.hist && ui.chat) { api.post({ a: 'pin', title: clip(ui.chat.q || ui.chat.title || 'Chat', 50), text: ui.chat.a }); return true; }
+        if ((S.mode === 'done' || S.mode === 'speaking') && S.detail && S.label !== 'Typed') { api.post({ a: 'pin', title: clip(ui.q || 'Answer', 50), text: S.detail }); return true; }
+      }   // a pick: its number answers, while the field is open and empty
       if (S && S.mode === 'needsYou' && S.card === 'pick' && /^[1-9]$/.test(e.key) && +e.key < S.buttons.length && !(f && f.value)) { api.post({ a: 'press', i: +e.key }); return true; }
       return false;
     },
     escape(api) { const ui = api.ui; if (ui.attach) { ui.attach = null; return true; } if (ui.hist) { ui.hist = null; ui.chat = null; return true; } return false; },
-    tick(S, api) { return S.mode === 'listening' || S.mode === 'working' || S.meeting.on || S.mode === 'needsYou' || !!api.ui.hist; },
+    tick(S, api) { return S.mode === 'listening' || S.mode === 'working' || S.drawing || S.meeting.on || S.mode === 'needsYou' || !!api.ui.hist; },
   };
 })();
 </script>

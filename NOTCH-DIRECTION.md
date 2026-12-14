@@ -12,31 +12,31 @@ last one you build is the one installed.
 The notch is Joey’s face: two pixel eyes, one either side of the camera. At rest the eyes are shut and the notch looks
 like a notch. The eyes are the status (wide when listening, glancing at the work, happy when done, crossed on an
 error, shut while dictating, "z" when paused), and everything Joey says goes in a paper speech bubble with its tail
-pointing at the camera. Background agents are tiny helper faces beside the notch. In One-Bit: VT323, black and white,
-no colour. Every other window is unchanged.
+pointing at the camera. Background agents are tiny helper faces beside the notch. In One-Bit: VT323, white eyes on the black
+notch, white paper bubbles. Text size (A, A+, A++) grows the bubble and its words. Every other window is unchanged.
 
 ## The 20 screens
 
 | # | Screen | State |
 |---|--------|-------|
-| 01 | First run | Built. Wide eyes and a bubble: "Oh! Hello. I’m Joey. I live in your notch." with the shortcut and a "Hi, Joey" key. Joey doesn't blink awake on a schedule or say it aloud. |
-| 02 | Permissions | Built. Eyes look up at the menu bar; the bubble asks with the core's keys (Open Settings). "Show me how" with Joey pointing at each switch in System Settings is not built. |
+| 01 | First run | Built. Wide eyes and a bubble: "Oh! Hello. I’m Joey. I live in your notch." with the shortcut and a "Hi, Joey" key. Joey says it out loud once (Settings, "Say hello out loud"). |
+| 02 | Permissions | Built. Eyes look up at the menu bar; the bubble lists Microphone, Speech, Accessibility and Screen Recording, and ticks each one (□ to ✓) the moment it is turned on. Show me how opens that permission's pane in System Settings with Atticus's switch pointed at (setup's own helper). |
 | 03 | Rest and peek | Built. Shut eyes at rest (plain notch); on hover the eyes open and look toward the pointer. Click to talk. |
 | 04 | Listening | Built. Wide eyes, your words in the bubble, a meter on the right wing. |
 | 05 | Typing | Built. A bubble with a field; Joey looks down at it. |
-| 06 | Thinking and working | Built. Eyes up while thinking; while working they glance side to side (Lively) and cells run on the right wing; the step is in the bubble. Joey can't look at the actual window it works on: the core doesn't send its position. |
+| 06 | Thinking and working | Built. Eyes up while thinking; while working they look at the window Joey is working in (left, right or down, from where it sits on screen), cells run on the right wing, and the step is in the bubble. Point at Joey while it works for Stop and Keep working in Agents (⌃⌥↩), which hands the running ask to the Agents window. |
 | 07 | Answer | Built. The answer streams in the bubble; happy eyes when done; it folds when you move on. |
-| 08 | Long answer | Built. The bubble grows and scrolls, with Copy, Ask more and Open in Chats. Pinning a bubble to the desktop (⌘↩) is not built. |
+| 08 | Long answer | Built. The bubble grows and scrolls, with Pin, Copy, Ask more and Open in Chats. Pin (or ⌘↩) puts the answer on the desktop as a paper note that stays after a restart; the menu has Bring Pinned Notes Forward. |
 | 09 | Ask before acting | Built. Raised eyebrow; the bubble shows exactly what it will do and the keys. After 20 seconds unanswered it shrinks to a ? over one eye; pointing at Joey brings it back. The core still lapses cards after 60 seconds; a lapsed one keeps the ? and hovering offers Ask again. |
 | 10 | Pick one | Built. Numbered options in the bubble; click, say it, or press its number while typing. |
-| 11 | Drawing on screen | Partial. The bubble goes away and Joey looks down; the eyes can't follow the pen and there are no step controls. |
+| 11 | Drawing on screen | Built. Joey's eyes follow the pen as it draws, the right wing says 2/4, and pointing at Joey opens the step in the bubble with ← Back, Done and Next →. A one-step drawing gets Got it. |
 | 12 | Background agents | Built. One helper face per agent (busy, waiting, done); point at one for its own bubble. |
 | 13 | Agent needs you | Built. That helper inverts with wide eyes and speaks from a small bubble under the helpers, with Later and Answer. |
-| 14 | History | Built. Scroll down on the notch and Joey lists recent chats in the bubble; click one to read it; ⌘O opens Chats. Asking "what did we talk about?" goes to Joey's brain as usual. |
+| 14 | History | Built. Scroll down on the notch and Joey lists recent chats in the bubble; click one to read it, Pin it, or Open in Chats, which opens that exact chat. ⌘O opens Chats. |
 | 15 | Dictation | Built. Eyes shut, meter and fn on the right wing, no bubble. |
-| 16 | Meeting Copilot | Partial. Joey looks down as if taking notes, with a record dot and clock. Suggestions stay in the Meeting window (no ⌘↩ whisper bubble). |
-| 17 | Full screen and other displays | Partial. Without a notch Joey is a small floating face (core). It doesn't hide during full-screen video. |
-| 18 | Errors | Built. Crossed eyes, "Oops." and the reason, what you asked, and Ask again (resends it). |
+| 16 | Meeting Copilot | Built. Joey looks down as if taking notes, with a record dot and clock. Point at Joey for a whisper bubble: the last line heard and What should I say? (⌘↩). The copilot's suggested replies appear in the bubble, and a new one pops up by itself for 25 seconds. Open copilot opens the Meeting window. |
+| 17 | Full screen and other displays | Built. Without a notch Joey is a small floating face. During full-screen video Joey keeps out of sight unless he is listening, needs you or is speaking (Settings, "Stay out of full-screen video"). |
+| 18 | Errors | Built. Crossed eyes, "Oops." and the reason, what you asked, and Ask again. When the connection drops, the wing says offline and Joey waits with one eye open: "When it’s back I’ll ask again", with Don’t. Back online, he asks once by itself. |
 | 19 | Settings | Built. A "Notch: Joey’s Home" group: Lively or Calm, eyes follow the pointer, helpers for agents, say hello again. macOS Reduce Motion keeps every expression still. |
 | 20 | Menu bar and pause | Built. Paused, Joey's eyes shut with a small z; hovering says how to wake it. |
 
@@ -45,4 +45,20 @@ no colour. Every other window is unchanged.
 | Screen | Status |
 |---|---|
 | Drop a file on the notch | Built. Dragging a file over the notch opens Joey's eyes wide and a bubble with a dashed place: "Ooh, a file? Let go, and ask me about it." Letting go opens the bubble with the file's name above the field ("Ask about report.pdf"); Return sends the question with the file's path, as the box's own drop does. × on a file, or esc, lets go of it. Up to 12 files. |
-| Chats, Agents and Settings windows | Built. Open in Chats, a helper's Open or Answer, and Settings open the app's real windows. They now wear the One-Bit look too (black and white, VT323), from `ui/onebit.css`; Settings, Box & Display, "One-Bit look for Chats and Settings" switches it off. |
+| Chats, Agents and Settings windows | Built. Open in Chats, a helper's Open or Answer, and Settings open the app's real windows in ui-rennovation's white One-Bit Desktop look. Yesterday's black `onebit.css` restyle is gone. |
+
+## Keys
+
+- ⌘↩ pins the answer (or the chat you're reading) to the desktop; in a meeting it asks what to say.
+- ⌃⌥↩ moves the running ask to Agents. ⌘O opens Chats. esc closes the bubble.
+
+## Nothing here needed a change in atticus.py
+
+Keep working in Agents calls the app's existing move (the box's ⌃⌥↩, `MainMove` in atticus.py). Show me how calls setup's
+existing permission helper. Both were already there; the notch now reaches them.
+
+## What was not checked here
+
+The branch was built without a Mac. `Atticus.swift` passes `swiftc -typecheck` on macOS 26 in GitHub Actions
+(`.github/workflows/swift-typecheck.yml`), and `ui/notch.html` runs through every state in a headless DOM without
+errors. Nobody has looked at it on a real screen yet, so spacing and timing may need a pass.
