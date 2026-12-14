@@ -26,18 +26,32 @@ One long page that rides like a train. Each section is a station, and the rail o
 
 With "reduce motion" turned on, the same page shows with every scene finished and nothing moving.
 
-## Opening the waitlist
+## The waitlist
 
-The form is ready but not connected, because a static page has no server. To collect emails:
+Sign-ups go to `functions/api/waitlist.js`, a Cloudflare Pages Function, which keeps them in a free D1 database in the same Cloudflare account as the site. No other service or account is needed.
 
-1. Pick a form service that accepts a JSON POST (for example Formspree, Basin or your own endpoint).
-2. Put its URL in `data-endpoint` on `<form id="join">` in `index.html`.
+To switch it on, once the site is on Cloudflare Pages:
 
-The page sends `{"email": "..."}`, has a hidden honeypot field for bots, and shows a thank-you line on success. Until an endpoint is set, it tells visitors the waitlist opens soon.
+1. In the Cloudflare dashboard, open **Storage & databases > D1** and create a database called `joeylistens-waitlist`.
+2. In the Pages project, open **Settings > Bindings**, add a **D1 database** binding with the variable name `WAITLIST`, and pick that database.
+3. Redeploy (Deployments > the latest one > Retry deployment).
+
+The table is made by itself on the first sign-up. To see the list, open the database's **Console** and run `SELECT * FROM waitlist ORDER BY joined_at;`.
+
+How it behaves:
+
+- A new email gets "You're on the list". The same email again gets "You're already on the list" and is stored once (emails are kept in lower case).
+- A bad email, a bot filling the hidden field, or a post from another site is turned away.
+- Until the database is bound, and anywhere without the function (opening `index.html` directly, `python3 -m http.server`), visitors are told the waitlist opens soon.
+- Nothing else about the visitor is stored: just the email and the time.
+
+To use a form service instead (Formspree, Basin and the like), put its URL in `data-endpoint` on `<form id="join">` in `index.html`. The page sends `{"email": "..."}` as JSON and understands their success and error replies. An empty `data-endpoint` shows "opens soon".
 
 ## Publishing
 
-It runs on any static host. For GitHub Pages, set Pages to deploy from this `website` branch, root folder. Pages on a private repository needs a paid GitHub plan; on the free plan the repository has to be public.
+On Cloudflare Pages: connect this repository, set the production branch to `website`, leave the build command empty and set the output folder to `/`. The `functions` folder is picked up by itself.
+
+It also runs on any static host, without the waitlist function. For GitHub Pages, set Pages to deploy from this `website` branch, root folder. Pages on a private repository needs a paid GitHub plan; on the free plan the repository has to be public.
 
 ## Ideas borrowed
 

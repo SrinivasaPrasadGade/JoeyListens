@@ -419,18 +419,29 @@
   email.addEventListener('input', () => flash(['down', 'down'], 600));
   form.addEventListener('submit', async e => {
     e.preventDefault();
-    if (form.website.value) return;                                   // a bot filled the hidden field
+    if (form.elements.website.value) return;                                   // a bot filled the hidden field
     const v = email.value.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { say('That email looks off. Try again?'); flash('x', 1400); email.focus(); return; }
     const endpoint = form.dataset.endpoint || '';
-    if (!endpoint) { say('The waitlist opens very soon. Please check back shortly.'); flash('brow', 1600); return; }
+    const soon = () => { say('The waitlist opens very soon. Please check back shortly.'); flash('brow', 1600); };
+    if (!endpoint) { soon(); return; }
     const btn = form.querySelector('button'); btn.disabled = true; say('Sending…');
+    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
     try {
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: v }) });
-      if (!res.ok) throw new Error(res.status);
-      say('You\'re on the list. See you at the station.', true); flash('happy', 2600); form.reset();
-    } catch (err) { say('That didn\'t go through. Please try again in a moment.'); flash('x', 1600); }
-    finally { btn.disabled = false; }
+      // Works with the site's own /api/waitlist, or any form service that takes a JSON POST (Formspree, Basin and the like).
+      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: v }), signal: stop.signal });
+      let data = {}; try { data = await res.json(); } catch (e) {}
+      if (res.ok && data.status === 'already') { say('You\'re already on the list. One email when it\'s ready.', true); flash('happy', 2000); form.reset(); }
+      else if (res.ok) { say('You\'re on the list. See you at the station.', true); flash('happy', 2600); form.reset(); }
+      else if (res.status === 400 || res.status === 422) { say('That email looks off. Try again?'); flash('x', 1400); email.focus(); }
+      else if (res.status === 404 || res.status === 503) soon();
+      else if (res.status === 429) { say('Lots of people at the station right now. Try again in a minute.'); flash('brow', 1600); }
+      else throw new Error(res.status);
+    } catch (err) {
+      say(navigator.onLine === false ? 'You seem to be offline. Try again once you\'re back.' : 'That didn\'t go through. Please try again in a moment.');
+      flash('x', 1600);
+    }
+    finally { clearTimeout(timer); btn.disabled = false; }
   });
 
   /* ---------- boot ---------- */
