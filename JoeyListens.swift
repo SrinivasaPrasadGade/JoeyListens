@@ -3878,7 +3878,7 @@ let notchTypes = true   // a quick tap of the shortcut opens a field in the notc
 let notchKeys: [(code: Int, mods: Int, name: String)] = []   // hot keys held while the notch is on (ids 20…)
 let notchLeaveDelay = 0.45   // seconds after the pointer leaves before a hover folds
 var notchFoldsOnMoveOn: Bool { true }   // an answer stays until they click or type elsewhere, not on a timer
-var notchName: String { let n = Prefs.str("wakeWordName").trimmingCharacters(in: .whitespaces); return n.isEmpty ? "JoeyListens" : n }
+var notchName: String { let n = Prefs.str("wakeWordName").trimmingCharacters(in: .whitespaces); return n.isEmpty ? "Joey" : n }
 
 final class NotchPanel: NSPanel {   // reaches past the top edge: the island's top is never a pixel short of the notch
     var keyable = false   // only while a field in the notch takes typing; otherwise the frontmost app keeps the keyboard

@@ -17,4 +17,14 @@ About ten minutes on a Mac with a notch. Build with `git checkout joeys-home && 
 13. **Drop a file.** Drag a PDF onto the notch, let go, ask "summarise this".
 14. **Menu.** The pulldown has Preview the Notch and Bring Pinned Notes Forward.
 
+## After the rename to JoeyListens
+
+The rename from Atticus was made and checked without a Mac: the Linux tests pass as before and `JoeyListens.swift`
+passes `swiftc -typecheck` on macOS in GitHub Actions. These steps have not been run on a real Mac yet.
+
+A. **Moving in.** On a Mac that had Atticus, run `./build.sh`. JoeyListens opens with your old settings, chats and routines, and the Atticus login item is gone (System Settings, General, Login Items).
+B. **Permissions.** macOS ties permissions to the app, so JoeyListens asks again for Microphone, Accessibility, Screen Recording and Speech. Grant them in setup. The old Atticus rows can be removed.
+C. **Name.** The menu bar says Ask Joey, the notch face says Joey, and "Hey Joey" wakes it when the wake word is on.
+D. **Old app.** `~/Applications/Atticus.app` and `~/.config/atticus` are left in place; delete them once JoeyListens works.
+
 Anything that looks off: note the step number and send a screenshot.
