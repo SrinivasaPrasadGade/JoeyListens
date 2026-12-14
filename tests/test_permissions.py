@@ -215,7 +215,7 @@ print("permission states and lifecycle ok")
 ''')
 
     def test_setup_page_survives_any_relaunch_until_setup_closes(self):
-        branch = method('        if b["do"] == "page" {', '        if b["do"] == "kofi"')
+        branch = method('        if b["do"] == "page" {', '        if b["do"] == "task"')
         start = SOURCE.index('    func finish() {', SOURCE.index('final class Onboarding:'))
         finish = SOURCE[start:SOURCE.index('    // Quitting closes setup too', start)]
         forget = SOURCE[SOURCE.index('    func windowShouldClose(', start):].split('\n', 1)[0]

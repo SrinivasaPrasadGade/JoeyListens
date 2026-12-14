@@ -19,7 +19,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
 
     def test_skip_setup_jumps_to_the_optional_pages(self):
         self.assertIn('id="skip">Skip Setup</button>', self.page)
-        self.assertIn("['improve', 'tip', 'done'].includes(cur) ? post({ do: 'done' }) : go('improve')", self.page)   # improve, tip and done still show; done says what is missing
+        self.assertIn("['improve', 'done'].includes(cur) ? post({ do: 'done' }) : go('improve')", self.page)   # improve and done still show; done says what is missing
         self.assertIn("$('skip').hidden = false;", self.page)
         self.assertIn("cur === 'done' ? post({ do: 'done' })", self.page)
         swift = (ROOT / 'JoeyListens.swift').read_text()
@@ -30,7 +30,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         self.assertIn('if relaunch { relaunchSoon() }', finish)
 
     def test_setup_order_and_optional_consent(self):
-        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'tip', 'done']   # the first task right after the AI and Mac access
+        order = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done']   # the first task right after the AI and Mac access
         self.assertEqual(re.findall(r'<section class="page" id="(\w+)"', self.page), order)
         self.assertIn('const pages = ' + repr(order).replace('"', "'") + ';', self.page)
         self.assertNotIn('data-k="improve"', self.page)
@@ -58,7 +58,7 @@ class OnboardingMatchesAppTests(unittest.TestCase):
         source = (ROOT / 'ui/i18n.js').read_text()
         maps = json.loads(source.split('  const maps = ')[1].split(';\n  let language')[0])
         strings = ['Get Started', 'Optional', 'Help make JoeyListens better', 'Only what failed', 'Anonymous', 'Cleaned first',
-                   'Not Now', 'Help Improve', 'JoeyListens is free and open source', 'Leave a Tip', 'Next',
+                   'Not Now', 'Help Improve', 'Next',
                    'Set up Mac access', 'Screen & System Audio Recording', 'Mac access is ready.',
                    'Dictation practice', 'Try dictating here', 'Automatically minimize the box',
                    'Go use JoeyListens.', 'Be great.', 'Start Using JoeyListens', 'Report feedback ↗',

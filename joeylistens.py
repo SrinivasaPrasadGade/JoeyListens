@@ -37,6 +37,18 @@ from pathlib import Path
 
 HOME = os.path.expanduser('~')
 DIR = os.environ.get('JOEYLISTENS_DIR') or os.path.join(HOME, '.config/joeylistens')   # JOEYLISTENS_DIR: tests keep off the user's chat and rules
+
+
+def move_in():
+    """Once, under the new name: copy ~/.config/atticus (the app's old name) across. The old folder stays as a backup."""
+    old = os.path.join(HOME, '.config/atticus')
+    if os.environ.get('JOEYLISTENS_DIR') or os.path.exists(DIR) or not os.path.isdir(old): return
+    temp = f'{DIR}.moving-{os.getpid()}'
+    try: shutil.copytree(old, temp, symlinks=True); os.rename(temp, DIR)
+    except OSError: shutil.rmtree(temp, ignore_errors=True)   # the app moved it first, or the disk said no: the next run tries again
+
+
+move_in()
 # A spare worker (Settings → Keep Claude ready) started its Claude before the key: this ask's front app, screen and selection
 # arrive later, in its ask folder, for the hooks and helpers that Claude runs with its older environment (JOEYLISTENS_SPARE=1).
 ASK_ENV = 'ask-env.json'
@@ -55,7 +67,7 @@ GUMROAD_PRODUCT = ''   # Gumroad product ID (4o1C13Q132kPu-TW7b-sAA== when sales
 BUY = 'https://3370759087892.gumroad.com/l/joeylistens'
 KEY_FILE = os.path.join(DIR, 'license')
 # Anonymous counts, timings and error locations under a random install ID; never asks or screen content. Off in Settings → Privacy. Empty key = off.
-POSTHOG_KEY = os.environ.get('JOEYLISTENS_POSTHOG_KEY', 'phc_mGpLLzJtYTToBF8uSkqkUxMMG9ANmQWKDBnpsRDmzy6P')   # public capture token; empty override disables
+POSTHOG_KEY = os.environ.get('JOEYLISTENS_POSTHOG_KEY', '')   # no usage reports unless a key is set (Atticus's own key reported to its author)
 APP_COMMIT = 'unknown'
 try:
     APP_VERSION = Path(ME).with_name('VERSION').read_text().strip()
@@ -780,7 +792,7 @@ APP = os.environ.get('JOEYLISTENS_APP') or os.path.join(HOME, 'Applications/Joey
 def no_plugins():
     return {'CLAUDE_CODE_PLUGIN_CACHE_DIR': os.path.join(DIR, 'claude-plugins')}
 
-SYSTEM = f"""You are JoeyListens, a Mac helper in a small box. The user holds a hotkey, talks, then lets go.
+SYSTEM = f"""You are Joey, the JoeyListens Mac helper in a small box. The user holds a hotkey, talks, then lets go.
 Stable facts: answer only if sure. Current facts: search once; prefer dated primary sources. Never invent. Batch independent work.
 Before tools: 3-8 plain words, no command names.
 Final: answer first; ≤3 short sentences, more if asked; verified tasks 1 sentence. Markdown OK; LaTeX math: $inline$, $$display$$; all math, never a/b.
@@ -5028,8 +5040,13 @@ def routine_install(row):
 
 
 def routine_repair():
-    """Replace weekday jobs written with the old Tuesday-Saturday values."""
+    """Replace weekday jobs written with the old Tuesday-Saturday values, and jobs still under the old name (com.atticus.routine)."""
     for row in routines():
+        old = os.path.join(HOME, 'Library', 'LaunchAgents', f"com.atticus.routine.{row.get('id')}.plist")
+        if not os.environ.get('JOEYLISTENS_DIR') and os.path.exists(old):
+            subprocess.run(['/bin/launchctl', 'bootout', f'gui/{os.getuid()}', old], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+            try: os.remove(old); routine_install(row)
+            except (OSError, ValueError, KeyError, TypeError): pass
         if row.get('kind') != 'time' or row.get('days') != 'weekdays': continue
         try:
             with open(routine_job_path(row['id']), 'rb') as f: job = plistlib.load(f)
@@ -5597,10 +5614,6 @@ TIPS = ['Say "remember …" and JoeyListens keeps it as a rule.',
         'Say "explain this and draw it" for a step-by-step sketch.',
         'In a call, press ⌘↩ for what to say next.']
 READY_TIP = 'Asks can start faster: turn on Keep Claude ready in Settings → General. It uses about 250 MB of memory.'
-SUPPORT = ['Enjoying JoeyListens? Leave a tip →',
-           'JoeyListens is free. A small tip keeps it that way →',
-           'Made by one person. A tip helps a lot →',
-           'Did that save you a minute? Tip the developer →']
 MISS = 'Saying the same thing more than once? Tell JoeyListens how you want it done. It remembers next time.'
 MODEL_OFFER = '\nModel: reply ONLY [sonnet] before tools for hard multi-step reasoning or research, [explain] to show, explain or teach. Else finish; retry a failed tool once another way. Stopping short of a reachable goal: end [sonnet], never offer to continue.'
 
@@ -5657,24 +5670,17 @@ def message_blocks(event):
 
 def tip(reply, taught=''):
     """One small tip under the answer ("i <tip>"). After a miss or a redo: how to teach it (the AI's own words if it gave some),
-    every time; otherwise a general tip at most every 6 h. Off in Settings. The tip-jar line ("Support: …") has its own
-    switch and clock: at most every 4 h, never after a miss."""
+    every time; otherwise a general tip at most every 6 h. Off in Settings. JoeyListens has no tip jar."""
     if os.environ.get('JOEYLISTENS_UI') != '1':
         return
     tips, miss = pref('tips', True), taught or failed_action_reply(reply, getattr(run, 'work', False))
     if taught.startswith('Learned:') or tips and miss:
         return say('i', taught or MISS)
-    stamp, kofi = os.path.join(DIR, 'tip'), os.path.join(DIR, 'kofi')
+    stamp = os.path.join(DIR, 'tip')
     if miss:
         return
-    if not os.path.exists(kofi):   # first ask, or an install from before the tip jar: its 4 h clock starts now
-        Path(kofi).touch()
     if not os.path.exists(stamp):   # never on the very first ask
         return Path(stamp).write_text('0')
-    if pref('support', pref('tips', True)) and time.time() - os.path.getmtime(kofi) > 4 * 3600:
-        Path(kofi).touch()
-        posthog('support', {'action': 'shown', 'from': 'overlay'})
-        return say('i', 'Support: ' + SUPPORT[int(time.time()) % len(SUPPORT)])
     n = int(Path(stamp).read_text() or 0)
     if not tips or time.time() - os.path.getmtime(stamp) < 6 * 3600:
         return
@@ -11715,8 +11721,6 @@ def main():
                             line=int(args[6]) if args[6].isdigit() else 0, column=int(args[7]) if args[7].isdigit() else 0)
     if args == ['--telemetry', 'crashes']:
         return report_crashes()
-    if len(args) == 3 and args[:2] == ['--telemetry', 'support']:   # a Leave a Tip click in the app
-        return posthog('support', {'action': 'clicked', 'from': args[2] if args[2] in ('overlay', 'setup', 'settings', 'menu') else 'other'})
     if len(args) == 4 and args[:2] == ['--telemetry', 'idea'] and args[2] in ('shown', 'clicked') and args[3].isdigit():   # "Ideas when I'm away": which one, never its text
         return posthog('idea', {'action': args[2], 'index': int(args[3])})
     if args == ['--sketch-help']:

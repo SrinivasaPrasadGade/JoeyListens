@@ -283,17 +283,6 @@
   #done .done-note { margin-top: 10px; }
   @media (prefers-reduced-motion: reduce) { .idea { transition-delay: 0s; } #core::before { animation: none; } }
   .kicker { font: 600 16px var(--font); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); margin-bottom: 8px; }
-  /* the tip page: one warm heart, then Leave a Tip beside Next */
-  #tip-heart { width: 72px; height: 72px; margin-bottom: 20px; border-radius: 22px; display: grid; place-items: center;
-    background: linear-gradient(160deg, rgb(var(--pink-light-rgb)), rgb(var(--pink-rgb))); box-shadow: 0 10px 28px rgba(var(--pink-rgb),.32), inset 0 .5px 0 rgba(var(--white-rgb),.35); }
-  #tip-heart svg { width: 36px; height: 36px; fill: rgb(var(--white-rgb)); }
-  #tip.on #tip-heart { animation: beat 1.6s .5s var(--ease) 2; }
-  @keyframes beat { 0%, 100% { transform: none; } 15% { transform: scale(1.1); } 30% { transform: none; } 45% { transform: scale(1.06); } }
-  #tip p.sub { max-width: 420px; }
-  #kofi { display: inline-flex; align-items: center; gap: 7px; background: rgb(var(--pink-rgb)); }
-  #kofi svg { width: 15px; height: 15px; fill: rgb(var(--white-rgb)); }
-  #tip .done-note { margin-top: 18px; }
-  @media (prefers-reduced-motion: reduce) { #tip.on #tip-heart { animation: none; } }
   .done-note { min-height: 18px; margin-top: 12px; font-size: 19px; color: var(--fg3); }
   #feedback-note .alt { margin: 0; font-size: 19px; }
 
@@ -358,13 +347,13 @@
   #live.listen #live-title, #live.done #live-title, #live.error #live-title { color: var(--ink); }
 </style></head>
 <body>
-<div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Meet JoeyListens</span></div>
+<div class="ob-title" id="obtitle"><span class="ob-box" title="Close"></span><span class="ob-name">Meet Joey</span></div>
 <nav id="dots" aria-label="Setup steps"></nav>
 <button id="skip">Skip Setup</button>
 
 <section class="page" id="welcome">
   <div id="orbwrap" class="r"><canvas id="orb"></canvas></div>
-  <h1 class="r">Meet JoeyListens</h1>
+  <h1 class="r">Meet Joey</h1>
   <p class="sub r" id="welcome-talk">Hold the shortcut, speak, release to send.</p>
   <div class="keys r" id="welkeys"><div class="key">⌃</div><div class="key">⌥</div><div class="key wide">Space</div></div>
   <button class="btn r" id="start">Get Started</button>
@@ -537,13 +526,6 @@
   </div>
 </section>
 
-<section class="page" id="tip">
-  <div id="tip-heart" class="r" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg></div>
-  <h2 class="r">JoeyListens is free and open source</h2>
-  <p class="sub r">A small tip helps keep JoeyListens free for everyone.</p>
-  <div class="r" style="margin-top:26px"><button class="btn" id="kofi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20.5s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 7.5 2.7c0 5.6-7.5 10.2-7.5 10.2z"/></svg>Leave a Tip</button></div>
-</section>
-
 <section class="page" id="done">
   <div class="r"><span id="done-status"><svg id="done-check" viewBox="0 0 22 22" aria-hidden="true"><circle cx="11" cy="11" r="11"/><path d="M6.5 11.3l3 3 6-6.3"/></svg><span id="done-title">You’re all set</span></span></div>
   <div class="r" id="ideas">
@@ -579,7 +561,7 @@
 <script type="module">
   const $ = id => document.getElementById(id);
   const post = m => window.webkit?.messageHandlers.ob.postMessage(m);
-  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'tip', 'done'];
+  const pages = ['welcome', 'ai', 'perms', 'try', 'model', 'dictate', 'show', 'meeting', 'improve', 'done'];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let practice = null;
   let cur = '', orbWake = null, ahead = 0, arrivedReady = false, askedLocal = false, ideaTimer = 0, ideaAt = 0;
@@ -623,7 +605,7 @@
     ahead = setTimeout(() => { ahead = 0; if (still()) go(step(1)); }, ms);
   };
   $('start').onclick = () => go('ai');
-  $('skip').onclick = () => ['improve', 'tip', 'done'].includes(cur) ? post({ do: 'done' }) : go('improve');   // skips the setup steps only: improve, tip and done still show, and done says what is missing
+  $('skip').onclick = () => ['improve', 'done'].includes(cur) ? post({ do: 'done' }) : go('improve');   // skips the setup steps only: improve and done still show, and done says what is missing
   $('back').onclick = () => go(step(-1));
   $('later').onclick = () => improve(false);
   $('next').onclick = () => cur === 'done' ? post({ do: 'done' }) : cur === 'improve' ? improve(true) : go(step(1));
@@ -632,7 +614,7 @@
   $('dictate-field').onblur = () => { practice = null; post({ do: 'dictationFocus', v: 'false' }); };
   $('dictate-field').onkeydown = e => { if (e.key === 'Escape') practice = null; };
   document.querySelectorAll('#dots button').forEach(b => b.onclick = () => go(b.dataset.to));
-  const improve = value => { post({ do: 'set', k: 'improve', v: String(value) }); go('tip'); };
+  const improve = value => { post({ do: 'set', k: 'improve', v: String(value) }); go('done'); };
   // Saved on tap, like the AI; Continue or Skip leaves the setting as it is.
   const paintModel = () => {
     document.querySelectorAll('.mc').forEach(c => { const on = c.dataset.m === workModel; c.setAttribute('aria-checked', String(on)); c.tabIndex = on ? 0 : -1; });
@@ -647,14 +629,13 @@
     if (!['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'].includes(e.key) || !e.target.matches('.mc')) return;
     e.preventDefault(); const other = [...document.querySelectorAll('.mc')].find(c => c !== e.target); other.click(); other.focus();
   };
-  $('kofi').onclick = () => post({ do: 'kofi' });
   $('feedback-link').onclick = () => post({ do: 'feedback' });   // Settings → Report feedback, over this window
 
   // Back and Continue: Continue is the main button once the step's job is done; until then it says you can come back to it.
   const paint = () => {
-    const done = cur === 'try' ? tried : ['model', 'dictate', 'show', 'meeting', 'improve', 'tip', 'done'].includes(cur) || ready(cur);
+    const done = cur === 'try' ? tried : ['model', 'dictate', 'show', 'meeting', 'improve', 'done'].includes(cur) || ready(cur);
     $('later').hidden = cur !== 'improve';
-    $('next').textContent = cur === 'improve' ? 'Help Improve' : cur === 'tip' ? 'Next' : cur === 'done' ? doneNext : done ? 'Continue' : cur === 'try' ? 'Try It Later' : 'Skip for Now';
+    $('next').textContent = cur === 'improve' ? 'Help Improve' : cur === 'done' ? doneNext : done ? 'Continue' : cur === 'try' ? 'Try It Later' : 'Skip for Now';
     $('next').classList.toggle('quiet', !done);
     $('perms-done').classList.toggle('on', ready('perms'));
     $('perms-note').hidden = ready('perms');

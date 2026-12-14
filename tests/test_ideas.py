@@ -29,11 +29,11 @@ print("ok")
                      'onboarding.win == nil', '!agentsUI.quiet', 'meeting.panel == nil', 'callAppsOnMic().isEmpty', '!fullScreen()', 'secondsSinceLastEventType'):
             self.assertIn(need, check)
 
-    def test_setting_row_defaults_on_beside_tip_reminders(self):
+    def test_setting_row_defaults_on_in_about(self):
         defaults = SOURCE[SOURCE.index('static let defaults'):SOURCE.index('static let retiredKeys')]
         self.assertIn('"comeBack": true', defaults)
         page = (ROOT / 'ui/settings.html').read_text()
-        tips = page.index('data-k="support"')
+        tips = page.index('data-do="github"')
         self.assertRegex(page[tips:tips + 300], r'<b>Ideas when I’m away</b>(<span>[^<]*</span>)?</div><label class="sw"><input type="checkbox" data-k="comeBack">')
         self.assertEqual(joeylistens.switches()['comeBack'], 'Ideas when I’m away')   # by voice too
 
