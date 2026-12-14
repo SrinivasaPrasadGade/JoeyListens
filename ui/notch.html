@@ -70,6 +70,7 @@ body.reduce .say { animation: none; }
 .bub .perm .bx { width: 1.2em; text-align: center; }
 .bub .perm.ask { font-weight: bold; }
 .bub .tipline { border-left: 2px solid var(--paper-ink); padding-left: 8px; }
+.bub .rec { background: var(--paper-ink); }
 .bub .key[disabled] { opacity: .45; pointer-events: none; }
 </style></head>
 <body><div id="root"></div>
@@ -197,7 +198,7 @@ body.reduce .say { animation: none; }
     }
     if (S.meeting.on && (S.mode === 'hidden' || S.mode === 'peek') && !S.typing) {   // a meeting: Joey whispers a reply when asked, or when the copilot has one
       const tip = fresh(S), justIn = tip && now() - tip.at < 25;
-      if (S.hover || ui.near || justIn) return { w: 400, keys: 1, html: '<div class="row"><span class="rec blink"></span><span class="t">Psst. I’m listening to the meeting.</span><span class="dim small">' + api.clock(S.meeting.since) + '</span></div>' +
+      if (S.hover || ui.near || justIn) return { w: 400, keys: 1, html: '<div class="row"><span class="rec blink"></span> <span class="t">Psst. I’m listening to the meeting.</span><span class="dim small">' + api.clock(S.meeting.since) + '</span></div>' +
         (tip ? (tip.q ? '<div class="dim small">“' + e(clip(tip.q, 90)) + '”</div>' : '') + tip.lines.slice(0, 4).map(l => '<div class="tipline answer">' + api.rich(l) + '</div>').join('')
              : S.meeting.line ? '<div class="dim small">' + e(S.meeting.line.slice(-80)) + '</div>' : '<div class="dim small">When they ask you something, ask me what to say.</div>') +
         '<div class="row end">' + key('Open copilot', 'open', ' data-what="meeting"') + key((tip ? 'Another' : 'What should I say?') + ' <span class="n">⌘↩</span>', 'meetingAsk', '', true) + '</div>' };
