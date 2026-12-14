@@ -1232,6 +1232,16 @@
       for (const [rgb, w] of [[paper, 4], [ink, 2]]) { const r = Math.round(16.8 * (.45 + .9 * ring)); c.strokeStyle = `rgb(${rgb})`; c.lineWidth = w; c.strokeRect(Math.round(gx) - r, Math.round(gy) - r, 2 * r, 2 * r); }
     }
   };
+  // One-Bit: the pen's soft fades and edges snap to ink, paper or nothing, so the loop is never grey
+  const oneBit = c => {
+    const img = c.getImageData(0, 0, c.canvas.width, c.canvas.height), d = img.data, ink = tone('ink').split(',').map(Number), paper = tone('paper').split(',').map(Number);
+    for (let i = 0; i < d.length; i += 4) {
+      if (!d[i + 3]) continue;
+      if (d[i + 3] < 64) { d[i + 3] = 0; continue; }
+      const [r, g, b] = d[i] + d[i + 1] + d[i + 2] < 383 ? ink : paper; d[i] = r; d[i + 1] = g; d[i + 2] = b; d[i + 3] = 255;
+    }
+    c.putImageData(img, 0, 0);
+  };
   let demoOrb = null, demoStart = 0, demoFrame = 0, demoHold = null, shown = {};
   const draw = t => {
     const out = 1 - ease(span(t, D.out, 280)), q = $('show-q').textContent, words = q.split(' ');
@@ -1253,6 +1263,7 @@
     if (pen.width !== 640 * dpr) { pen.width = 640 * dpr; pen.height = 300 * dpr; }
     c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, 640, 300);
     if (t >= D.press) drawPen(c, t, t < D.release ? 1 : 1 - ease(span(t, D.release, 280)));   // released: the pen fades with its windows
+    if (t >= D.press) oneBit(c);
     const cur = scr.querySelector('.cursor'), [mx, my] = at(t);
     cur.style.transform = `translate(${mx - (+cur.dataset.x || 2)}px, ${my - (+cur.dataset.y || 2)}px)`;
   };
