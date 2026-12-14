@@ -327,7 +327,7 @@
     <p class="eyebrow">Last stop · The waitlist</p>
     <h2 id="wait-h" class="type" data-type>Get on board.</h2>
     <p class="lede">JoeyListens isn't out yet. Leave your email and you'll hear the moment it's ready for your Mac.</p>
-    <!-- Sign-ups go to functions/api/waitlist.js (Cloudflare Pages + a D1 database bound as WAITLIST). To use a form service instead, put its URL here. It receives a JSON POST: {"email": "..."}. Empty means "opens soon". -->
+    <!-- Sign-ups go to worker/waitlist.js (a Cloudflare Worker with a D1 database bound as WAITLIST). To use a form service instead, put its URL here. It receives a JSON POST: {"email": "..."}. Empty means "opens soon". -->
     <form class="join" id="join" novalidate data-endpoint="/api/waitlist">
       <label for="email" class="vh">Email address</label>
       <div class="field big"><span class="pr" aria-hidden="true">&gt;</span><input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required aria-describedby="join-status"></div>

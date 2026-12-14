@@ -1,0 +1,22 @@
+// Cloudflare Worker for joeylistens: the static site in public/ plus the
+// waitlist at /api/waitlist. Deploys with `npx wrangler deploy`, no build step.
+{
+  "name": "joeylistens",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*"]
+  },
+  // Sign-ups live here. With no database_id, the first deploy creates the
+  // database in your account and links it. To use one you made yourself,
+  // add "database_id": "<its id>" below.
+  "d1_databases": [
+    {
+      "binding": "WAITLIST",
+      "database_name": "joeylistens-waitlist"
+    }
+  ],
+  "observability": { "enabled": true }
+}

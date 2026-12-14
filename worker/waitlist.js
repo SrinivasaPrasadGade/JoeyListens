@@ -1,7 +1,7 @@
 // POST /api/waitlist
-// Cloudflare Pages Function that adds one email to the waitlist.
-// Sign-ups are kept in a D1 database bound to the Pages project as WAITLIST
-// (Settings > Bindings > D1 database). The table is made on first use.
+// Adds one email to the waitlist. worker/index.js sends the request here.
+// Sign-ups are kept in the D1 database bound to the Worker as WAITLIST
+// (see wrangler.jsonc). The table is made on first use.
 //
 // Replies with JSON:
 //   201 { ok: true,  status: "new" }       first time for this email
@@ -24,7 +24,7 @@ const sameSite = request => {
   try { return new URL(origin).host === new URL(request.url).host; } catch (e) { return false; }
 };
 
-export async function onRequestPost({ request, env }) {
+export async function addToWaitlist(request, env) {
   if (!sameSite(request)) return reply({ ok: false, error: 'forbidden' }, 403);
 
   const db = env.WAITLIST;
