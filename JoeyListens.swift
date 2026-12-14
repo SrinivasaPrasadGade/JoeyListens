@@ -1147,10 +1147,10 @@ final class ElevenLabsVoice: @unchecked Sendable {
             guard let self else { return }
             let status = (response as? HTTPURLResponse)?.statusCode ?? 0
             let list = (((data.flatMap { try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any])?["voices"] as? [[String: Any]] ?? []).compactMap(Self.choice)
-            lock.withLock {
-                loading = false
-                if status == 200 { voices = list; error = list.isEmpty ? "This account has no voices yet. Add one at elevenlabs.io." : nil }
-                else { error = Self.explain(status: status, body: data ?? Data(), failure: failure).text }
+            self.lock.withLock {
+                self.loading = false
+                if status == 200 { self.voices = list; self.error = list.isEmpty ? "This account has no voices yet. Add one at elevenlabs.io." : nil }
+                else { self.error = Self.explain(status: status, body: data ?? Data(), failure: failure).text }
             }
             DispatchQueue.main.async {   // no voice picked yet, or the picked one is gone: the first voice of the account
                 if status == 200, let first = list.first?["id"], !list.contains(where: { $0["id"] == Prefs.str("elevenVoice") }) { Prefs.set("elevenVoice", first) }
