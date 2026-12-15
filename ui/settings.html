@@ -86,10 +86,13 @@
   .me { position: relative; } .me > img, .me > div { transition: opacity var(--t-fast); will-change: opacity; }   /* will-change: else WebKit can leave the faded name painted around the open field */
   #setq { position: absolute; top: 9px; left: 8px; right: 8px; box-sizing: border-box; opacity: 0; visibility: hidden; clip-path: inset(0 0 0 calc(100% - 28px) round 7px);
     transition: clip-path var(--t-base) var(--ease), opacity var(--t-fast), visibility 0s var(--t-base); }
-  #findbtn { all: unset; position: absolute; top: 9px; right: 8px; width: 28px; height: 28px; border-radius: 7px; display: grid; place-items: center;
-    color: var(--fg2); transition: background var(--t-fast), opacity var(--t-fast); }
-  #findbtn:hover { background: color-mix(in srgb, var(--sel) 70%, transparent); } #findbtn:focus-visible { outline: 2px solid rgba(var(--blue-rgb),.5); }
-  #findbtn svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+  /* One-Bit: a small paper key with an ink edge, centred on the icon's row; pointing at it lifts it (hard shadow), never fills it dark */
+  .me > div { min-width: 0; padding-right: 34px; } .me b, .me span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #findbtn { all: unset; position: absolute; top: 10px; right: 8px; width: 24px; height: 24px; box-sizing: border-box; display: grid; place-items: center;
+    background: var(--paper); color: var(--ink); border: 1px solid var(--ink); cursor: default; transition: box-shadow var(--t-fast) steps(2, end), transform var(--t-fast) steps(2, end), opacity var(--t-fast); }
+  #findbtn:hover { box-shadow: 2px 2px 0 var(--ink); transform: translate(-1px, -1px); } #findbtn:active { box-shadow: none; transform: none; }
+  #findbtn:focus-visible { outline: 1px dotted var(--ink); outline-offset: 2px; }
+  #findbtn svg { width: 14px; height: 14px; fill: currentColor; shape-rendering: crispEdges; }
   .me.finding > img, .me.finding > div, .me.finding > #findbtn { opacity: 0; visibility: hidden; transition: opacity var(--t-fast), visibility 0s var(--t-fast); }
   .me.finding > #setq { opacity: 1; visibility: visible; clip-path: inset(-3px round 10px); transition: clip-path var(--t-base) var(--ease), opacity var(--t-fast); }
   #find h3:first-child { margin-top: 0; } #find .row { cursor: pointer; } #find .row:is(:hover, :focus-visible) { background: var(--hover); outline: none; }
@@ -378,7 +381,7 @@
 <nav>
   <div class="me"><img id="icon" alt=""><div><b>JoeyListens</b><span>Just ask.</span></div>
     <input type="search" id="setq" class="search" placeholder="Search settings" aria-label="Search settings" autocomplete="off" spellcheck="false" tabindex="-1">
-    <button id="findbtn" aria-label="Search settings"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/></svg></button></div>
+    <button id="findbtn" aria-label="Search settings" title="Search settings  ⌘F"><svg viewBox="0 0 9 9" aria-hidden="true"><rect x="2" y="0" width="1" height="1"/><rect x="3" y="0" width="1" height="1"/><rect x="4" y="0" width="1" height="1"/><rect x="1" y="1" width="1" height="1"/><rect x="5" y="1" width="1" height="1"/><rect x="0" y="2" width="1" height="1"/><rect x="6" y="2" width="1" height="1"/><rect x="0" y="3" width="1" height="1"/><rect x="6" y="3" width="1" height="1"/><rect x="0" y="4" width="1" height="1"/><rect x="6" y="4" width="1" height="1"/><rect x="1" y="5" width="1" height="1"/><rect x="5" y="5" width="1" height="1"/><rect x="2" y="6" width="1" height="1"/><rect x="3" y="6" width="1" height="1"/><rect x="4" y="6" width="1" height="1"/><rect x="6" y="6" width="1" height="1"/><rect x="7" y="7" width="1" height="1"/><rect x="8" y="8" width="1" height="1"/></svg></button></div>
   <i id="navsel" aria-hidden="true"></i>
   <button id="agentsnav" aria-label="Open Agents"><i class="ni" style="background:rgb(var(--teal-rgb))"><svg viewBox="0 0 24 24"><rect x="4" y="8" width="13" height="12" rx="2.5"/><path d="M8 4.5h9.5A2.5 2.5 0 0 1 20 7v9"/></svg></i>Agents<span class="count" id="agentcount"></span><svg class="out" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8M9.5 8H16v6.5"/></svg></button>
   <button data-s="general" class="on" aria-current="page"><i class="ni" style="background:rgb(var(--gray-56-rgb))"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></svg></i>General</button>
