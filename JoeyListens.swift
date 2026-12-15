@@ -815,6 +815,7 @@ func readAloudText(_ text: String) -> String {
         .replacingOccurrences(of: #"!?\[([^\]]*)\]\([^)]*\)"#, with: "$1", options: .regularExpression)
         .replacingOccurrences(of: #"(?i)<?\b(?:[a-z][a-z0-9+.-]*://|mailto:|www\.)[^\s<>]*>?"#, with: " ", options: .regularExpression)
         .replacingOccurrences(of: #"(?m)^[ \t]*(?:[-*+>]|\d+[.)])[ \t]+"#, with: "", options: .regularExpression)
+        .replacingOccurrences(of: #"\{\s*"[^"\n]+"\s*:(?:[^{}\n]|\{[^{}\n]*\})*(?:\}|$)"#, with: " ", options: .regularExpression)   // stray JSON, such as a scene step: shown nowhere, said never
     return spoken(clean) + (text.last?.isNewline == true ? "\n" : text.last?.isWhitespace == true ? " " : "")
 }
 // Read-aloud uses the Mac's saved voice explicitly: bare say can ignore Spoken Content.

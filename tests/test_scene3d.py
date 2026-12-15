@@ -116,6 +116,18 @@ class SceneTagTests(unittest.TestCase):
         _, tags, arriving = joeylistens._drawing_parts(FAN[:200], final=False)   # half a scene is never drawn or spoken
         self.assertEqual((tags, arriving), ([], True))
 
+    def test_a_bare_step_is_taken_as_a_tag_and_never_shown(self):
+        text = FAN + ' This is the fan. {"focus":"fan"} It spins. {"focus": "door"} The door. {braces} stay {"x":1}.'
+        chunks, tags, arriving = joeylistens._drawing_parts(text, final=True)
+        self.assertEqual(tags, [FAN, '[DRAW:3d {"focus":"fan"}]', '[DRAW:3d {"focus": "door"}]'])
+        self.assertFalse(arriving)
+        self.assertNotIn('focus', ''.join(chunks))
+        self.assertIn('{braces} stay {"x":1}.', chunks[-1])   # only scene steps are tags
+        chunks, _, _ = joeylistens._drawing_parts(FAN + ' Fan. {"fo', final=False)   # half a step is hidden while it arrives
+        self.assertNotIn('{', ''.join(chunks))
+        chunks, _, _ = joeylistens._drawing_parts(FAN + ' Fan. {"focus":"fan" and', final=True)   # never closed: left as text
+        self.assertIn('focus', ''.join(chunks))
+
     def test_prompt_teaches_the_format_briefly(self):
         line = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:3d' in l)
         self.assertLess(len(line), 3000)   # sent with every ask: the built-ins, the code API and the steps in one line
