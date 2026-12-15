@@ -32,7 +32,7 @@ final class Harness: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
 let nsapp = NSApplication.shared
 let h = Harness(), cfg = WKWebViewConfiguration()
 cfg.userContentController.add(h, name: "st")
-let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 780, height: 560), configuration: cfg)
+let v = WKWebView(frame: NSRect(x: 0, y: 0, width: 920, height: 620), configuration: cfg)
 v.navigationDelegate = h
 v.loadHTMLString(try! String(contentsOfFile: CommandLine.arguments[1], encoding: .utf8), baseURL: nil)
 DispatchQueue.main.asyncAfter(deadline: .now() + 20) { print("timeout"); exit(1) }
@@ -324,14 +324,15 @@ return {lines,translated,fits};
         self.assertEqual(out['result'], [True, 0, True, 'account'])
         self.assertIn({'do': 'apps'}, out['posts'])
 
-    def test_smallest_window_shows_every_sidebar_row_and_clips_no_page(self):
+    def test_smallest_window_shows_the_whole_toolbar_and_clips_no_page(self):
         native = (ROOT / 'JoeyListens.swift').read_text()
         width, height = map(int, re.search(r'w\.contentMinSize = NSSize\(width: (\d+), height: (\d+)\)', native[native.index('final class SettingsWindow'):]).groups())
         out = self.page(f"""const html=document.documentElement;html.style.width=document.body.style.width='{width}px';html.style.height=document.body.style.height='{height}px';
             st.apps([{{id:'Notes',name:'Notes',icon:'',suggested:true,status:'new'}},{{id:'Mail',name:'Mail',icon:'',suggested:true,status:'new'}}]);
             st.state({{today:{{asks:140,usd:12.5,secs:3.8,agentCalls:20,agentUsd:4.25}},week:{{asks:140,usd:12.5,secs:3.8}},all:{{asks:140,usd:12.5,secs:3.8}},rules:[],skills:[],plan:{{ok:true,text:'Ready'}}}});
             const nav=document.querySelector('nav'), out=[];
-            if(nav.scrollHeight>nav.clientHeight) out.push('sidebar '+nav.scrollHeight+' > '+nav.clientHeight);
+            if(nav.scrollWidth>nav.clientWidth) out.push('toolbar '+nav.scrollWidth+' > '+nav.clientWidth);
+            if($('setq').getBoundingClientRect().right>{width}) out.push('search field off the window');
             for(const s of [...document.querySelectorAll('main > section')].map(e=>e.id).filter(id=>id!=='find')){{
               st.tab(s); await tick(350); const edge=$(s).getBoundingClientRect().right+1;
               for(const e of $(s).querySelectorAll('*')){{const r=e.getBoundingClientRect(); if(r.width&&r.right>edge) out.push(s+': '+(e.id||e.className||e.tagName)+' '+Math.round(r.right-edge));}}
@@ -358,9 +359,11 @@ return {lines,translated,fits};
                 self.assertNotIn(f'data-k="{key}"', page)
                 self.assertNotIn(key, joeylistens.switches())
                 self.assertNotIn(key, joeylistens.picks())
-        self.assertEqual(len(page.split('<nav>')[1].split('</nav>')[0].split('data-s=')) - 1, 11)   # 10 pages and Report feedback
+        toolbar = page[page.index('<nav'):page.index('</nav>')]
+        self.assertEqual(toolbar.count(' data-s="'), 10)   # 10 panes across the toolbar
+        self.assertIn('data-s="feedback"', page[page.index('<footer id="prefsfoot">'):])   # Report feedback sits in the footer
 
-    def test_pages_wear_their_sidebar_color_and_row_actions_show_on_focus(self):
+    def test_toolbar_icons_stay_distinct_and_row_actions_show_on_focus(self):
         out = self.page("""document.body.classList.add('reduce');
             const nav=[...document.querySelectorAll('nav button[data-s] .ni')].map(i=>i.style.background);
             const titled=[...document.querySelectorAll('nav button[data-s] .ni')].map(i=>$(i.parentNode.dataset.s).querySelector('h1 .ni')?.style.background===i.style.background);

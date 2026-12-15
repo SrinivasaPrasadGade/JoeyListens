@@ -10330,12 +10330,12 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         NSApp.activate(ignoringOtherApps: true)
         if let w = win { w.makeKeyAndOrderFront(nil); push(); refresh(); if !t.isEmpty { js("st.tab('\(t)')") }; return }
         tab = t
-        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 780, height: 560),
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         applySharing(w)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = "JoeyListens Settings"
         w.isReleasedWhenClosed = false; w.delegate = self; w.animationBehavior = .documentWindow
-        w.contentMinSize = NSSize(width: 700, height: 552); w.contentMaxSize = NSSize(width: 1000, height: 820)   // min: every sidebar row shows; wider only spreads the page into empty space
+        w.contentMinSize = NSSize(width: 900, height: 560); w.contentMaxSize = NSSize(width: 1200, height: 880)   // min: the whole toolbar shows; wider only spreads the form into empty space
         w.collectionBehavior.insert(.fullScreenNone)   // the zoom box zooms up to the max size
         let bg = PaperView(frame: w.contentRect(forFrameRect: w.frame)); hideTrafficLights(w)   // One-Bit: opaque paper, close and zoom boxes drawn in the stripes
         let cfg = WKWebViewConfiguration()

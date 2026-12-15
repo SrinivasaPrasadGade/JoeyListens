@@ -65,7 +65,7 @@ SNAP = r'''func snap(_ name:String,_ w:NSWindow){w.sharingType = .readOnly;let p
 '''
 SHOTS = SETUP[:SETUP.index('let (ow,ov)=page(')] + SNAP + r'''
 let tall=min(1500,screen.visibleFrame.height-120)
-let (sw,sv)=page("settings.html",NSSize(width:780,height:tall),"st")   // as SettingsWindow.open, taller to show whole sections
+let (sw,sv)=page("settings.html",NSSize(width:920,height:tall),"st")   // as SettingsWindow.open, taller to show whole sections
 let scenes=try! JSONSerialization.jsonObject(with:Data(#"SCENES"#.utf8)) as! [[String]]
 let pages=try! JSONSerialization.jsonObject(with:Data(#"OBPAGES"#.utf8)) as! [String]
 let setup=#"const PREFS=PREFS_JSON,STATE=STATE_JSON,up=()=>document.querySelector('main').scrollTop=0,load=p=>{st.load({prefs:{...PREFS,...p},state:STATE,routines:ROUTINES_JSON});st.perms(PERMS_JSON);st.dictation(DICTATION_JSON)};"#
