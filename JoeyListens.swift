@@ -10975,7 +10975,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     func open(tab t: String = "") {
         NSApp.activate(ignoringOtherApps: true)
-        if let w = win { if w.isVisible, !w.isOnActiveSpace { w.orderOut(nil) }; w.makeKeyAndOrderFront(nil); push()   // asked for from another desktop: it comes here; refresh(); if !t.isEmpty { js("st.tab('\(t)')") }; return }
+        if let w = win { if w.isVisible, !w.isOnActiveSpace { w.orderOut(nil) }; w.makeKeyAndOrderFront(nil); push(); refresh(); if !t.isEmpty { js("st.tab('\(t)')") }; return }   // asked for from another desktop: it comes here
         tab = t
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
