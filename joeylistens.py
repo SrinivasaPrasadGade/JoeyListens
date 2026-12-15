@@ -6141,12 +6141,16 @@ def saved_chats():
     except (OSError, ValueError): return []
 
 
-def update_chats(turn=None, previous=None, identifier=None, title=None):
+def update_chats(turn=None, previous=None, identifier=None, title=None, replacing=None):
     os.makedirs(DIR, mode=0o700, exist_ok=True)
     with open(os.path.join(DIR, 'chats.lock'), 'a') as lock:
         os.fchmod(lock.fileno(), 0o600); fcntl.flock(lock, fcntl.LOCK_EX)
         chats = saved_chats()
-        if turn:
+        owner = next((c for c in chats if any(x['t'] == replacing for x in c['turns'])), None) if turn and replacing is not None else None
+        if owner:   # the final answer after a "Try Most capable" offer takes the provisional one's place
+            owner['turns'] = [turn if x['t'] == replacing else x for x in owner['turns']]
+            chats.remove(owner); chats.insert(0, owner)
+        elif turn:
             # a saved chat continued from the Agents window: its turns came back with fresh times and its id
             resumed = next((c for c in chats if previous and c['id'] == previous.get('chat')), None)
             if resumed: chats.remove(resumed); chats.insert(0, resumed)
@@ -6158,7 +6162,7 @@ def update_chats(turn=None, previous=None, identifier=None, title=None):
         else:
             chat = next((c for c in chats if c['id'] == identifier), None)
             if not chat: return
-            chat['title'] = title
+            chat['title'] = title; chat = chat['id']
         # Match private_json's encoding, including UTF-8 bytes and JSON escaping.
         while len(json.dumps(chats, ensure_ascii=False).encode('utf-8')) > 1_000_000:
             if len(chats) > 1: chats.pop()
@@ -6168,13 +6172,9 @@ def update_chats(turn=None, previous=None, identifier=None, title=None):
                 key = max(('q', 'a'), key=lambda k: len(last[k]))
                 last[key] = last[key][:len(last[key]) // 2]
                 chats[0]['title'] = chats[0]['title'][:200]
+        saved = chat if not turn else chats[0]['id'] if chats else ''   # the size cap can drop the oldest chats, never this one
         private_json(os.path.join(DIR, 'chats.json'), chats)
-        return True
-
-
-def plain_chat(ok, failed, replacement, task, confirmed_task, ran):
-    return bool(ok and not failed and not replacement and task == confirmed_task and
-                all(command in ('<Read>', '<WebSearch>', '<WebFetch>') or agent_read_command(command) or me_read_command(command) for command in ran))
+        return saved
 
 
 def persist_handoff(brief, worker_pid):
@@ -11281,6 +11281,7 @@ def memory_receipt(before, categories=None):
 def remember_turn(q, a, shortcut=None, agents=(), replacing=None):
     turns = recent()
     if replacing is not None: turns = [r for r in turns if r['t'] != replacing]
+    previous = turns[-1] if turns else None
     turn = {'t': time.time(), 'q': q, 'a': a}
     try:
         if not os.environ.get('JOEYLISTENS_AGENT') and wants_focus(q): turn['focus'] = True   # a "try again" after it keeps the permission
@@ -11294,7 +11295,16 @@ def remember_turn(q, a, shortcut=None, agents=(), replacing=None):
             f.writelines(json.dumps(r) + '\n' for r in turns); f.flush(); os.replace(f.name, RECENT)
         finally:
             if os.path.exists(f.name): os.unlink(f.name)
+    save_chat(turn, previous, replacing)
     return turn
+
+
+def save_chat(turn, previous, replacing=None):
+    """Every answered ask goes in Chats (Settings → Save chats); the notch's "Open in Chats" opens the chat it went into."""
+    if not str(turn.get('a') or '').strip() or not pref('saveChats', True): return
+    try: saved = update_chats(turn={k: turn[k] for k in ('t', 'q', 'a')}, previous=previous, replacing=replacing)
+    except (OSError, ValueError, KeyError, TypeError): return   # a broken chats.json never costs the answer
+    if saved and os.environ.get('JOEYLISTENS_UI') == '1': print('⌗ ' + saved, flush=True)   # no line, no button
 
 
 def ask():
@@ -12705,8 +12715,6 @@ def main():
     side = {'agents': [a['handoffId'] for a in run.alongside if a.get('handoffId')]} if getattr(run, 'alongside', None) else {}   # "how's the research going" finds its agent
     turn = (remember_turn(task, reply, learned_turn, replacing=provisional, **side) if provisional is not None
             else remember_turn(task, reply, learned_turn, **side))
-    if turn and pref('saveChats', True) and plain_chat(run.ok, failed, replacement, task, confirmed_task, final_ran):
-        update_chats(turn={k: turn[k] for k in ('t', 'q', 'a')}, previous=turns[-1] if turns else None)
     if not run.ok or failed: end_turn('failed', emit=False)
     log_turn(TURN.get('task', task), reply, t, cost, steps, final_ran, len(images or ()),
              model=model, escalated=escalated, escalate_why=escalate_why, attempt_usd=attempt_usd)

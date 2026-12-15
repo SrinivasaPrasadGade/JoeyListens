@@ -2,7 +2,6 @@
 import json
 import os
 from pathlib import Path
-import shlex
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -22,16 +21,6 @@ class ChatTests(unittest.TestCase):
 
     def turn(self, t=1, q='First question', a='Answer'):
         return {'t': t, 'q': q, 'a': a}
-
-    def test_classification_uses_results_and_read_receipts(self):
-        helper = shlex.quote(joeylistens.ME)
-        for ran in ([], ['<Read>'], ['<WebSearch>', '<WebFetch>'], [f'python3 {helper} --window']):
-            self.assertTrue(joeylistens.plain_chat(True, False, None, 'ask', 'ask', ran), ran)
-        for ran in (['open -a Notes'], [f'python3 {helper} --draw'], ['<Bash>'], ['<Unknown>']):
-            self.assertFalse(joeylistens.plain_chat(True, False, None, 'ask', 'ask', ran), ran)
-        for ok, failed, replacement, task in ((False,False,None,'ask'), (True,True,None,'ask'),
-                                              (True,False,'draft','ask'), (True,False,None,'remaining')):
-            self.assertFalse(joeylistens.plain_chat(ok, failed, replacement, task, 'ask', []))
 
     def ask(self, question, answer, ran=(), ok=True):
         def fake(*args, **kwargs):
@@ -57,8 +46,10 @@ class ChatTests(unittest.TestCase):
         chats = joeylistens.saved_chats()
         self.assertEqual(len(chats), 1)
         self.assertEqual(len(chats[0]['turns']), 2)
-        self.ask('Action request', 'Opened.', ['open -a Notes'])
-        self.assertEqual(joeylistens.saved_chats(), chats)
+        self.ask('Action request', 'Opened.', ['open -a Notes'])   # actions are chats too
+        self.assertEqual(len(joeylistens.saved_chats()[0]['turns']), 3)
+        self.ask('Failed request', 'I could not do that.', ['<Bash>'], ok=False)
+        self.assertEqual(len(joeylistens.saved_chats()[0]['turns']), 4)
         (self.root/'recent.jsonl').unlink()
         prompt = self.ask('Fresh topic', 'Fresh answer')
         self.assertEqual(len(joeylistens.saved_chats()), 2)
@@ -90,6 +81,14 @@ class ChatTests(unittest.TestCase):
         self.assertLessEqual((self.root/'chats.json').stat().st_size, 1_000_000)
         for name in ('chats.json', 'chats.lock'):
             self.assertEqual((self.root/name).stat().st_mode & 0o777, 0o600)
+
+    def test_provisional_answer_is_replaced_not_repeated(self):
+        first = self.turn(1)
+        joeylistens.update_chats(turn=first)
+        joeylistens.update_chats(turn=self.turn(2, q='Second'), previous=first)
+        joeylistens.update_chats(turn=self.turn(3, q='Second', a='Better'), replacing=2)
+        turns = joeylistens.saved_chats()[0]['turns']
+        self.assertEqual([(t['t'], t['a']) for t in turns], [(1, 'Answer'), (3, 'Better')])
 
     def test_rename_command_validation_and_delivery(self):
         joeylistens.update_chats(turn=self.turn())

@@ -4267,6 +4267,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     private(set) var mode: NotchMode = .hidden
     private(set) var text = "", detail = ""
     private var shownAnswer: String?   // this turn's answer, once shown: the box repeating it later never reopens the notch
+    var savedChat = "" { didSet { if savedChat != oldValue { push(animate: false) } } }   // the chat this turn's answer was saved to ("⌗ <id>"); none: no "Open in Chats"
     private var answered = false, buildStage = ""   // this turn's answer has come (only then is a drawing done); the 3D model's stage being built now
     func building(_ stage: String) { guard !answered else { return }; buildStage = String(stage.prefix(120)); push(animate: false) }
     private var geometry: NotchGeometry?, hovering = false, lastTap = Date.distantPast, gen = 0
@@ -4417,8 +4418,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     }
     func open(_ what: String, id: String) {
         switch what {
-        case "chats":   // the chat this answer belongs to (or the one they picked), open in Chats, ready to continue
-            let chat = id.isEmpty ? NotchIsland.chat(for: shownAnswer ?? detail) : id
+        case "chats":   // the chat this answer was saved to (or the one they picked), open in Chats, ready to continue; never some other chat
+            let chat = id.isEmpty ? savedChat : id
             Prefs.set("agentTab", "chats"); agentsUI.openView(chat)
             agentsUI.js("view", "prefs", ["dismissed": Array(agentsUI.dismissed), "stack": Prefs.str("agentStack"), "tab": "chats"])
             if !chat.isEmpty { agentsUI.js("view", "select", chat) }
@@ -4429,17 +4430,6 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         default: return
         }
         if mode == .done || mode == .peek { collapse() }
-    }
-    // The saved chat an answer belongs to: the newest whose last answer is these words, else the newest chat.
-    static func chat(for answer: String) -> String {
-        let path = (ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] ?? NSString(string: "~/.config/joeylistens").expandingTildeInPath) + "/chats.json"
-        guard let data = FileManager.default.contents(atPath: path), let chats = (try? JSONSerialization.jsonObject(with: data)) as? [[String: Any]], !chats.isEmpty else { return "" }
-        let words = answer.trimmingCharacters(in: .whitespacesAndNewlines)
-        let match = chats.first { c in
-            let a = ((c["turns"] as? [[String: Any]])?.last?["a"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
-            return !words.isEmpty && !a.isEmpty && (a == words || a.hasPrefix(String(words.prefix(80))))
-        }
-        return "\((match ?? chats[0])["id"] ?? "")"
     }
     // Saved chats, newest first, for the notch's history: a title and the last turn of each (chats.json, as joeylistens.py writes it).
     static func history() -> [[String: Any]] {
@@ -4665,7 +4655,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             watch = Timer.scheduledTimer(withTimeInterval: 0.5, repeats: true) { [weak self] _ in self?.check() }
         }
         if [.hidden, .listening, .dictating].contains(mode), hasButtons { buttons = []; cardKind = ""; pressed = nil }   // a new turn: an old card's buttons go
-        if [.listening, .dictating].contains(mode) { shownAnswer = nil; missed = "" }
+        if [.listening, .dictating].contains(mode) { shownAnswer = nil; missed = ""; savedChat = "" }
         let changed = mode != self.mode
         if mode != .done { folded = false }
         self.mode = mode; self.text = text ?? notchLabel(mode)
@@ -4735,11 +4725,12 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             "hover": hovering, "typing": typing, "folded": folded, "drawing": drawingCard, "busy": app.busy, "enabled": enabled,
             "gap": Double(g.hasNotch ? g.notchWidth : 0), "band": Double(g.band), "lift": Double(NotchIsland.lift), "hasNotch": g.hasNotch,
             "pillGap": Double(NotchIsland.pillGap), "rest": Double(g.restWidth), "maxW": Double(maxW), "maxH": Double(maxH - NotchIsland.lift),
-            "hotkey": Prefs.str("hotkeyLabel"), "name": notchName, "paused": Prefs.bool("paused"), "reduce": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
+            "hotkey": Prefs.str("hotkeyLabel"), "name": notchName, "chat": savedChat, "paused": Prefs.bool("paused"), "reduce": NSWorkspace.shared.accessibilityDisplayShouldReduceMotion,
             "since": since.timeIntervalSince1970, "now": Date().timeIntervalSince1970]
         s["agents"] = agentsUI.sorted.prefix(12).map { r -> [String: Any] in
             ["id": "\(r["id"] ?? "")", "title": "\(r["title"] ?? r["name"] ?? "Agent")", "status": "\(r["status"] ?? "")",
-             "step": "\(r["step"] ?? "")", "question": "\(r["question"] ?? "")", "seen": r["seenAt"] != nil]
+             "step": "\(r["step"] ?? "")", "question": "\(r["question"] ?? "")", "seen": r["seenAt"] != nil,
+             "gone": agentsUI.lingeredOut.contains("\(r["id"] ?? "")") || agentsUI.dismissed.contains("\(r["id"] ?? "")")]   // off the shelf (timed out or ×'d): off the notch
         }
         s["meeting"] = ["on": meeting.running, "since": meeting.began.timeIntervalSince1970,
                         "line": meeting.running ? String((meeting.transcript.last?["text"] as? String ?? "").suffix(200)) : "", "tip": meeting.running ? tip : [:]]
@@ -8341,6 +8332,7 @@ final class App: NSObject, WKScriptMessageHandler {
                     if line.hasPrefix("◇ "), let j = try? JSONSerialization.jsonObject(with: Data(line.dropFirst(2).utf8)) as? [String: Any] {   // "which one?": the choices card
                         self.retryOffer = true; self.askNeed = ["pick": true]; self.askFile = j["a"] as? String ?? ""; self.show(); self.js("pick", j); continue
                     }
+                    if line.hasPrefix("⌗ ") { self.notch.savedChat = String(line.dropFirst(2)); continue }   // the answer was saved as this chat
                     if line.hasPrefix("▤ ") { self.showAgent = String(line.dropFirst(2)); continue }
                     if line.hasPrefix("▥ ") { agentsUI.openView(String(line.dropFirst(2))); continue }
                     if line.hasPrefix("⇢ "), let value = try? JSONSerialization.jsonObject(with:Data(line.dropFirst(2).utf8)) as? [String:Any] {   // movable: ⌃⌥↩ moves it / {}: no longer movable
@@ -8499,6 +8491,9 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         didSet { if dismissed != oldValue { Prefs.set("agentDismissed", dismissed.filter { rows[$0].map { Self.live.contains($0["status"] as? String ?? "") || Self.lingers($0) } ?? false }.sorted()) } }   // kept over a restart while it could still show
     }
     var monitor: Any?, keyMonitor: Any?, timer: Timer?, moves: [Any] = [], localKeys: Any?
+    // Finished agents whose chip left the shelf on its own (its 10 minutes on screen): the notch lets go of them too. Seeded at launch with
+    // those already past their time, as the shelf page seeds its clock; a new run of the agent clears it.
+    var lingeredOut = Set<String>(), seededLingered = false
     override init() {
         super.init()
         DispatchQueue.main.async { [weak self] in self?.start() }   // restore accepted work even if the user never opens Agents
@@ -8608,6 +8603,8 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         if kind == "list", let list = event["agents"] as? [[String:Any]] {
             restarts = 0
             rows = Dictionary(uniqueKeysWithValues:list.compactMap { row in (row["id"] as? String).map { ($0,row) } })
+            if !seededLingered { seededLingered = true; lingeredOut.formUnion(rows.filter { ["done","failed"].contains($0.value["status"] as? String ?? "") && !Self.lingers($0.value) }.keys) }
+            lingeredOut.formIntersection(rows.keys)
             named = event["named"] as? [[String:Any]] ?? []
             if !hovered.isEmpty, rows[hovered] == nil { endPreview() }
             if let ping, rows[ping] == nil { self.ping = nil; app.agentCard = ""; app.pinned = false; app.js("agentCancelled"); app.hide(after:1) }
@@ -8627,6 +8624,7 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
             let asks = kind == "state" && row["status"] as? String == "needs-you" && question(row) != nil && question(row) != question(rows[id])
             let finished = Self.live.contains(rows[id]?["status"] as? String ?? "") && Self.lingers(row)
             rows[id] = row
+            if Self.live.contains(row["status"] as? String ?? "") { lingeredOut.remove(id) }   // working again: its next finish is news
             if asks, !quiet { app.sound("Ping",Float(Prefs.num("volume"))) }   // a new question from a working agent: it holds a slot until answered
             if row["status"] as? String == "needs-you" || finished { dismissed.remove(id) }   // a question, or a finish (news, as on the page), always comes back to the screen
             if kind == "state" {
@@ -8966,12 +8964,13 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "drag": if let shelf { drag = (NSEvent.mouseLocation,shelf.frame) }
         case "dismiss":
             if rows[id]?["status"] as? String == "done" { send(["action":"seen","id":id]); rows[id]?["seenAt"] = Date().timeIntervalSince1970 }   // as joeylistens.py saves it, so the saved list keeps it
-            dismissed.insert(id)
+            dismissed.insert(id); if Prefs.bool("notch") { app.notch.push(animate: true) }
             if hovered == id, miniSurface == "shelf" { endPreview() }
         case "stack": Prefs.set("agentStack",body["value"] as? String ?? "")
         case "tab": Prefs.set("agentTab",body["value"] as? String == "chats" ? "chats" : "")
         case "view", "show": openView(id); if rows[id]?["status"] as? String == "done" { send(["action":"seen","id":id]) }   // a finished chip clicked open
         case "lingering": lingering = body["value"] as? Bool ?? false; tick()
+        case "lingered": lingeredOut.insert(id); if Prefs.bool("notch") { app.notch.push(animate: true) }   // its chip timed out: the notch's helper goes with it
         case "close": if surface == "view", let view { _ = windowShouldClose(view) }
         case "hover":
             if id.isEmpty { endPreview() }

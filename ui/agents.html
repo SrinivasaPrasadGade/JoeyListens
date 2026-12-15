@@ -557,7 +557,7 @@ document.addEventListener('keydown',e=>{const fallback=!e.isComposing&&(e.key===
 document.addEventListener('pointerdown',e=>{if(mode==='shelf'&&!e.target.closest('button,input,a,.mini'))post({action:'drag'});});
 setInterval(()=>{if(!visible)return;for(const r of rows){const chip=chipOf(r.id);if(chip){const label=chip.querySelector('.time');if(label)setText(label,time(r));if(r.status==='done'&&!steered(r))setText(chip.querySelector('.step'),state(r));}
  const item=$('list').querySelector('[data-key="'+r.id+'"] small');if(item){setText(item,word(r)+' · '+time(r));setText(item.nextSibling,begun(r));}if(r.id===selected){const label=document.querySelector('#status .time-label');if(label)setText(label,'· '+time(r));const when=document.querySelector('#status .started');if(when)setText(when,'· Started '+begun(r));}}
- if(mode==='shelf'&&!over)for(const r of shelfRows())if(fin(r)){const s=onScreen.get(r.id)+1;onScreen.set(r.id,s);if(s>=LINGER)leave(r.id);}},1000);   // the clock stops while hidden, asleep or under the pointer
+ if(mode==='shelf'&&!over)for(const r of shelfRows())if(fin(r)){const s=onScreen.get(r.id)+1;onScreen.set(r.id,s);if(s>=LINGER){leave(r.id);post({action:'lingered',id:r.id});}}},1000);   // the clock stops while hidden, asleep or under the pointer
 $('scroll').addEventListener('scroll',()=>fit(),{passive:true});new ResizeObserver(()=>{if(mode==='view')fit();}).observe($('full'));
 const orbState=r=>!r?'breathing':r.status==='running'?(/search|reading/i.test(r.step||'')?'searching':'working'):'breathing';
 (function frame(now){if(visible){t+=Math.min(.05,(now-last)/1000)*(reduced.matches?0:1);

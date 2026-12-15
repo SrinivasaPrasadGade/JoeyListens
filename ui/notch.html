@@ -155,7 +155,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     else if (S.mode === 'dictating') { r = meter() + ' <span class="small dim">fn</span>'; rw = 50; }
     else if (S.drawing && S.draw && S.draw.of > 1 && S.mode !== 'needsYou') { r = cells() + ' <span class="small">' + S.draw.step + '/' + S.draw.of + '</span>'; rw = 70; }
     else if (S.mode === 'thinking' || S.mode === 'working' || S.drawing) { r = cells(); rw = 32; }
-    const ag = p.helpers ? S.agents.filter(a => live(a) || (a.status === 'done' || a.status === 'failed') && !a.seen) : [];
+    const ag = p.helpers ? S.agents.filter(a => live(a) || (a.status === 'done' || a.status === 'failed') && !a.seen && !a.gone) : [];
     if (ag.length) {
       const shown = ag.slice(0, 4);
       r += (r ? ' ' : '') + '<span class="helpers">' + shown.map(a => '<span class="helper' + (a.status === 'needs-you' ? ' need' : '') + '" data-agent="' + e(a.id) + '" data-act="open" data-what="agent" data-id="' + e(a.id) + '">' +
@@ -230,8 +230,8 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
         if (S.label === 'Typed') return { w: 200, html: '<div>Typed it for you.</div>' };
         if (blank(S.detail) || S.mode === 'done' && S.folded) return null;
         const long = S.detail.length > 140;
-        return { w: long ? 460 : 320, html: '<div class="scroll answer" data-keep="a" data-follow="' + (S.mode === 'speaking' ? 1 : 0) + '">' + api.rich(S.detail) + '</div>' +
-          (S.mode === 'done' ? '<div class="row end">' + key('Pin <span class="n">⌘↩</span>', 'pin', ' data-title="' + e(clip(ui.q || 'Answer', 50)) + '" title="Keep it on the desktop as a note"') + key('Copy', 'copy') + key('Ask more', 'ui:follow') + key('Open in Chats', 'open', ' data-what="chats"') + '</div>' : '') };
+        return { w: long ? 460 : 320, html: '<div class="scroll answer" data-keep="a">' + api.rich(S.detail) + '</div>' +
+          (S.mode === 'done' ? '<div class="row end">' + key('Pin <span class="n">⌘↩</span>', 'pin', ' data-title="' + e(clip(ui.q || 'Answer', 50)) + '" title="Keep it on the desktop as a note"') + key('Copy', 'copy') + key('Ask more', 'ui:follow') + (S.chat ? key('Open in Chats', 'open', ' data-what="chats" data-id="' + e(S.chat) + '"') : '') + '</div>' : '') };
       }
       case 'needsYou': {
         if (shrunk(S, ui)) return null;

@@ -90,12 +90,13 @@
     vars(S);
     const next = hushed(S) ? REST : d.render(S, api);
     if (next !== html) {
-      const keep = {}; r.querySelectorAll('.scroll[data-keep]').forEach(el => { keep[el.dataset.keep] = [el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight < 4]; });
+      // follows new words only if they scrolled down to the end themselves: an answer opens at its first line, as it is read aloud
+      const keep = {}; r.querySelectorAll('.scroll[data-keep]').forEach(el => { keep[el.dataset.keep] = [el.scrollTop, el.scrollTop > 0 && el.scrollHeight - el.scrollTop - el.clientHeight < 4]; });
       html = next; morph(r, next);
       r.querySelectorAll('[data-slot]').forEach(slot => { const f = fields[slot.dataset.slot]; if (f) slot.replaceWith(f); });
-      r.querySelectorAll('.scroll[data-keep]').forEach(el => {   // a scrolled answer keeps its place; one read to the end follows new words
+      r.querySelectorAll('.scroll[data-keep]').forEach(el => {   // a scrolled answer keeps its place
         const k = keep[el.dataset.keep]; if (!k) return;
-        el.scrollTop = k[1] || el.dataset.follow === '1' ? el.scrollHeight : k[0];
+        el.scrollTop = k[1] ? el.scrollHeight : k[0];
       });
     }
     if (d.after) d.after(S, r, api);
