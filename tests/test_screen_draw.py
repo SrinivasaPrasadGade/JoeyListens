@@ -762,7 +762,7 @@ precondition(app.keyWindow === keyBefore && NSWorkspace.shared.frontmostApplicat
              "Drawing changed the focused app or key window")
 for panel in drawing.panels {
  precondition(!panel.canBecomeKey && !panel.canBecomeMain && panel.ignoresMouseEvents && !panel.isKeyWindow && !panel.isMainWindow)
- precondition(panel.collectionBehavior.contains(.canJoinAllSpaces) && panel.collectionBehavior.contains(.fullScreenAuxiliary))
+ precondition(!panel.collectionBehavior.contains(.canJoinAllSpaces) && panel.collectionBehavior.contains(.fullScreenAuxiliary),"A drawing follows across desktops")
  precondition(panel.styleMask.contains(.nonactivatingPanel))
 }
 func shot(_ name: String) {

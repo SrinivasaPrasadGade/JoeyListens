@@ -290,6 +290,16 @@ func applySharing(_ window: NSWindow) {
     window.sharingType = Prefs.bool("hideWhenSharing") ? .none : .readOnly
 }
 
+// Which desktops a window lives on. Only the notch, the box that drops from it, the agents shelf beside it and the few-second pointers
+// (the ring, the leader line, the talk pen, a chip's flight) follow him to every desktop and over full-screen apps. Every other window
+// (the Agents window, Settings, drawings, sketch and 3D cards, pinned notes, the meeting panel) stays on the desktop it was opened on,
+// a full-screen app's own Space included, and is still there when he comes back.
+enum Spaces {
+    static let followsYou: NSWindow.CollectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+    static let staysPut: NSWindow.CollectionBehavior = [.fullScreenAuxiliary, .ignoresCycle]   // may open over a full-screen app, then stays on that Space
+    static let staysPutCycles: NSWindow.CollectionBehavior = [.fullScreenAuxiliary]             // the same, and Cmd-` still reaches it
+}
+
 func profileName(_ path: String) -> String {
     guard let profile = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: path)))) as? [String: Any] else { return "" }
     guard let facts = profile["facts"] as? [[String: Any]] else { return profile["name"] as? String ?? "" }
@@ -3879,7 +3889,7 @@ final class ScreenDrawing {
         let mouse = NSEvent.mouseLocation, mine = panels + inputPanels
         let onBox = NSApp?.windows.contains { w in w.isVisible && !w.ignoresMouseEvents && w.frame.contains(mouse) && !mine.contains { $0 === w } } == true   // the box or a card keeps its clicks
         var over = false
-        for panel in panels {
+        for panel in panels where panel.isOnActiveSpace {   // a guide left on another desktop takes no clicks and sets no cursor here
             let view = panel.contentView as? DrawingView, scene = !onBox && view?.onScene(p) == true
             let on = !onBox && view?.mark(at:p) != nil || scene
             view?.sceneWeb?.interactive = scene   // over the 3D card: drag turns it, scroll zooms; off it, clicks reach the apps under it
@@ -3896,7 +3906,7 @@ final class ScreenDrawing {
             let panel = DrawingPanel(contentRect:screen.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
             panel.isReleasedWhenClosed = false
             panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.ignoresMouseEvents = false; panel.acceptsMouseMovedEvents = true
-            panel.hidesOnDeactivate = false; panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+            panel.hidesOnDeactivate = false; panel.collectionBehavior = Spaces.staysPut
             panel.level = NSWindow.Level(rawValue:NSWindow.Level.statusBar.rawValue - 1)   // under JoeyListens's own panels even after a click raises it: the box, its cards and buttons take their clicks
             applySharing(panel)
             let view = DrawingView(frame:CGRect(origin:.zero,size:screen.frame.size)); view.origin = CGDisplayBounds(displayID).origin; view.visibleArea = Self.visibleArea(screen)
@@ -3952,28 +3962,31 @@ final class ScreenDrawing {
         return ([say ?? ""] + overflow).filter { !$0.isEmpty }.joined(separator:"\n\n")
     }
     func showCallout(_ text: String, step: Int, total: Int, marks: CGRect, avoid: [CGRect], fade: Bool = true) {
-        calloutPanel?.close(); calloutPanel = nil
+        let away = calloutPanel.flatMap { $0.isVisible && !$0.isOnActiveSpace ? $0 : nil }   // he is on another desktop: the card changes where the guide is, a new window would open on his desktop
+        if away == nil { calloutPanel?.close() }; calloutPanel = nil
         let screens = NSScreen.screens, top = screens.first?.frame.maxY ?? 0
         func display(_ s: NSScreen) -> CGRect { CGDisplayBounds(s.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? CGMainDisplayID()) }
-        guard let screen = screens.first(where: { display($0).contains(CGPoint(x:marks.midX,y:marks.midY)) }) ?? NSScreen.main ?? screens.first else { return }
+        guard let screen = screens.first(where: { display($0).contains(CGPoint(x:marks.midX,y:marks.midY)) }) ?? NSScreen.main ?? screens.first else { away?.close(); return }
         let area = Self.visibleArea(screen).insetBy(dx:12,dy:12)
         var size = DrawingCalloutView.size(text,total:total)
         size.width = min(size.width,area.width); size.height = min(size.height,area.height)
         let obstacles = avoid.filter { $0 != calloutLayout?.card.insetBy(dx:-DrawingCalloutView.margin,dy:-DrawingCalloutView.margin) }
         let proposed = Self.calloutFrame(size,marks:marks,avoid:obstacles,in:area)
         let (card,side) = proposed
-        guard !card.isNull else { status?("No clear space for the guide text. Uncover some space and ask again."); return }
+        guard !card.isNull else { away?.close(); status?("No clear space for the guide text. Uncover some space and ask again."); return }
         calloutLayout = (card,side)
         let frame = card.insetBy(dx:-DrawingCalloutView.margin,dy:-DrawingCalloutView.margin)   // Quartz points; the margin holds the notch and shadow
         let pages = DrawingCalloutView.pages(text,width:DrawingCalloutView.textWidth(card.width),height:DrawingCalloutView.bodyHeight(card.height,header:true))
         textPageCount = pages.count; textPage = min(textPage,pages.count-1)
         let local = card.offsetBy(dx:-frame.minX,dy:-frame.minY)
         let tip = side == .minX || side == .maxX ? marks.midY-frame.minY : marks.midX-frame.minX
-        let panel = DrawingPanel(contentRect:CGRect(x:frame.minX,y:top-frame.maxY,width:frame.width,height:frame.height),styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        let place = CGRect(x:frame.minX,y:top-frame.maxY,width:frame.width,height:frame.height)
+        let panel = away ?? DrawingPanel(contentRect:place,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
+        if away != nil { panel.setFrame(place,display:false) }
         panel.isReleasedWhenClosed = false; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false
         panel.appearance = NSAppearance(named:.darkAqua)
         panel.ignoresMouseEvents = false; panel.hidesOnDeactivate = false; panel.level = .statusBar
-        panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]; applySharing(panel)
+        panel.collectionBehavior = Spaces.staysPut; applySharing(panel)
         DrawingCalloutView.finishTitle = inWalkthrough?() == true ? "I did it" : "Done"
         let callout = DrawingCalloutView(frame:CGRect(origin:.zero,size:frame.size),card:local,side:side,tip:tip,text:pages[textPage],step:step,total:total,page:textPage+1,pages:pages.count)
         callout.onClose = { [weak self] in self?.clear() }
@@ -4031,7 +4044,7 @@ final class ScreenDrawing {
                 let panel = DrawingPanel(contentRect:screen.frame,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
                 panel.isReleasedWhenClosed = false
                 panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = false; panel.ignoresMouseEvents = true
-                panel.hidesOnDeactivate = false; panel.level = .statusBar; panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]
+                panel.hidesOnDeactivate = false; panel.level = .statusBar; panel.collectionBehavior = Spaces.staysPut
                 applySharing(panel)
                 let view = DrawingView(frame:CGRect(origin:.zero,size:screen.frame.size)); view.origin = CGDisplayBounds(displayID).origin; view.visibleArea = Self.visibleArea(screen)
                 view.pick = { [weak self] in self?.pick($0) }
@@ -5094,7 +5107,7 @@ final class PinBoard: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         applySharing(w)
         w.titlebarAppearsTransparent = true; w.titleVisibility = .hidden; w.title = note["title"] as? String ?? "Note"
         w.isReleasedWhenClosed = false; w.hidesOnDeactivate = false; w.delegate = self; w.minSize = NSSize(width: 220, height: 140)
-        w.collectionBehavior = [.canJoinAllSpaces]; w.isFloatingPanel = false; w.level = .normal
+        w.collectionBehavior = Spaces.staysPutCycles; w.isFloatingPanel = false; w.level = .normal
         hideTrafficLights(w)
         let bg = PaperView(frame: w.contentRect(forFrameRect: w.frame))
         let cfg = WKWebViewConfiguration(); cfg.userContentController.add(self, name: "pin")
@@ -8935,7 +8948,7 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         bg.autoresizingMask = [.width,.height]; bg.addSubview(web)
         panel.contentView = bg; panel.isOpaque = false; panel.backgroundColor = .clear; panel.hasShadow = surface == "view";   // chips cast their own shadows; a window shadow would box them
         panel.hidesOnDeactivate = false
-        applySharing(panel); panel.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary,.ignoresCycle]; panel.acceptsMouseMovedEvents = true
+        applySharing(panel); panel.collectionBehavior = surface == "view" ? Spaces.staysPutCycles : Spaces.followsYou; panel.acceptsMouseMovedEvents = true   // the shelf follows the notch; the Agents window stays on its desktop
         loadPage(web, "agents.html")
         return web
     }
@@ -8985,9 +8998,11 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
             panel.title = "Agents"; panel.titleVisibility = .hidden; panel.titlebarAppearsTransparent = true
             panel.minSize = NSSize(width:520,height:340); panel.isReleasedWhenClosed = false; panel.delegate = self   // the close button fades it like Esc
             view = panel; viewWeb = makeWeb(panel,surface:"view")
+            panel.setFrameAutosaveName("JoeyListensAgents")   // reopens where he last left it
             if let bg = panel.contentView { viewWeb?.frame = NSRect(x:0,y:0,width:bg.bounds.width,height:bg.bounds.height-28) }   // the glass strip above keeps the traffic lights and window drag native
         }
         js("view","visible",true)
+        if let view, view.isVisible, !view.isOnActiveSpace { view.orderOut(nil) }   // asked for from another desktop: it comes here, not the other way round
         if let view { Motion.fade(view, in: true) }; view?.makeKey(); view?.makeFirstResponder(viewWeb)
         let id = id.isEmpty ? sorted.first(where:{ ["needs-you","running","waiting-screen","queued"].contains($0["status"] as? String ?? "") })?["id"] as? String ?? "" : id   // menu and pill land on the live agent
         if !id.isEmpty { selected = id; js("view","select",id); preview(id,surface:"view") }
@@ -10679,7 +10694,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
 
     func open(tab t: String = "") {
         NSApp.activate(ignoringOtherApps: true)
-        if let w = win { w.makeKeyAndOrderFront(nil); push(); refresh(); if !t.isEmpty { js("st.tab('\(t)')") }; return }
+        if let w = win { if w.isVisible, !w.isOnActiveSpace { w.orderOut(nil) }; w.makeKeyAndOrderFront(nil); push()   // asked for from another desktop: it comes here; refresh(); if !t.isEmpty { js("st.tab('\(t)')") }; return }
         tab = t
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 920, height: 620),
                          styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
@@ -11460,7 +11475,7 @@ final class MeetingCopilot: NSObject, WKScriptMessageHandler {
         if let saved = (Prefs.d["meetingSizes"] as? [String: [Double]])?[MeetingFrame.key(screen)], saved.count == 2, saved.allSatisfy({ $0.isFinite && $0 > 0 }) { expanded = NSSize(width: max(280, saved[0]), height: max(380, saved[1])) }
         p.acceptsMouseMovedEvents = true
         p.level = .statusBar; p.isOpaque = false; p.backgroundColor = .clear; p.hasShadow = false; p.hidesOnDeactivate = false
-        p.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]; applySharing(p)
+        p.collectionBehavior = Spaces.staysPutCycles; applySharing(p)
         let cfg = WKWebViewConfiguration(); cfg.userContentController.add(self, name: "meeting")
         let v = MeetingWebView(frame: NSRect(origin: .zero, size: p.frame.size), configuration: cfg)
         v.onFiles = { [weak self] paths in self?.material(paths) }; v.registerForDraggedTypes([.fileURL])
