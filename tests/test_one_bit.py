@@ -10,9 +10,12 @@ SWIFT = (ROOT / 'JoeyListens.swift').read_text()
 
 class OneBitTests(unittest.TestCase):
     def test_three_inks_only(self):
-        inks = dict(re.findall(r'--(ink|paper|quiet)-rgb:\s*([\d,\s]+);', TOKENS))
+        default, _, themes = TOKENS.partition(':root[data-colors=')   # Settings → Colours: One-Bit is the default; the others swap the same three inks
+        inks = dict(re.findall(r'--(ink|paper|quiet)-rgb:\s*([\d,\s]+);', default))
+        for theme in re.findall(r'\{([^}]*)\}', ':root[data-colors=' + themes if themes else ''):
+            self.assertEqual(sorted(re.findall(r'--([a-z0-9-]+)-rgb:', theme)), ['ink', 'paper', 'quiet'], theme)
         self.assertEqual({k: v.replace(' ', '') for k, v in inks.items()}, {'ink': '0,0,0', 'paper': '255,255,255', 'quiet': '85,85,85'})
-        for name, value in re.findall(r'--([a-z0-9-]+)-rgb:\s*([^;]+);', TOKENS):
+        for name, value in re.findall(r'--([a-z0-9-]+)-rgb:\s*([^;]+);', default):
             if name not in inks:
                 self.assertRegex(value.strip(), r'^var\(--(ink|paper|quiet)-rgb\)$', f'--{name}-rgb must fold onto one of the three inks')
 

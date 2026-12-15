@@ -105,3 +105,11 @@ html, body { font-family: var(--font) !important; -webkit-font-smoothing: none; 
   animation: ob-pole .6s steps(4) infinite; }
 @keyframes ob-pole { to { background-position: 14.14px 0; } }
 @media (prefers-reduced-motion: reduce) { .ob-pole { animation: none; } }
+
+/* Settings → Colours (Skydive lets you recolour its overlay by asking; so does Joey: "make the overlay amber").
+   One-Bit stays the default. Each pair keeps the three-ink rule and at least 7:1 between ink and paper. */
+:root[data-colors="inverted"] { color-scheme: dark; --ink-rgb: 255,255,255; --paper-rgb: 0,0,0; --quiet-rgb: 170,170,170; }
+:root[data-colors="amber"] { color-scheme: dark; --ink-rgb: 255,176,0; --paper-rgb: 0,0,0; --quiet-rgb: 191,132,0; }
+:root[data-colors="green"] { color-scheme: dark; --ink-rgb: 51,255,102; --paper-rgb: 0,0,0; --quiet-rgb: 38,179,72; }
+:root[data-colors="blue"] { color-scheme: dark; --ink-rgb: 255,255,255; --paper-rgb: 0,40,120; --quiet-rgb: 180,195,230; }
+:root[data-colors="paper"] { --ink-rgb: 0,0,0; --paper-rgb: 255,238,150; --quiet-rgb: 80,72,40; }

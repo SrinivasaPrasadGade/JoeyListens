@@ -218,7 +218,7 @@ enum Prefs {
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
         "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": false, "sharingChoice": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchHelloSaid": false, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "en", "englishByDefault": true, "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "scribeLanguages": "mixed", "improve": false, "improveAsked": false, "draftInsert": "ask",
-        "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
+        "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "overlayColors": "onebit", "pointerSpeed": "normal", "alwaysAsk": true, "directVoice": "off", "directModel": "", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196, "elevenLabs": false, "elevenVoice": ""]   // say's words a minute; its own 175 dragged through spoken steps
     static let retiredKeys = ["quietAudio", "quietLevel", "autoCopy", "askMe", "corner", "linger", "soundStart", "soundRelease", "soundDone", "soundStop",
         "instant", "live", "ahead", "aheadDelay", "learn", "selection", "guideSteps", "workIn", "openOn", "draftInsert",
@@ -651,6 +651,43 @@ final class Whisper: NSObject, URLSessionDownloadDelegate, @unchecked Sendable {
         for v in pcm { u16(UInt16(bitPattern: Int16(max(-1, min(1, v)) * 32767))) }
         return d
     }
+}
+
+// Settings → Voice straight to the model (off by default; your own Gemini or OpenAI key): the ask's own audio as a 16 kHz mono WAV,
+// so the model hears tone and names a transcript loses. Written once, owner-only, when the ask is confirmed; joeylistens.py deletes it.
+final class DirectClip: @unchecked Sendable {
+    private let lock = NSLock(); private var samples: [Float] = []; private var conv: AVAudioConverter?; private var from: AVAudioFormat?
+    private let want = AVAudioFormat(standardFormatWithSampleRate: 16000, channels: 1)!
+    private var written = false
+    private(set) var path = DirectClip.newPath()
+    static func newPath() -> String { NSTemporaryDirectory() + "joeylistens-voice-\(UUID().uuidString).wav" }
+    func append(_ b: AVAudioPCMBuffer) {
+        lock.lock(); defer { lock.unlock() }
+        guard !written, samples.count < 16000 * 120 else { return }   // two minutes at most
+        var buf = b
+        if b.format != want {
+            if from != b.format { conv = AVAudioConverter(from: b.format, to: want); from = b.format }
+            guard let conv, let out = AVAudioPCMBuffer(pcmFormat: want, frameCapacity: AVAudioFrameCount(Double(b.frameLength) * 16000 / b.format.sampleRate) + 1) else { return }
+            var given = false
+            conv.convert(to: out, error: nil) { _, status in
+                if given { status.pointee = .noDataNow; return nil }
+                given = true; status.pointee = .haveData; return b
+            }
+            buf = out
+        }
+        guard let ch = buf.floatChannelData?[0] else { return }
+        samples.append(contentsOf: UnsafeBufferPointer(start: ch, count: Int(buf.frameLength)))
+    }
+    func write(fresh: Bool = false) {   // fresh: a new name, so a dropped early start can never delete this ask's clip
+        lock.lock(); defer { lock.unlock() }
+        guard !written else { return }
+        written = true
+        if fresh { path = DirectClip.newPath() }
+        guard samples.count > 1600 else { samples = []; return }   // under 0.1 s: nothing to hear
+        FileManager.default.createFile(atPath: path, contents: Whisper.wav(samples), attributes: [.posixPermissions: 0o600])
+        samples = []
+    }
+    func discard() { lock.lock(); written = true; samples = []; let p = path; lock.unlock(); try? FileManager.default.removeItem(atPath: p) }
 }
 // MARK: end Whisper
 // MARK: ElevenLabs speech to text
@@ -1782,8 +1819,20 @@ func loadPage(_ web: WKWebView, _ name: String) {
     let orbs = (try? String(contentsOfFile: dir + "/ui/orbs.js", encoding: .utf8)) ?? ""
     let i18n = (try? String(contentsOfFile: dir + "/ui/i18n.js", encoding: .utf8)) ?? ""
     let language = "window.joeylistensLanguage = '\(Prefs.uiLanguage)'; window.joeylistensAutoLanguage = '\(Prefs.resolveUILanguage("auto"))';\n"
-    web.loadHTMLString(html.replacingOccurrences(of: "/*TOKENS*/", with: tokens).replacingOccurrences(of: "/*ORBS*/", with: orbs)
+    let colours = Prefs.str("overlayColors").filter { $0.isLetter }
+    web.loadHTMLString(html.replacingOccurrences(of: "<html", with: "<html data-colors=\"\(colours.isEmpty ? "onebit" : colours)\"", options: [], range: html.range(of: "<html"))
+        .replacingOccurrences(of: "/*TOKENS*/", with: tokens).replacingOccurrences(of: "/*ORBS*/", with: orbs)
         .replacingOccurrences(of: "/*I18N*/", with: language + i18n), baseURL: nil)
+}
+
+// Settings → Colours (or "make the overlay amber"): every open page takes the new pair at once; new pages get it in loadPage.
+func recolour(_ name: String) {
+    let colours = name.filter { $0.isLetter }
+    func walk(_ v: NSView) {
+        if let w = v as? WKWebView { w.evaluateJavaScript("document.documentElement.dataset.colors = '\(colours.isEmpty ? "onebit" : colours)'") }
+        v.subviews.forEach(walk)
+    }
+    NSApp.windows.compactMap(\.contentView).forEach(walk)
 }
 
 // The system arrow as window.obCursor (a 2x PNG, its size and hot spot in points), for setup's Show me how loop.
@@ -6658,6 +6707,7 @@ final class App: NSObject, WKScriptMessageHandler {
     // Whisper: the mic fills whisperAudio; the listen timer re-transcribes it about every 0.6 s for live words, and a segment
     // closes on a pause after 25 s (hard at 30 s) so each pass stays short. Final passes queue on whisperChain, in order.
     let whisperAudio = WhisperAudio()
+    var directClip: DirectClip?   // only while Voice straight to the model is on
     var scribeListen = false, scribeSent = 0   // ElevenLabs: this listen streams to Scribe; samples of the segment already sent
     var whisperListen = false, whisperBusy = false, whisperReleasing = false, whisperAsk = 0, whisperSent = 0.0, whisperQueued = 0.0, whisperPrompt = ""
     var whisperAsked = Date.distantPast, whisperVoice = Date.distantPast, whisperChain: Task<Void, Never>?
@@ -7249,6 +7299,12 @@ final class App: NSObject, WKScriptMessageHandler {
         NSEvent.addGlobalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .keyDown]) { [weak self] e in
             if e.type != .keyDown || e.modifierFlags.contains(.command) { self?.userSwitch = Date() }   // a click or ⌘-Tab: the user is choosing
         }
+        var escAt = Date.distantPast
+        NSEvent.addGlobalMonitorForEvents(matching: .keyDown) { [weak self] e in   // Esc twice in any app stops Joey's work, as Skydive does
+            guard e.keyCode == 53, let self, self.busy else { return }
+            let now = Date()
+            if now.timeIntervalSince(escAt) < 0.6 { escAt = .distantPast; self.cancel() } else { escAt = now }
+        }
         DistributedNotificationCenter.default().addObserver(forName: .init("joeylistens.raise"), object: nil, queue: .main) { [weak self] n in
             self?.allowUntil = Date().addingTimeInterval(3)   // hands raise an app for a mouse click, then put the user's app back
             self?.allowUserApp = n.object as? String == "user"   // a voice focus request changes the user's app; a temporary hands raise does not
@@ -7675,6 +7731,7 @@ final class App: NSObject, WKScriptMessageHandler {
         try? "cancelled".write(toFile:path,atomically:true,encoding:.utf8); proc = nil; busy = false
     }
     func cancel() {
+        directClip?.discard(); directClip = nil
         if dictating { cue("soundStop"); return close(clear: false) }   // listening or finishing: fade out, nothing inserted
         hush(); shush()
         cue("soundStop"); js("stopped", "Answer stopped"); hide(after: 1.5)
@@ -8113,6 +8170,7 @@ final class App: NSObject, WKScriptMessageHandler {
         speechInputs = SpeechInputs(); speechText = [:]; speechSegment = 0; nextSpeechRollover = 50
         scribeListen = scribe; scribeSent = 0; if scribe { ElevenLabsScribe.shared.begin(keyterms: ElevenLabsScribe.keyterms(DictationData.words, scribeHints())) }
         whisperListen = whisper; whisperBusy = false; whisperReleasing = false; whisperAsk += 1; whisperQueued = 0; whisperVoice = .distantPast; whisperAudio.reset()
+        directClip?.discard(); directClip = !quiet && !dictate && ["gemini", "openai"].contains(Prefs.str("directVoice")) ? DirectClip() : nil
         if whisper {
             feed = nil; speechInputID = nil; analyzer = nil; reading = nil
             beginWhisperSegment("")
@@ -8125,7 +8183,9 @@ final class App: NSObject, WKScriptMessageHandler {
         let pcm = whisperAudio   // Whisper takes raw samples: AnalyzerInput traps on a plain 16 kHz Float32 buffer
         var conv: AVAudioConverter?, convFrom: AVAudioFormat?
         var n = 0
+        let clip = directClip
         let onBuffer: (AVAudioPCMBuffer) -> Void = { [weak self] buf in
+            clip?.append(buf)
             if trace?.mark("first_buffer") == true { NSLog("Speech buffer frames=%u rate=%.0f", buf.frameLength, buf.format.sampleRate) }
             if buf.format != want, convFrom != buf.format { conv = AVAudioConverter(from: buf.format, to: want); convFrom = buf.format }
             if buf.format != want, let conv, let out = AVAudioPCMBuffer(pcmFormat: want, frameCapacity: AVAudioFrameCount(Double(buf.frameLength) * want.sampleRate / buf.format.sampleRate) + 1) {
@@ -8723,6 +8783,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if !talkMoved, did.isEmpty, !rest.isEmpty && transcriptKey(rest) == transcriptKey(ahead), proc?.isRunning == true {   // already started on exactly this while the user talked
             ahead = ""; unwarm()
             js("line", "· Waiting for the answer…")
+            directClip?.write(); directClip = nil   // the early start already has this clip's name
             do { try "go".write(toFile: commit, atomically: true, encoding: .utf8) }
             catch { cancel(); js("msg", "Could not confirm the request. Please try again.") }
             return
@@ -8945,6 +9006,8 @@ final class App: NSObject, WKScriptMessageHandler {
             pinned = true; js("workerFailed"); show(); return
         }
         warm = nil; proc = w.p; commit = w.commit
+        let clip = directClip
+        if !speculative { clip?.write(fresh: true); directClip = nil }
         if !speculative {
             do { try "go".write(toFile: commit, atomically: true, encoding: .utf8) }
             catch { cancel(); js("msg", "Could not confirm the request. Please try again."); return }
@@ -8958,6 +9021,7 @@ final class App: NSObject, WKScriptMessageHandler {
             if let point { request["point"] = point }
             if let drawn { request["drawing"] = drawn }
             if !replyAgent.isEmpty { request["agentCard"] = replyAgent }
+            if let clip, point == nil, drawn == nil { request["audio"] = clip.path }
             var data = try JSONSerialization.data(withJSONObject:request); data.append(10)
             try w.input.write(contentsOf:data); try w.input.close()
         } catch {
@@ -11329,6 +11393,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         if k == "autoMinimize" { app.js("autoMinimize", Prefs.bool("autoMinimize")) }
         if k == "fullFold" { app.js("tiny", !Prefs.bool("fullFold")) }
         if k == "textSize" { app.js("textSize", Prefs.str("textSize")) }
+        if k == "overlayColors" { recolour(Prefs.str("overlayColors")) }
         if k == "safe" { app.js("mode", v as? Bool == true) }
         if k == "login" {   // the LaunchAgent build.sh installed: enabled = starts at login
             if ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] != nil { Prefs.set("login",false); push(); return }
@@ -13353,6 +13418,7 @@ enum Hands {
     }
     static func glide(to p: CGPoint, source: CGEventSource, type: CGEventType = .mouseMoved, button: CGMouseButton = .left, seconds: Double) throws {
         guard let start = CGEvent(source: nil)?.location else { return }
+        let seconds = seconds * min(3, max(0.05, Double(ProcessInfo.processInfo.environment["JOEYLISTENS_POINTER_SPEED"] ?? "") ?? 1))   // Settings → Pointer speed
         let steps = max(8, Int(seconds * 60)), distance = hypot(p.x - start.x, p.y - start.y)
         guard distance > 1 else { return }
         var last = start
