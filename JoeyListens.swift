@@ -2396,15 +2396,23 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
             guard let self, !self.isHidden, FileManager.default.fileExists(atPath: Self.fixFile),
                   let data = try? Data(contentsOf: URL(fileURLWithPath: Self.fixFile)) else { return }
             try? FileManager.default.removeItem(atPath: Self.fixFile)
-            guard let fix = try? JSONSerialization.jsonObject(with: data) as? [String:Any], let key = fix["key"] as? String, let code = fix["code"] as? String,
-                  let time = fix["time"] as? Double, Date().timeIntervalSince1970 - time < 600, code.count < 200_000,
+            guard let fix = try? JSONSerialization.jsonObject(with: data) as? [String:Any], let key = fix["key"] as? String,
+                  let time = fix["time"] as? Double, Date().timeIntervalSince1970 - time < 600 else { return }
+            if let note = fix["note"] as? String {   // the second look at work: "Redrawing. The first try came out empty." on the card, and said aloud
+                guard let args = try? JSONSerialization.data(withJSONObject: [key, String(note.prefix(160))]), let text = String(data: args, encoding: .utf8) else { return }
+                self.run("scene3d.note(...\(text)); void 0")
+                if !note.isEmpty { app.sayAside(note) }
+                return
+            }
+            guard let code = fix["code"] as? String, code.count < 200_000,
                   let args = try? JSONSerialization.data(withJSONObject: [key, code]), let text = String(data: args, encoding: .utf8) else { return }
             self.run("scene3d.fix(...\(text)); void 0")
         }
     }
     static let shot = (Prefs.path as NSString).deletingLastPathComponent + "/scene3d-shot.png"
-    static func recordBuilt(key: String, title: String, error: String?, shot data: String?) {
+    static func recordBuilt(key: String, title: String, error: String?, shot data: String?, seen: [String:Any]? = nil) {
         var entry: [String:Any] = ["time": Date().timeIntervalSince1970, "key": String(key.prefix(120)), "title": String(title.prefix(80))]
+        if let seen, let marks = (seen["marks"] as? NSNumber)?.doubleValue, let lit = (seen["lit"] as? NSNumber)?.doubleValue { entry["seen"] = ["marks": marks, "lit": lit] }   // how much of the model shows (joeylistens.py scene_unseen)
         if let error { entry["error"] = String(error.prefix(320)) }
         let head = "data:image/png;base64,"
         if let data, data.hasPrefix(head), data.count < 24_000_000, let png = Data(base64Encoded: String(data.dropFirst(head.count))),
@@ -2425,7 +2433,7 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
             Self.recordFailure(error: error, code: body["code"] as? String ?? "", title: body["title"] as? String ?? ""); return
         }
         if let body = message.body as? [String:Any], body["kind"] as? String == "built", let key = body["key"] as? String {
-            Self.recordBuilt(key: key, title: body["title"] as? String ?? "", error: body["error"] as? String, shot: body["shot"] as? String); return
+            Self.recordBuilt(key: key, title: body["title"] as? String ?? "", error: body["error"] as? String, shot: body["shot"] as? String, seen: body["seen"] as? [String:Any]); return
         }
         if let body = message.body as? [String:Any], body["kind"] as? String == "parts", let list = body["parts"] as? [[String:Any]] {
             seen?(String((body["title"] as? String ?? "").prefix(80)), Array(list.prefix(60))); return
@@ -6421,6 +6429,11 @@ final class App: NSObject, WKScriptMessageHandler {
         notch.building((value["text"] as? String) ?? (value["say"] as? String) ?? "")   // the notch says the stage, never "Done" until the model is finished
         guard let words = value["say"] as? String, !words.trimmingCharacters(in: .whitespaces).isEmpty,
               Prefs.bool("speak"), !speechMuted, speechQueue.isEmpty, !drawing.manual else { return }
+        speechQueue.append(readAloudText(words)); speakNext()
+    }
+    // A short line said while nothing else is (the 3D second look redrawing a model that came out empty): never queued behind an answer.
+    func sayAside(_ words: String) {
+        guard Prefs.bool("speak"), !speechMuted, speechQueue.isEmpty, voice == nil else { return }
         speechQueue.append(readAloudText(words)); speakNext()
     }
     func makeAhead() {

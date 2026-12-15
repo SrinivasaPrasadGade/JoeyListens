@@ -1004,6 +1004,42 @@ class SecondLookTests(unittest.TestCase):
         self.assertEqual((got['key'], got['code']), (joeylistens.scene_code_key(code), fixed))
         self.assertEqual(joeylistens.last_card()['layers'][0]['code'], fixed)   # a follow-up builds on the fixed model
 
+    def test_a_model_that_came_out_empty_is_redrawn_and_looked_at_again(self):   # Dec 15: a C60 drew only its names
+        self.assertEqual(joeylistens.scene_unseen({'marks': 0.0005, 'lit': 0}), 'empty')
+        self.assertEqual(joeylistens.scene_unseen({'marks': 0.2, 'lit': 0.001}), 'dark')
+        self.assertEqual(joeylistens.scene_unseen({'marks': 0.2, 'lit': 0.08}), '')
+        self.assertEqual(joeylistens.scene_unseen(None), '')   # an older app sends no count: nothing is assumed
+        code = "add('c', new THREE.Mesh(g, m), 'Carbon atoms');"
+        fixed = code.replace('g, m', 'g2, m2'); again = code.replace('g, m', 'g3, m3')
+        self.assertEqual(joeylistens._scene_names(code), ['Carbon atoms'])
+        joeylistens.save_card([{'title': 'C60', 'code': code}], [])
+        job = self.dir / 'job.json'; job.write_text(json.dumps({'title': 'C60', 'code': code, 'started': time.time()}))
+        files, looks = [], []
+        built = iter([{'shot': '/x.png', 'seen': {'marks': 0.0001, 'lit': 0}}, {'shot': '/y.png', 'seen': {'marks': 0.1, 'lit': 0.05}}])
+        def fix(title, c, error=None, shot=None, unseen='', names=()):
+            looks.append((c, unseen, tuple(names))); return fixed if c == code else None
+        with patch.object(joeylistens, 'scene_built', side_effect=lambda *a, **k: next(built)), patch.object(joeylistens, 'scene_fix', side_effect=fix), \
+             patch.object(joeylistens, '_scene_fix_file', side_effect=files.append):
+            joeylistens.scene_fix_job(str(job))
+        self.assertEqual(looks, [(code, 'empty', ('Carbon atoms',)), (fixed, '', ('Carbon atoms',))])   # the redraw is looked at too
+        self.assertEqual(files[0]['note'], 'Redrawing. The first try came out empty.')
+        self.assertEqual(files[1]['code'], fixed); self.assertEqual(len(files), 2)
+        self.assertEqual(joeylistens.last_card()['layers'][0]['code'], fixed)
+        # one that never shows stops after SCENE_LOOKS and says so
+        joeylistens.save_card([{'title': 'C60', 'code': code}], [])
+        job.write_text(json.dumps({'title': 'C60', 'code': code, 'started': time.time()}))
+        files.clear(); chain = {code: fixed, fixed: again, again: again + ' '}
+        with patch.object(joeylistens, 'scene_built', return_value={'shot': '/x.png', 'seen': {'marks': 0}}), \
+             patch.object(joeylistens, 'scene_fix', side_effect=lambda t, c, *a, **k: chain.get(c)), patch.object(joeylistens, '_scene_fix_file', side_effect=files.append):
+            joeylistens.scene_fix_job(str(job))
+        self.assertEqual(sum('code' in f for f in files), joeylistens.SCENE_LOOKS - 1)   # bounded: at most two redraws after the first
+        self.assertIn('Couldn’t draw this model', files[-1]['note'])
+        page = (Path(__file__).resolve().parents[1] / 'ui' / 'scene3d.html').read_text()
+        self.assertIn('gl.readPixels(0, 0, w, h', page)   # the page counts what shows of the model in the picture it sends
+        self.assertIn("post({ kind: 'built', key, title, shot: String(reader.result), seen })", page)
+        native = (Path(__file__).resolve().parents[1] / 'JoeyListens.swift').read_text()
+        self.assertIn('scene3d.note(', native); self.assertIn('entry["seen"]', native)
+
     def test_an_answer_that_claims_a_drawing_it_lacks_takes_the_old_card_down(self):   # 10:43 Dec 13: the eye answer left the heart up
         joeylistens.save_card([{'title': 'Human heart', 'code': "add('h', new THREE.Group());"}], [])
         inline = joeylistens.InlineDrawing(); inline.feed("Here's a 3D cutaway of the eye.", final=True)

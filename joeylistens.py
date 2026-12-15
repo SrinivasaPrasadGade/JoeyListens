@@ -10042,7 +10042,8 @@ SCENE_BUILD_SYSTEM = (
     'names the brief gives; at most 8 labels, the main parts; label only parts that stay put or move in place (a piston, a valve), never a moving '
     'particle, bead or stream (add those unlabeled). About 6 units across, centred, y up, front +z (the camera looks from the front, a little '
     'above). No document, window, canvas, textures, fonts, loaders, network, timers, imports or console. Build part by part, each one '
-    'starting with its own comment line // Part: <its 1-3 word name> (the card tells the user which part is being made as you write).')
+    'starting with its own comment line // Part: <its 1-3 word name> (the card tells the user which part is being made as you write). '
+    'The card floats over the user\'s screen, often dark: no near-black parts (carbon, iron, rubber in mid gray or lighter), so every named part shows.')
 
 
 def scene_build(title, brief, model=None):
@@ -10171,17 +10172,56 @@ def scene_fix_job(job):
     finally:
         try: os.remove(job)
         except OSError: pass
-    code, key = spec['code'], scene_code_key(spec['code'])
-    built = scene_built(key, float(spec.get('started', time.time())), 60)
-    if not built: return
-    fixed = scene_fix(spec.get('title', ''), code, built.get('error'), built.get('shot'))
-    if not fixed: return
-    last = last_card()
-    if any(l.get('code') == code for l in last['layers']):
-        save_card([{**l, 'code': fixed} if l.get('code') == code else l for l in last['layers']], last['tags'], last['errors'])
-    tmp = os.path.join(DIR, SCENE_FIX + '.tmp')
-    with open(tmp, 'w') as f: json.dump({'key': key, 'code': fixed, 'time': time.time()}, f)
-    os.replace(tmp, os.path.join(DIR, SCENE_FIX))
+    title, code, started = spec.get('title', ''), spec['code'], float(spec.get('started', time.time()))
+    for look in range(SCENE_LOOKS):   # each fix is looked at again once it is on the card; bounded, so a model that won't come right stops
+        key = scene_code_key(code)
+        built = scene_built(key, started, 60)
+        if not built: return
+        unseen = scene_unseen(built.get('seen'))
+        if unseen and not built.get('error'):
+            scene_look_note(key, 'Redrawing. The first try came out empty.' if look == 0 else 'Still can’t see it. Trying once more.')
+        fixed = scene_fix(title, code, built.get('error'), built.get('shot'), unseen=unseen, names=_scene_names(code))
+        if not fixed or fixed.strip() == code.strip():
+            if unseen and look: scene_look_note(key, 'Couldn’t draw this model so you can see it. Ask again and I’ll start over.')
+            elif unseen: scene_look_note(key, '')   # the look found nothing better: the redraw note goes
+            return
+        last = last_card()
+        if any(l.get('code') == code for l in last['layers']):
+            save_card([{**l, 'code': fixed} if l.get('code') == code else l for l in last['layers']], last['tags'], last['errors'])
+        _scene_fix_file({'key': key, 'code': fixed, 'time': time.time()})
+        code, started = fixed, time.time()
+
+
+SCENE_LOOKS = 3   # looks at one model: the first picture, then each fix's own picture
+
+
+def scene_unseen(seen):
+    """Why the picture of the model shows (almost) nothing on a dark screen, from the page's pixel count; '' when it shows.
+    seen: {"marks": share of the picture that differs from the sheet, "lit": share bright enough to read on a dark desktop}."""
+    if not isinstance(seen, dict): return ''
+    try: marks, lit = float(seen.get('marks', 1)), float(seen.get('lit', 1))
+    except (TypeError, ValueError): return ''
+    if marks < 0.003: return 'empty'   # under 0.3% of the picture: only the names would show
+    if lit < 0.12 * marks and lit < 0.01: return 'dark'   # drawn, but too dark to see against a dark screen
+    return ''
+
+
+def _scene_names(code):
+    """The names the card writes beside the model (add(id, object, 'Name')): each must point at something you can see."""
+    return list(dict.fromkeys(re.findall(r"\badd\(\s*['\"][^'\"]{1,60}['\"]\s*,[^\n]*?,\s*['\"]([^'\"]{1,40})['\"]\s*\)", code)))[:12]
+
+
+def scene_look_note(key, text):
+    """A line on the card while the second look works (or why it stopped); '' takes it away."""
+    _scene_fix_file({'key': key, 'note': text, 'time': time.time()})
+
+
+def _scene_fix_file(entry):
+    try:
+        tmp = os.path.join(DIR, SCENE_FIX + '.tmp')
+        with open(tmp, 'w') as f: json.dump(entry, f)
+        os.replace(tmp, os.path.join(DIR, SCENE_FIX))
+    except OSError: pass
 
 
 SCENE_FIX_SYSTEM = (
@@ -10191,8 +10231,9 @@ SCENE_FIX_SYSTEM = (
     'A cutaway clips the casing with clippingPlanes and draws it again in a section color with side THREE.BackSide. About 6 units wide, centred, y up, front +z.')
 
 
-def scene_fix(title, code, error=None, shot=None, model=None):
-    """One look at the model the card drew (its picture) or at why it failed: the whole fixed code, or None when it is right."""
+def scene_fix(title, code, error=None, shot=None, model=None, unseen='', names=()):
+    """One look at the model the card drew (its picture) or at why it failed: the whole fixed code, or None when it is right.
+    unseen: the page counted (almost) nothing visible in the picture ('empty') or only near-black ('dark')."""
     if client() != 'claude': return None
     content = []
     if error:
@@ -10207,7 +10248,13 @@ def scene_fix(title, code, error=None, shot=None, model=None):
         ask = (f'This picture is how your three.js model "{title}" came out on the card (anything you clipped is cut away on purpose; the names are '
                'written beside it later). Compare it with the real thing, part by part: parts missing, floating apart or sunk into each other, wrong '
                'proportions or places, shapes that came out broken or inside out, a cutaway that hides what matters, colors that make parts hard to tell '
-               'apart, motion that is wrong. If it is right, reply only OK. Otherwise reply with the whole improved code in one ```js block and nothing '
+               'apart, motion that is wrong. The card floats over the user\'s own screen, often dark: every part must read clearly against this dark '
+               'sheet (no near-black parts; dark things like carbon or iron in mid gray or lighter). '
+               + (f'The card writes these names beside it: {", ".join(names)}; each must point at a part you can see here. ' if names else '')
+               + {'empty': 'The card counted almost nothing drawn in this picture: only the names showed. Find why (parts never added, scaled to '
+                           'nothing, placed off camera, invisible or culled materials) and rebuild it so the whole model shows. ',
+                  'dark': 'The card counted the model as too dark to see on a dark screen: brighten its colors and materials so every part reads. '}.get(unseen, '')
+               + 'If it is right, reply only OK. Otherwise reply with the whole improved code in one ```js block and nothing '
                f'else; keep every add() id and name that is still right.\n\nThe code:\n{code}')
     content.append({'type': 'text', 'text': ask})
     result = _scene_call(SCENE_FIX_SYSTEM, content, model or 'opus', 'medium', SCENE_FIX_SECS)

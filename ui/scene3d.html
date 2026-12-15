@@ -548,6 +548,19 @@ function freeMain() {   // runs inside the worker, after three.js
     x0 = Math.max(0, x0); y0 = Math.max(0, y0); x1 = Math.min(size.w, x1); y1 = Math.min(size.h, y1);
     return [x0, y0, Math.max(1, x1 - x0), Math.max(1, y1 - y0)].map(v => Math.round(v));
   }
+  function inked() {   // how much of the picture just drawn is the model: any mark off the dark sheet, and marks bright enough to read on a dark screen
+    try {
+      const gl = renderer.getContext(), w = gl.drawingBufferWidth, h = gl.drawingBufferHeight, px = new Uint8Array(w * h * 4);
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      let n = 0, marks = 0, lit = 0;
+      for (let i = 0; i < px.length; i += 16) {   // every 4th pixel is plenty
+        n++;
+        const r = px[i], g = px[i + 1], b = px[i + 2];
+        if (Math.abs(r - 0x1b) + Math.abs(g - 0x1d) + Math.abs(b - 0x22) > 18) { marks++; if (0.2126 * r + 0.7152 * g + 0.0722 * b > 70) lit++; }
+      }
+      return n ? { marks: +(marks / n).toFixed(4), lit: +(lit / n).toFixed(4) } : null;
+    } catch (e) { return null; }
+  }
   function anchors(now, force) {
     if (!force && now - sentAt < 33) return;
     sentAt = now;
@@ -690,7 +703,8 @@ function freeMain() {   // runs inside the worker, after three.js
     if (m.pick) { const p = at(...m.pick); return post({ picked: p ? p.id : null, label: p ? p.label || p.id : '', rect: p ? screenBox(p.obj) : null }); }
     if (m.shot) {   // the finished model on a dark sheet, as the model's own eyes will see it
       renderer.setClearColor(0x1b1d22, 1); renderer.render(scene, camera);
-      const done = blob => { renderer.setClearColor(0x000000, 0); dirty = true; post({ shot: blob, n: m.n }); };
+      const seen = inked();
+      const done = blob => { renderer.setClearColor(0x000000, 0); dirty = true; post({ shot: blob, n: m.n, seen }); };
       canvas.convertToBlob({ type: 'image/png' }).then(done, () => done(null));
     }
   };
@@ -719,7 +733,7 @@ function freeMessage(d) {
   if (d.hovered !== undefined) { setHover(d.hovered); return; }
   if (d.picked !== undefined) { if (d.picked && d.rect) post({ kind: 'pick', id: d.picked, label: d.label, rect: d.rect }); return; }
   if (d.frameError) { post({ kind: 'failed', title: titleEl.textContent, error: d.frameError }); return; }
-  if (d.shot !== undefined) { const cb = FREE.shotWait; FREE.shotWait = null; cb?.(d.shot); return; }
+  if (d.shot !== undefined) { const cb = FREE.shotWait; FREE.shotWait = null; cb?.(d.shot, d.seen); return; }
   if (d.synced !== undefined) { const cb = FREE.synced; FREE.synced = null; cb?.(); }
 }
 function freeAsk(wait, secs, message) {   // one answer from the worker, or an error once its time is up (and the worker goes)
@@ -779,10 +793,10 @@ function freeShot(layer, title, wait) {   // the finished model, once, for joeyl
   const g = generation;
   setTimeout(() => {
     if (g !== generation || !FREE.worker || FREE.shotWait) return;
-    FREE.shotWait = blob => {
-      if (!blob) return post({ kind: 'built', key, title });
+    FREE.shotWait = (blob, seen) => {   // seen: how much of it shows on a dark screen (the second look redraws a model that came out empty)
+      if (!blob) return post({ kind: 'built', key, title, seen });
       const reader = new FileReader();
-      reader.onload = () => post({ kind: 'built', key, title, shot: String(reader.result) });
+      reader.onload = () => post({ kind: 'built', key, title, shot: String(reader.result), seen });
       reader.readAsDataURL(blob);
     };
     FREE.worker.postMessage({ shot: true });
@@ -1424,8 +1438,13 @@ window.scene3d = {
   idle: () => queue,   // for tests: every queued step built and shown
   fix(key, code) {   // the second look's fixed code (joeylistens.py scene_fix_job, via the app): the model on the card is rebuilt with it
     if (typeof key !== 'string' || typeof code !== 'string') return;
+    if (FREE.noted) { FREE.noted = false; building(''); }
     FREE.fixes.set(key, code);
     if (FREE.on && FREE.layers) this.show(FREE.layers, false);
+  },
+  note(key, text) {   // the second look says what it is doing ("Redrawing. The first try came out empty.") or why it stopped; '' takes it away
+    if (typeof text !== 'string' || !FREE.on || FREE.waiting) return;
+    FREE.noted = !!text; building(text, 0);
   },
   sync() {   // for tests: the worker has drawn the camera as it is now and said where each part is
     if (!FREE.on || !FREE.worker) return Promise.resolve();
@@ -1454,7 +1473,7 @@ window.scene3d = {
     FREE.progress = { title: String(p.title || ''), text: p.text.replace(/\s+/g, ' ').trim().slice(0, 60), of: Number(p.of) || 0 };
     if (FREE.waiting) building(FREE.progress.text, FREE.progress.of);
   },
-  clear() { generation++; clearAll(); freeExit(); building(''); FREE.progress = null; FREE.fixes.clear(); FREE.layers = null; shown = []; touched = false; draw(true); },
+  clear() { generation++; clearAll(); freeExit(); building(''); FREE.noted = false; FREE.progress = null; FREE.fixes.clear(); FREE.layers = null; shown = []; touched = false; draw(true); },
   setKeepOut(rects) {   // each redraw sends it again: names pick their column anew only when what is behind changed
     const next = (rects || []).filter(r => Array.isArray(r) && r.length === 4 && r.every(Number.isFinite));
     if (JSON.stringify(next) === JSON.stringify(keepOut)) return;
