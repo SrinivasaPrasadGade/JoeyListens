@@ -4172,6 +4172,28 @@ final class NotchFace: WKWebView {
     }
     override func concludeDragOperation(_ sender: NSDraggingInfo?) {}
 }
+// The Agents window takes files dragged onto it from anywhere: their paths go to the page (a chip each, for the next ask) instead of WebKit
+// opening the file in the window. Any other drag (text inside the page) is WebKit's own.
+final class DropWeb: WKWebView {
+    var onFiles: (([String]) -> Void)?, onDrag: ((Bool) -> Void)?
+    private var mine = false
+    private func files(_ info: NSDraggingInfo) -> [URL] {
+        info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
+    }
+    override func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
+        mine = onFiles != nil && !files(sender).isEmpty
+        guard mine else { return super.draggingEntered(sender) }
+        onDrag?(true); return .copy
+    }
+    override func draggingUpdated(_ sender: NSDraggingInfo) -> NSDragOperation { mine ? .copy : super.draggingUpdated(sender) }
+    override func draggingExited(_ sender: NSDraggingInfo?) { if mine { mine = false; onDrag?(false) } else { super.draggingExited(sender) } }
+    override func prepareForDragOperation(_ sender: NSDraggingInfo) -> Bool { mine ? true : super.prepareForDragOperation(sender) }
+    override func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
+        guard mine, let onFiles else { return super.performDragOperation(sender) }
+        onDrag?(false); onFiles(files(sender).map(\.path)); return true
+    }
+    override func concludeDragOperation(_ sender: NSDraggingInfo?) { if mine { mine = false } else { super.concludeDragOperation(sender) } }
+}
 
 // The notch's window never resizes: it is as large as the notch can grow, clear everywhere but the black island (and any
 // paper the direction hangs below it), whose shape springs between sizes in Core Animation. The page is masked by the same
@@ -8721,10 +8743,24 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         DispatchQueue.main.asyncAfter(deadline:.now() + (duration - 0.08) * flightPace) { land() }
         DispatchQueue.main.asyncAfter(deadline:.now() + (duration + 0.25) * flightPace) { [weak self] in panel.orderOut(nil); if self?.flight === panel { self?.flight = nil } }
     }
+    // Files for an ask ride after its words, as a drop on the notch sends them; joeylistens.py read_attachments reads each one.
+    static func withFiles(_ text: String, _ files: Any?) -> String {
+        let paths = (files as? [String] ?? []).filter { FileManager.default.fileExists(atPath: $0) }.prefix(12)
+        return paths.isEmpty ? text : text + "\n\nThe files: " + paths.joined(separator: ", ")
+    }
+    static func fileChips(_ paths: [String]) -> [[String:String]] {
+        paths.prefix(12).map { ["path": $0, "name": ($0 as NSString).lastPathComponent, "kind": isFolder($0) ? "folder" : ""] }
+    }
+    static func isFolder(_ path: String) -> Bool { var dir: ObjCBool = false; return FileManager.default.fileExists(atPath: path, isDirectory: &dir) && dir.boolValue }
     func makeWeb(_ panel:NSPanel, surface:String) -> WKWebView {
         let config = WKWebViewConfiguration(); config.userContentController.add(self,name:"agents")
-        let web = WKWebView(frame:NSRect(origin:.zero,size:panel.frame.size),configuration:config)
+        let web = surface == "view" ? DropWeb(frame:NSRect(origin:.zero,size:panel.frame.size),configuration:config) : WKWebView(frame:NSRect(origin:.zero,size:panel.frame.size),configuration:config)
         web.setValue(false,forKey:"drawsBackground"); web.autoresizingMask = [.width,.height]
+        if let drop = web as? DropWeb {   // files dragged onto the Agents window: a chip each in the composer, for the next ask
+            drop.registerForDraggedTypes([.fileURL])
+            drop.onDrag = { [weak self] on in self?.js("view","dragging",on) }
+            drop.onFiles = { [weak self] paths in self?.js("view","files",Self.fileChips(paths)) }
+        }
         let bg: NSView
         if surface == "shelf" {   // chips float on their own glass; the tint only backs the native first label until the page paints
             let pointer = PointerView(frame:web.frame); pointer.onPointer = { [weak self] p in self?.pointerNext = p; self?.flushPointer() }; bg = pointer
@@ -8948,7 +8984,24 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "attention": showShelf()
         case "open": open(id,target:body["target"] as? String); if rows[id]?["status"] as? String == "done" { send(["action":"seen","id":id]) }
         case "reveal": open(id,reveal:true)
-        case "ask": app.show()   // the Agents window's New ask: Joey's box, ready for a fresh ask
+        case "ask":   // the Agents window's New ask: Joey's box, ready for a fresh ask; with words (and files) from its composer, asked there
+            guard let text = (body["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { app.show(); return }
+            if !app.panel.isVisible { app.js("reset") }
+            app.typed(Self.withFiles(text, body["files"]))
+        case "followup":   // a follow-up to an agent, with any files dropped for it
+            var said = body
+            if let text = body["text"] as? String { said["text"] = Self.withFiles(text, body["files"]) }
+            said["files"] = nil; send(said)
+        case "attach":   // the composer's clip: pick files or folders
+            let pick = NSOpenPanel()
+            pick.canChooseFiles = true; pick.canChooseDirectories = true; pick.allowsMultipleSelection = true
+            pick.prompt = "Add"; pick.message = "Pick files or folders for Joey to read: text, code, PDFs, documents, pictures, recordings or videos."
+            NSApp.activate()
+            pick.begin { [weak self] answer in
+                guard answer == .OK, let self else { return }
+                self.js("view","files",Self.fileChips(pick.urls.map(\.path)))
+                self.view?.makeKey()
+            }
         case "chatFollowup":   // a saved chat goes on: its last turns become the box's conversation again, then the words are asked there
             guard let text = (body["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
             let file = (Prefs.path as NSString).deletingLastPathComponent
@@ -8964,7 +9017,7 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
             chmod(app.recent, 0o600)
             if !app.panel.isVisible { app.js("reset") }
             app.lastDone = Date()   // else a box opened after 5 min forgets the chat just restored
-            app.typed(text)
+            app.typed(Self.withFiles(text, body["files"]))
         case "connect": NSWorkspace.shared.open(URL(string:"https://claude.ai/settings/connectors")!)
         case "answer":
             send(body)
@@ -9735,6 +9788,114 @@ enum ScreenMap {
         }
         return out
     }
+}
+// `JoeyListens --read-file <file> <folder>` (joeylistens.py read_attachments): what a dropped file holds that a model can't open by itself,
+// read on this Mac and written as one JSON line: a PDF's or document's text (a scan's pages as pictures), a recording's words (on-device
+// speech), a video's frames as pictures and its sound as words, and for anything else Quick Look's picture of it. Pictures go in <folder>.
+enum FileReader {
+    static func run(path: String, out: String) -> Int32 {
+        _ = NSApplication.shared; NSApp.setActivationPolicy(.prohibited)
+        try? FileManager.default.createDirectory(atPath: out, withIntermediateDirectories: true)
+        let box = Answer()
+        Task.detached { let got = await read(URL(fileURLWithPath: path), out: out); box.set(got) }
+        let end = Date().addingTimeInterval(600)
+        while box.get() == nil && Date() < end { RunLoop.main.run(until: Date().addingTimeInterval(0.05)) }
+        let result = box.get()
+        let json = (try? JSONSerialization.data(withJSONObject: result ?? ["note": "took too long to read"])) ?? Data("{}".utf8)
+        FileHandle.standardOutput.write(json + Data("\n".utf8))
+        return result == nil ? 1 : 0
+    }
+    static func read(_ url: URL, out: String) async -> [String: Any] {
+        let type = UTType(filenameExtension: url.pathExtension.lowercased())
+        if type?.conforms(to: .pdf) == true, let doc = PDFDocument(url: url) {
+            let text = doc.string ?? ""
+            var got: [String: Any] = ["kind": "pdf", "pages": doc.pageCount, "text": String(text.prefix(200_000))]
+            if text.trimmingCharacters(in: .whitespacesAndNewlines).count < 40 {   // a scan: its first pages as pictures
+                got["frames"] = (0..<min(doc.pageCount, 6)).compactMap { i -> String? in
+                    guard let page = doc.page(at: i) else { return nil }
+                    return save(page.thumbnail(of: NSSize(width: 1400, height: 1400), for: .mediaBox), (out as NSString).appendingPathComponent("page-\(i + 1).jpg"))
+                }
+            }
+            return got
+        }
+        if type?.conforms(to: .audiovisualContent) == true {
+            let asset = AVURLAsset(url: url)
+            let seconds = ((try? await asset.load(.duration)).map { CMTimeGetSeconds($0) } ?? 0)
+            let video = !((try? await asset.loadTracks(withMediaType: .video)) ?? []).isEmpty
+            let sound = !((try? await asset.loadTracks(withMediaType: .audio)) ?? []).isEmpty
+            var got: [String: Any] = ["kind": video ? "video" : "audio", "seconds": seconds.isFinite ? seconds : 0]
+            if video, seconds.isFinite, seconds > 0 {   // frames spread over it, each with its time
+                let gen = AVAssetImageGenerator(asset: asset)
+                gen.appliesPreferredTrackTransform = true; gen.maximumSize = CGSize(width: 1280, height: 1280)
+                let count = seconds < 15 ? 4 : seconds < 120 ? 8 : 12
+                var frames: [String] = [], times: [Double] = []
+                for i in 0..<count {
+                    let at = seconds * (Double(i) + 0.5) / Double(count)
+                    guard let shot = try? await gen.image(at: CMTime(seconds: at, preferredTimescale: 600)) else { continue }
+                    if let file = save(NSImage(cgImage: shot.image, size: .zero), (out as NSString).appendingPathComponent(String(format: "frame-%02d.jpg", i + 1))) {
+                        frames.append(file); times.append((at * 10).rounded() / 10)
+                    }
+                }
+                got["frames"] = frames; got["times"] = times
+            }
+            if sound {
+                var source = url
+                if video {   // the sound alone, for the recognizer
+                    let m4a = URL(fileURLWithPath: (out as NSString).appendingPathComponent("sound.m4a"))
+                    try? FileManager.default.removeItem(at: m4a)
+                    if let export = AVAssetExportSession(asset: asset, presetName: AVAssetExportPresetAppleM4A), (try? await export.export(to: m4a, as: .m4a)) != nil { source = m4a }
+                }
+                if let words = await words(source) { got["words"] = String(words.prefix(200_000)) }
+                else { got["note"] = SFSpeechRecognizer.authorizationStatus() == .authorized ? "its sound had no words I could make out" : "Speech Recognition is off for JoeyListens, so its sound wasn't turned into words" }
+            }
+            return got
+        }
+        let docs = ["rtf", "rtfd", "doc", "docx", "odt", "wordml"]   // (HTML is read as text by joeylistens.py: its importer needs the main thread)
+        if docs.contains(url.pathExtension.lowercased()),
+           let text = try? NSAttributedString(url: url, options: [:], documentAttributes: nil).string, !text.isEmpty {
+            return ["kind": "document", "text": String(text.prefix(200_000))]
+        }
+        // Anything else (Pages, Keynote, Numbers, a design file…): Quick Look's picture of it.
+        let request = QLThumbnailGenerator.Request(fileAt: url, size: CGSize(width: 1200, height: 1200), scale: 1, representationTypes: .all)
+        if let thumb = try? await QLThumbnailGenerator.shared.generateBestRepresentation(for: request),
+           let file = save(thumb.nsImage, (out as NSString).appendingPathComponent("preview.jpg")) {
+            return ["kind": "preview", "frames": [file]]
+        }
+        return ["note": "nothing on this Mac can open it"]
+    }
+    static func words(_ url: URL) async -> String? {
+        guard SFSpeechRecognizer.authorizationStatus() == .authorized,
+              let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "en-US")), recognizer.isAvailable else { return nil }
+        recognizer.queue = OperationQueue()   // the main run loop is busy waiting for this
+        let request = SFSpeechURLRecognitionRequest(url: url)
+        request.shouldReportPartialResults = false; request.addsPunctuation = true
+        if recognizer.supportsOnDeviceRecognition { request.requiresOnDeviceRecognition = true }   // the audio never leaves the Mac
+        let box = Once()
+        return await withCheckedContinuation { (done: CheckedContinuation<String?, Never>) in
+            _ = recognizer.recognitionTask(with: request) { result, error in
+                if let result, result.isFinal { if box.take() { done.resume(returning: result.bestTranscription.formattedString) } }
+                else if error != nil { if box.take() { let s = result?.bestTranscription.formattedString ?? ""; done.resume(returning: s.isEmpty ? nil : s) } }
+            }
+        }
+    }
+    final class Answer: @unchecked Sendable {   // the reading's result, handed from its task to the waiting run loop
+        private let lock = NSLock(); private var value: [String: Any]?
+        func set(_ v: [String: Any]) { lock.lock(); value = v; lock.unlock() }
+        func get() -> [String: Any]? { lock.lock(); defer { lock.unlock() }; return value }
+    }
+    final class Once: @unchecked Sendable {   // the recognizer can call back after its final result: the answer is given once
+        private let lock = NSLock(); private var taken = false
+        func take() -> Bool { lock.lock(); defer { lock.unlock() }; if taken { return false }; taken = true; return true }
+    }
+    static func save(_ image: NSImage, _ file: String) -> String? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let jpg = NSBitmapImageRep(cgImage: cg).representation(using: .jpeg, properties: [.compressionFactor: 0.8]),
+              (try? jpg.write(to: URL(fileURLWithPath: file), options: .atomic)) != nil else { return nil }
+        return file
+    }
+}
+if CommandLine.arguments.count == 4, CommandLine.arguments[1] == "--read-file" {
+    exit(FileReader.run(path: CommandLine.arguments[2], out: CommandLine.arguments[3]))
 }
 if CommandLine.arguments.count >= 4, CommandLine.arguments[1] == "--render-sketch" {
     exit(SketchRender.run(out: CommandLine.arguments[2], steps: CommandLine.arguments[3], grid: CommandLine.arguments.dropFirst(4).contains("--grid")))
