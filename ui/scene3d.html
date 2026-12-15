@@ -1486,6 +1486,13 @@ window.scene3d = {
   building: () => buildingEl.classList.contains('on') ? buildingEl.textContent.trim() : '',   // for tests
   labels: () => [...document.querySelectorAll('.name')].map(n => ({ text: n.textContent, shown: n.style.visibility !== 'hidden' && !n.hidden, box: [n.offsetLeft, n.offsetTop, n.offsetWidth, n.offsetHeight] })),
   view: () => ({ radius: view.radius, min: view.min, goal: view.goal, theta: view.theta, phi: view.phi, fit: view.fit }),
+  // A trackpad pinch (JoeyListens sends each step of it): f > 1 spreads the fingers and comes closer, f < 1 backs off.
+  zoomBy(f) {
+    f = +f; if (!(f > 0.2 && f < 5)) return view.radius;
+    if (!touched) { touched = true; view.base = view.theta; }
+    view.radius = Math.min(200, Math.max(view.min || 2, view.radius * view.fit / f)); view.fit = view.fitGoal = 1; zoomed = true; draw();
+    return view.radius;
+  },
   look(theta, phi) { touched = true; spinV = 0; view.base = view.theta = theta; view.phi = phi; draw(); },   // for tests: they turned it here
   boxes: () => FREE.on ? FREE.boxes : Object.fromEntries([...parts.values()].map(p => { const b = new T.Box3().setFromObject(p.mesh); return [p.data.id, [b.min.toArray().map(v => +v.toFixed(2)), b.max.toArray().map(v => +v.toFixed(2))]]; })),   // for tests
   modelRect() {   // for tests: the model on the page (parts and arrows), x, y, w, h
@@ -1547,6 +1554,7 @@ function hand(el) {
   el.addEventListener('wheel', e => { e.preventDefault(); if (!touched) { touched = true; view.base = view.theta; } view.radius = Math.min(200, Math.max(view.min || 2, view.radius * view.fit * Math.exp(e.deltaY * 0.0015))); view.fit = view.fitGoal = 1; zoomed = true; draw(); }, { passive: false });
 }
 hand(canvas);
+addEventListener('resize', () => draw());   // dragged bigger or smaller by its edges: drawn again at the new size
 
 function screenBox(obj) {   // an object's area on the page, in CSS pixels: x, y, w, h
   const b = new T.Box3().setFromObject(obj), w = canvas.clientWidth, h = canvas.clientHeight;
@@ -1563,7 +1571,7 @@ function screenBox(obj) {   // an object's area on the page, in CSS pixels: x, y
 // ---------- the frame loop: draws only while something moves or the model sways ----------
 function draw(first) {
   const w = innerWidth, h = innerHeight;
-  if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio())) renderer.setSize(w, h, false);
+  if (renderer.domElement.width !== Math.round(w * renderer.getPixelRatio()) || renderer.domElement.height !== Math.round(h * renderer.getPixelRatio())) renderer.setSize(w, h, false);   // the card can be resized by its edges
   size.set(w, h);
   camera.aspect = w / Math.max(1, h); camera.updateProjectionMatrix();
   const t = view.target, s = Math.sin(view.phi);

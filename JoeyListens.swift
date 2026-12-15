@@ -2516,6 +2516,8 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     static var onScreen: [String:Any]?
     var interactive = false
     override func hitTest(_ point: NSPoint) -> NSView? { interactive && !isHidden ? super.hitTest(point) : nil }
+    override func magnify(with event: NSEvent) { zoom(event.magnification) }   // a trackpad pinch comes closer or backs off; no buttons
+    func zoom(_ m: CGFloat) { guard m.isFinite, !isHidden else { return }; run("scene3d.zoomBy(\(1 + max(-0.5, min(0.5, m)))); void 0") }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     static func make() -> Scene3DWeb {
         let config = WKWebViewConfiguration()
@@ -2600,11 +2602,15 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     }
 }
 struct DrawingStep: Codable {
-    let id: String?, say: String?, target: String?, shapes: [DrawingShape]
-    let wait: Bool?, hit: [Double]?, timeout: Double?
+    let id: String?, say: String?, target: String?
+    var shapes: [DrawingShape]   // var: a card he dragged or sized carries its marks along (ScreenDrawing.moved)
+    let wait: Bool?
+    var hit: [Double]?
+    let timeout: Double?
 }
 struct DrawingRequest: Decodable {
-    let steps: [DrawingStep], teaching: Bool, target: DrawingWindow, state: String
+    var steps: [DrawingStep]
+    let teaching: Bool, target: DrawingWindow, state: String
     let receipt: String?
     var cancelFile: String? = nil
     var guide: String? = nil   // a streamed answer's drawing: later requests with the same guide add its next steps
@@ -2632,7 +2638,7 @@ final class DrawingView: NSView {
     var hits: [(area: CGPath, step: Int, shape: Int)] = []   // local points: what a click on each mark selects
     func reset() {   // the marks' own layers; a subview's (the sketch page's) stays, or the page would vanish while still attached
         let kept = Set(subviews.compactMap { $0.layer.map(ObjectIdentifier.init) })
-        layer?.sublayers?.filter { !kept.contains(ObjectIdentifier($0)) }.forEach { $0.removeFromSuperlayer() }; hits = []; deferredLabels = []
+        layer?.sublayers?.filter { !kept.contains(ObjectIdentifier($0)) }.forEach { $0.removeFromSuperlayer() }; hits = []; deferredLabels = []; chromeLayer = nil; saveLayer = nil
     }
     var card: CGRect?
     static let cardColor = NSColor(calibratedRed:0.09,green:0.10,blue:0.12,alpha:1)
@@ -2705,6 +2711,164 @@ final class DrawingView: NSView {
         web.run("scene3d.show(...\(args)); void 0")   // show() returns a promise: WebKit can't hand that back, and logged so each step
     }
     func hideScene() { sceneWeb?.run("scene3d.clear()"); sceneWeb?.isHidden = true; sceneWeb?.interactive = false; Scene3DWeb.onScreen = nil }
+    // ---------- the card's handles ----------
+    // A sketch or 3D card can go anywhere: a striped bar above it drags it (the sketch's own empty paper does too), its
+    // edges and corners size it, and the box beside the bar saves it as a PNG. One-Bit: white paper, 1px ink, 2px hard shadow.
+    // A trackpad pinch zooms the sketch around the fingers or brings the 3D model closer; two fingers slide a zoomed sketch.
+    enum CardGrip: Equatable { case move, download, edge(left: Bool, right: Bool, top: Bool, bottom: Bool) }
+    static let barHeight: CGFloat = 16, buttonSize: CGFloat = 22, edgeCatch: CGFloat = 6, cornerCatch: CGFloat = 16
+    static let minCard = CGSize(width: 220, height: 160)
+    var handles = false   // a card the answer drew (not marks on an app): it gets the bar, the edges and the download box
+    var chromeLayer: CALayer?, saveLayer: CAShapeLayer?
+    var cardMoved: ((CGRect, CGRect) -> Void)?   // global Quartz points, from and to, once he lets go
+    var download: (() -> Void)?
+    var gesture: (grip: CardGrip, start: CGPoint, from: CGRect, group: CALayer, webs: [(NSView, CGRect)])?
+    func chromeRects(_ c: CGRect) -> (bar: CGRect, button: CGRect) {   // local points: the bar and the box sit just above the card
+        let l = c.offsetBy(dx:-origin.x,dy:-origin.y), gap: CGFloat = 6, s = Self.buttonSize
+        var y = l.minY - s - gap
+        if y < bounds.minY + 2 { y = l.minY + gap }   // the card touches the top of the screen: just inside its top edge
+        let button = CGRect(x:l.maxX - s,y:y,width:s,height:s)
+        let bar = CGRect(x:l.minX + 14,y:y + (s - Self.barHeight) / 2,width:max(40,button.minX - gap - l.minX - 14),height:Self.barHeight)
+        return (bar,button)
+    }
+    static func downloadIcon(done: Bool) -> CGPath {   // a pixel arrow into a tray; a pixel tick once saved
+        let p = CGMutablePath()
+        let pixels: [CGRect] = done
+            ? [CGRect(x:5,y:11,width:2,height:2),CGRect(x:7,y:13,width:2,height:2),CGRect(x:9,y:15,width:2,height:2),CGRect(x:11,y:13,width:2,height:2),CGRect(x:13,y:11,width:2,height:2),CGRect(x:15,y:9,width:2,height:2),CGRect(x:17,y:7,width:2,height:2)]
+            : [CGRect(x:10,y:4,width:2,height:6),CGRect(x:6,y:10,width:10,height:1),CGRect(x:7,y:11,width:8,height:1),CGRect(x:8,y:12,width:6,height:1),CGRect(x:9,y:13,width:4,height:1),CGRect(x:10,y:14,width:2,height:1),
+               CGRect(x:5,y:16,width:12,height:2),CGRect(x:5,y:13,width:2,height:3),CGRect(x:15,y:13,width:2,height:3)]
+        pixels.forEach { p.addRect($0) }
+        return p
+    }
+    func showChrome(_ frame: CGRect?) {
+        chromeLayer?.removeFromSuperlayer(); chromeLayer = nil; saveLayer = nil
+        guard handles, let c = frame, display.intersects(c), let root = layer else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        let (bar,button) = chromeRects(c), group = CALayer(); group.name = "cardHandles"; group.frame = bounds
+        func paper(_ r: CGRect) {   // a hard 2px shadow, then white paper with a 1px ink edge
+            let shadow = CAShapeLayer(); shadow.path = CGPath(rect:r.offsetBy(dx:2,dy:2),transform:nil); shadow.fillColor = NSColor.black.cgColor
+            let sheet = CAShapeLayer(); sheet.path = CGPath(rect:r.insetBy(dx:0.5,dy:0.5),transform:nil); sheet.fillColor = NSColor.white.cgColor
+            sheet.strokeColor = NSColor.black.cgColor; sheet.lineWidth = 1
+            group.addSublayer(shadow); group.addSublayer(sheet)
+        }
+        paper(bar)
+        let stripes = CGMutablePath()   // the old title bar's stripes: grab here
+        for y in stride(from:bar.minY + 4,through:bar.maxY - 4,by:2) { stripes.addRect(CGRect(x:bar.minX + 4,y:y,width:bar.width - 8,height:1)) }
+        let lines = CAShapeLayer(); lines.path = stripes; lines.fillColor = NSColor.black.cgColor; group.addSublayer(lines)
+        paper(button)
+        let icon = CAShapeLayer(); icon.frame = button; icon.path = Self.downloadIcon(done:false); icon.fillColor = NSColor.black.cgColor
+        group.addSublayer(icon); saveLayer = icon
+        root.addSublayer(group); chromeLayer = group
+    }
+    func flashSaved() {   // the box shows a tick for a moment: the PNG is in Downloads
+        saveLayer?.path = Self.downloadIcon(done:true)
+        DispatchQueue.main.asyncAfter(deadline:.now() + 1.6) { [weak self] in self?.saveLayer?.path = Self.downloadIcon(done:false) }
+    }
+    func grip(at p: CGPoint) -> CardGrip? {   // global Quartz point over one of the card's handles
+        guard handles, chromeLayer != nil, let c = card else { return nil }
+        let l = CGPoint(x:p.x - origin.x,y:p.y - origin.y), (bar,button) = chromeRects(c), box = c.offsetBy(dx:-origin.x,dy:-origin.y)
+        if button.insetBy(dx:-3,dy:-3).contains(l) { return .download }
+        if bar.insetBy(dx:0,dy:-4).contains(l) { return .move }
+        let e = Self.edgeCatch, k = Self.cornerCatch
+        guard box.insetBy(dx:-e,dy:-e).contains(l), !box.insetBy(dx:e,dy:e).contains(l) else { return nil }
+        var left = l.x < box.minX + e, right = l.x > box.maxX - e, top = l.y < box.minY + e, bottom = l.y > box.maxY - e
+        if left || right { top = l.y < box.minY + k; bottom = l.y > box.maxY - k }   // corners catch a little wider
+        if top || bottom { left = l.x < box.minX + k; right = l.x > box.maxX - k }
+        return .edge(left:left,right:right,top:top,bottom:bottom)
+    }
+    func onPaper(_ p: CGPoint) -> Bool {   // the sketch card's own empty paper: drag moves it, a pinch zooms it
+        guard handles, cardLayer != nil, let c = card, c.contains(p), !onScene(p) else { return false }
+        return mark(at:p) == nil
+    }
+    func cursor(_ g: CardGrip) -> NSCursor {
+        switch g {
+        case .download: return .pointingHand
+        case .move: return .openHand
+        case let .edge(left,right,top,bottom):
+            let at: NSCursor.FrameResizePosition = top ? (left ? .topLeft : right ? .topRight : .top) : bottom ? (left ? .bottomLeft : right ? .bottomRight : .bottom) : left ? .left : .right
+            return NSCursor.frameResize(position:at,directions:.all)
+        }
+    }
+    override func hitTest(_ point: NSPoint) -> NSView? {   // the handles win over the 3D page under the card's edge
+        let l = convert(point,from:superview)
+        if grip(at:CGPoint(x:origin.x + l.x,y:origin.y + l.y)) != nil { return self }
+        return super.hitTest(point)
+    }
+    func beginGesture(_ g: CardGrip, _ p: CGPoint) {
+        guard let from = card, let root = layer else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        let near = from.offsetBy(dx:-origin.x,dy:-origin.y).insetBy(dx:-ScreenDrawing.cardMargin,dy:-ScreenDrawing.cardMargin)
+        let kept = Set(subviews.compactMap { $0.layer.map(ObjectIdentifier.init) })
+        let group = CALayer(); group.frame = bounds   // the card and what is drawn on it move as one while he drags
+        for l in root.sublayers ?? [] where !kept.contains(ObjectIdentifier(l)) && l !== chromeLayer {
+            let box = (l as? CAShapeLayer)?.path.map { l.convert($0.boundingBoxOfPath,to:root) } ?? l.frame
+            if l === cardLayer || near.contains(CGPoint(x:box.midX,y:box.midY)) { group.addSublayer(l) }
+        }
+        root.insertSublayer(group,at:0)
+        let webs: [(NSView, CGRect)] = [sketchWeb as NSView?, sceneWeb as NSView?].compactMap { $0 }.filter { !$0.isHidden && near.contains(CGPoint(x:$0.frame.midX,y:$0.frame.midY)) }.map { ($0,$0.frame) }
+        gesture = (g,p,from,group,webs)
+        (g == .move ? NSCursor.closedHand : cursor(g)).set()
+    }
+    func gestureTarget(_ p: CGPoint) -> CGRect? {
+        guard let g = gesture else { return nil }
+        let dx = p.x - g.start.x, dy = p.y - g.start.y, from = g.from, minW = Self.minCard.width, minH = Self.minCard.height
+        var to = from
+        switch g.grip {
+        case .move: to = from.offsetBy(dx:dx,dy:dy)
+        case let .edge(left,right,top,bottom):
+            if left { to.origin.x = min(from.maxX - minW,from.minX + dx); to.size.width = from.maxX - to.origin.x }
+            if right { to.size.width = max(minW,from.width + dx) }
+            if top { to.origin.y = min(from.maxY - minH,from.minY + dy); to.size.height = from.maxY - to.origin.y }
+            if bottom { to.size.height = max(minH,from.height + dy) }
+        case .download: return nil
+        }
+        // it stays whole on the display under the pointer: it can cross to the other screen, never hang off one
+        let displays = NSScreen.screens.map { CGDisplayBounds($0.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? CGMainDisplayID()) }
+        let area = (displays.first { $0.contains(p) } ?? displays.first { $0.intersects(from) } ?? display).insetBy(dx:8,dy:8)
+        if g.grip == .move {
+            to.size = CGSize(width:min(to.width,area.width),height:min(to.height,area.height))
+            to.origin = CGPoint(x:min(max(to.minX,area.minX),area.maxX - to.width),y:min(max(to.minY,area.minY + Self.buttonSize + 8),area.maxY - to.height))
+        } else { to = to.intersection(area); if to.isNull || to.width < minW || to.height < minH { return from } }
+        return to
+    }
+    func dragGesture(_ p: CGPoint) {
+        guard let g = gesture, let to = gestureTarget(p) else { return }
+        CATransaction.begin(); CATransaction.setDisableActions(true); defer { CATransaction.commit() }
+        let a = g.from.offsetBy(dx:-origin.x,dy:-origin.y), b = to.offsetBy(dx:-origin.x,dy:-origin.y)
+        let sx = b.width / max(1,a.width), sy = b.height / max(1,a.height), c = CGPoint(x:bounds.midX,y:bounds.midY)
+        // the group's frame is the view's bounds, turned about its centre: this maps a's points onto b's
+        let tx = sx * c.x + (b.minX - a.minX * sx) - c.x, ty = sy * c.y + (b.minY - a.minY * sy) - c.y
+        g.group.setAffineTransform(CGAffineTransform(a:sx,b:0,c:0,d:sy,tx:tx,ty:ty))
+        for (web,f) in g.webs { web.frame = CGRect(x:b.minX + (f.minX - a.minX) * sx,y:b.minY + (f.minY - a.minY) * sy,width:f.width * sx,height:f.height * sy) }
+        showChrome(to)
+    }
+    func endGesture(_ p: CGPoint) {
+        guard let g = gesture else { return }
+        let to = gestureTarget(p) ?? g.from
+        gesture = nil; NSCursor.arrow.set()
+        if abs(to.minX - g.from.minX) + abs(to.minY - g.from.minY) + abs(to.width - g.from.width) + abs(to.height - g.from.height) < 2 {   // a click, not a drag: as it was
+            CATransaction.begin(); CATransaction.setDisableActions(true); g.group.setAffineTransform(.identity); CATransaction.commit()
+            for (web,f) in g.webs { web.frame = f }
+            showChrome(g.from); return
+        }
+        card = to
+        cardMoved?(g.from,to)   // the guide draws the step again on the card where he left it
+    }
+    override func magnify(with event: NSEvent) {
+        let p = inputPoint(event), l = CGPoint(x:p.x - origin.x,y:p.y - origin.y), m = max(-0.5,min(0.5,event.magnification))
+        if let web = sceneWeb, !web.isHidden, onScene(p) { web.zoom(m); return }
+        if let web = sketchWeb, !web.isHidden, web.frame.contains(l) {
+            web.run("sketch.zoomBy(\(1 + m), \(l.x - web.frame.minX), \(l.y - web.frame.minY)); void 0"); return
+        }
+        super.magnify(with:event)
+    }
+    override func scrollWheel(with event: NSEvent) {   // two fingers slide a zoomed sketch
+        let p = inputPoint(event), l = CGPoint(x:p.x - origin.x,y:p.y - origin.y), k: CGFloat = event.hasPreciseScrollingDeltas ? 1 : 8
+        if let web = sketchWeb, !web.isHidden, web.frame.contains(l) {
+            web.run("sketch.panBy(\(event.scrollingDeltaX * k), \(event.scrollingDeltaY * k)); void 0"); return
+        }
+        super.scrollWheel(with:event)
+    }
     func onScene(_ p: CGPoint) -> Bool {   // Quartz point over a shown 3D scene
         guard let web = sceneWeb, !web.isHidden else { return false }
         return web.frame.offsetBy(dx:origin.x,dy:origin.y).contains(p)
@@ -2765,9 +2929,16 @@ final class DrawingView: NSView {
     override func mouseEntered(with event: NSEvent) { if pointing { NSCursor.crosshair.set() } }
     override func mouseMoved(with event: NSEvent) { inputHover?(inputPoint(event)); if pointing { NSCursor.crosshair.set() } }
     override func mouseExited(with event: NSEvent) { inputHover?(nil) }
-    override func mouseDown(with event: NSEvent) { if pointing { NSCursor.crosshair.set() }; inputStart?(inputPoint(event)); pick?(inputPoint(event)) }
-    override func mouseDragged(with event: NSEvent) { inputMove?(inputPoint(event)) }
-    override func mouseUp(with event: NSEvent) { inputEnd?(inputPoint(event)) }
+    override func mouseDown(with event: NSEvent) {
+        let p = inputPoint(event)
+        if inputStart == nil, let g = grip(at:p) ?? (onPaper(p) ? .move : nil) {   // the card's handles, or its empty paper
+            if g == .download { download?() } else { beginGesture(g,p) }
+            return
+        }
+        if pointing { NSCursor.crosshair.set() }; inputStart?(p); pick?(p)
+    }
+    override func mouseDragged(with event: NSEvent) { if gesture != nil { dragGesture(inputPoint(event)); return }; inputMove?(inputPoint(event)) }
+    override func mouseUp(with event: NSEvent) { if gesture != nil { endGesture(inputPoint(event)); return }; inputEnd?(inputPoint(event)) }
     // Returns what it drew, in global points. avoid: more of what the marks point at (a click target); parts: the guide's marks in every step shown; dim: an earlier whiteboard step.
     @discardableResult func render(_ shapes: [DrawingShape], animate: Bool, previous: CGPoint?, append: Bool = false, avoid: [CGRect] = [], parts: [DrawingShape] = [], occupied: [CGRect] = [], dim: Bool = false, step: Int = 0) -> CGRect {
         constrainInk()
@@ -3781,13 +3952,16 @@ final class ScreenDrawing {
         }
     }
     @discardableResult func receive(_ data: Data) -> Bool {
-        guard let r = try? JSONDecoder().decode(DrawingRequest.self,from:data), r.guide == nil || r.guide != dismissedGuide,
+        guard var r = try? JSONDecoder().decode(DrawingRequest.self,from:data), r.guide == nil || r.guide != dismissedGuide,
               Self.valid(r), Self.onDisplays(r) else { return false }
         if r.teaching && r.card == nil && !Self.current(r.target) {   // a card stands on its own, over any window
             if let path = r.receipt { try? "The target changed; read again.".write(toFile:path,atomically:true,encoding:.utf8) }
             return false
         }
-        clear(replacing:true); request = r; index = 0; last = data
+        clear(replacing:true)
+        if cardMoves?.guide == nil || cardMoves?.guide != r.guide { cardMoves = nil }
+        r = placed(r)   // more of an answer whose card he moved: on the card where he left it
+        request = r; index = 0; last = data
         DrawingMath.changed = { [weak self] in
             guard let self, let request = self.request else { return }
             self.board = Self.board(request.steps,near:self.shapeBounds(request.steps.flatMap { $0.shapes.filter { $0.kind != "text" } }) ?? request.target.bounds,at:self.board?.frame.origin,avoiding:self.calloutLayout.map { [$0.card] } ?? [])
@@ -3826,8 +4000,9 @@ final class ScreenDrawing {
     }
     // The streamed guide on screen, grown by a step or with a longer caption: the shown step stays; anything else starts over.
     @discardableResult func update(_ data: Data) -> Bool {
-        guard let r = try? JSONDecoder().decode(DrawingRequest.self,from:data), let old = request, r.guide != nil, r.guide == old.guide,
+        guard var r = try? JSONDecoder().decode(DrawingRequest.self,from:data), let old = request, r.guide != nil, r.guide == old.guide,
               r.steps.count >= old.steps.count, Self.valid(r), Self.onDisplays(r) else { return receive(data) }
+        r = placed(r)   // the card where he left it
         let encoder = JSONEncoder(); encoder.outputFormatting = .sortedKeys   // key order is otherwise not stable between two encodes
         func shown(_ r: DrawingRequest) -> Data? { try? encoder.encode(r.steps.prefix(index+1).map(\.shapes)) }
         func page() -> [CGRect] { board.flatMap { Self.boardPage($0,through:index) }.map { [$0.frame] + $0.lines.map(\.rect) } ?? [] }
@@ -3859,6 +4034,7 @@ final class ScreenDrawing {
         request = nil; target = nil; hit = nil; element = nil; originalValue = nil; previousPointer = nil; focus = nil; passed = -1
         manual = false; textPage = 0; textPageCount = 1; board = nil; selected = nil; occupied = []
         layoutBounds = []; calloutLayout = nil
+        if !replacing { cardMoves = nil }
         if overMark { overMark = false; NSCursor.arrow.set() }
         clearInput()
         cleanup?()
@@ -3869,6 +4045,104 @@ final class ScreenDrawing {
         inputPanels.forEach { $0.close() }; inputPanels.removeAll()
         inputPath = []; inputMode = false; inputDone = nil
         if hadInput { NSCursor.arrow.set(); inputCleared?() }
+    }
+    // ---------- the card where he put it ----------
+    // He dragged or sized the card: every mark on it, the sketch and the 3D scene move with it, and later steps of the same
+    // answer (same guide) land on it too. A new answer starts where the answer puts it.
+    var cardMoves: (guide: String?, maps: [(from: CGRect, to: CGRect)])?
+    static func moved(_ r: DrawingRequest, from: CGRect, to: CGRect) -> DrawingRequest {
+        guard from.width > 1, from.height > 1, to.width > 1, to.height > 1 else { return r }
+        let sx = Double(to.width / from.width), sy = Double(to.height / from.height), near = from.insetBy(dx:-cardMargin,dy:-cardMargin)
+        func on(_ x: Double, _ y: Double) -> Bool { near.contains(CGPoint(x:x,y:y)) }
+        func point(_ p: [Double]) -> [Double] {
+            guard p.count >= 2 else { return p }
+            return [Double(to.minX) + (p[0] - Double(from.minX)) * sx, Double(to.minY) + (p[1] - Double(from.minY)) * sy] + p.dropFirst(2)
+        }
+        func box(_ v: [Double]) -> [Double] {
+            guard v.count == 4, on(v[0] + v[2] / 2, v[1] + v[3] / 2) else { return v }
+            let a = point([v[0],v[1]]), b = point([v[0] + v[2],v[1] + v[3]])
+            return [a[0],a[1],b[0] - a[0],b[1] - a[1]]
+        }
+        var r = r
+        if let c = r.card, c.count == 4 { r.card = box(c) }
+        for i in r.steps.indices {
+            if let h = r.steps[i].hit { r.steps[i].hit = box(h) }
+            for j in r.steps[i].shapes.indices {
+                var s = r.steps[i].shapes[j]
+                if let v = s.rect { s.rect = box(v) }
+                if let a = s.at, a.count >= 2, on(a[0],a[1]) { s.at = point(a) }
+                if let ps = s.points, !ps.isEmpty, ps.allSatisfy({ $0.count >= 2 }) {
+                    let x = ps.map { $0[0] }, y = ps.map { $0[1] }
+                    if on((x.min()! + x.max()!) / 2,(y.min()! + y.max()!) / 2) { s.points = ps.map(point) }
+                }
+                r.steps[i].shapes[j] = s
+            }
+        }
+        return r
+    }
+    func placed(_ r: DrawingRequest) -> DrawingRequest {   // a new chunk of the answer whose card he moved: on the moved card
+        guard let m = cardMoves, m.guide != nil, m.guide == r.guide else { return r }
+        return m.maps.reduce(r) { Self.moved($0,from:$1.from,to:$1.to) }
+    }
+    func moveCard(from: CGRect, to: CGRect) {
+        guard let r = request, r.card != nil else { return }
+        request = Self.moved(r,from:from,to:to)
+        var maps: [(from: CGRect, to: CGRect)] = cardMoves?.guide == r.guide ? cardMoves?.maps ?? [] : []
+        maps.append((from: from, to: to)); cardMoves = (guide: r.guide, maps: maps)
+        if let r = request {
+            layoutBounds = r.steps.flatMap { Self.markBounds($0.shapes) } + (board.map { [$0.frame] } ?? []) + (Self.cardFrame(r).map { [$0] } ?? [])
+        }
+        showStep(forward:false,mathOnly:true)
+    }
+    // The download box: the card as he sees it (sketch, 3D model, marks on it), as a PNG in Downloads. Saved even when
+    // Settings hides JoeyListens from screenshots: the card's window is shown to the capture for that moment only.
+    func saveCard(_ view: DrawingView) {
+        guard let panel = view.window, let card = view.card else { return }
+        let scene = view.sceneWeb.map { !$0.isHidden } ?? false
+        let title = scene ? ((Scene3DWeb.onScreen?["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "3D model") : "sketch"
+        view.chromeLayer?.isHidden = true; panel.sharingType = .readOnly
+        let id = CGWindowID(panel.windowNumber), scale = panel.backingScaleFactor
+        let web: WKWebView? = scene ? view.sceneWeb : view.sketchWeb.flatMap { $0.isHidden ? nil : $0 }
+        Task { @MainActor [weak self, weak view, weak panel] in
+            try? await Task.sleep(nanoseconds:80_000_000)   // the bar and box off the card first
+            var image = await Self.capture(window:id,rect:card,scale:scale)
+            view?.chromeLayer?.isHidden = false; if let panel { applySharing(panel) }
+            if image == nil, let web { image = await Self.snapshot(web,scale:scale) }   // no screen recording: the page itself, on the card
+            guard let image, let rep = Optional(NSBitmapImageRep(cgImage:image)), let png = rep.representation(using:.png,properties:[:]),
+                  let folder = FileManager.default.urls(for:.downloadsDirectory,in:.userDomainMask).first else {
+                self?.status?("Couldn't save the drawing. Allow JoeyListens in Screen Recording and try again."); return
+            }
+            let url = Self.downloadName(title,in:folder)
+            do { try png.write(to:url,options:.atomic) } catch { self?.status?("Couldn't save to Downloads: \(error.localizedDescription)"); return }
+            view?.flashSaved(); self?.status?("Saved to Downloads: \(url.lastPathComponent)")
+        }
+    }
+    static func downloadName(_ title: String, in folder: URL, now: Date = Date()) -> URL {
+        let words = String(title.unicodeScalars.map { CharacterSet.alphanumerics.contains($0) || $0 == " " || $0 == "-" ? Character($0) : " " })
+            .split(separator:" ").joined(separator:" ").prefix(60)
+        let f = DateFormatter(); f.locale = Locale(identifier:"en_US_POSIX"); f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let base = "JoeyListens \(words.isEmpty ? "drawing" : String(words)) \(f.string(from:now))"
+        var url = folder.appendingPathComponent(base + ".png"), n = 2
+        while FileManager.default.fileExists(atPath:url.path) { url = folder.appendingPathComponent("\(base) \(n).png"); n += 1 }
+        return url
+    }
+    static func capture(window id: CGWindowID, rect: CGRect, scale: CGFloat) async -> CGImage? {   // rect: global Quartz points
+        guard let all = try? await SCShareableContent.excludingDesktopWindows(false,onScreenWindowsOnly:true),
+              let window = all.windows.first(where: { $0.windowID == id }),
+              let display = all.displays.first(where: { $0.frame.contains(CGPoint(x:rect.midX,y:rect.midY)) }) else { return nil }
+        let cfg = SCStreamConfiguration(), area = rect.intersection(display.frame)
+        guard !area.isNull else { return nil }
+        cfg.sourceRect = area.offsetBy(dx:-display.frame.minX,dy:-display.frame.minY)
+        cfg.width = Int(area.width * scale); cfg.height = Int(area.height * scale)
+        cfg.showsCursor = false; cfg.backgroundColor = .clear
+        return try? await SCScreenshotManager.captureImage(contentFilter:SCContentFilter(display:display,including:[window]),configuration:cfg)
+    }
+    @MainActor static func snapshot(_ web: WKWebView, scale: CGFloat) async -> CGImage? {
+        guard let shot = try? await web.takeSnapshot(configuration:nil), let page = shot.cgImage(forProposedRect:nil,context:nil,hints:nil) else { return nil }
+        let w = page.width, h = page.height
+        guard let c = CGContext(data:nil,width:w,height:h,bitsPerComponent:8,bytesPerRow:0,space:CGColorSpaceCreateDeviceRGB(),bitmapInfo:CGImageAlphaInfo.premultipliedLast.rawValue) else { return page }
+        c.setFillColor(DrawingView.cardColor.cgColor); c.fill(CGRect(x:0,y:0,width:w,height:h)); c.draw(page,in:CGRect(x:0,y:0,width:w,height:h))
+        return c.makeImage()
     }
     func hold() { navigated?(false); driven = false; stopVoice(); manual = true }   // the user is asking about it: no more talking or stepping on
     func pick(_ point: CGPoint) {
@@ -3889,15 +4163,19 @@ final class ScreenDrawing {
         let mouse = NSEvent.mouseLocation, mine = panels + inputPanels
         let onBox = NSApp?.windows.contains { w in w.isVisible && !w.ignoresMouseEvents && w.frame.contains(mouse) && !mine.contains { $0 === w } } == true   // the box or a card keeps its clicks
         var over = false
+        var handle: NSCursor?
         for panel in panels where panel.isOnActiveSpace {   // a guide left on another desktop takes no clicks and sets no cursor here
-            let view = panel.contentView as? DrawingView, scene = !onBox && view?.onScene(p) == true
-            let on = !onBox && view?.mark(at:p) != nil || scene
+            let view = panel.contentView as? DrawingView, grip = onBox ? nil : view?.grip(at:p)
+            let scene = !onBox && grip == nil && view?.onScene(p) == true, paper = !onBox && grip == nil && view?.onPaper(p) == true
+            let onMark = !onBox && grip == nil && view?.mark(at:p) != nil
+            let on = onMark || scene || grip != nil || paper   // the card's bar, edges, box and paper take the pointer too: drag, size, pinch, save
             view?.sceneWeb?.interactive = scene   // over the 3D card: drag turns it, scroll zooms; off it, clicks reach the apps under it
             if panel.ignoresMouseEvents == on { panel.ignoresMouseEvents = !on }
-            over = over || on && !scene
+            over = over || onMark
+            if let grip, let view { handle = view.cursor(grip) } else if paper { handle = .openHand }
         }
-        if over { NSCursor.pointingHand.set() } else if overMark { NSCursor.arrow.set() }
-        overMark = over
+        if let handle { handle.set() } else if over { NSCursor.pointingHand.set() } else if overMark { NSCursor.arrow.set() }
+        overMark = over || handle != nil
     }
     func beginInput(_ done: @escaping ([CGPoint]) -> Void) {
         clearInput(); inputMode = true; inputDone = done
@@ -4048,6 +4326,8 @@ final class ScreenDrawing {
                 applySharing(panel)
                 let view = DrawingView(frame:CGRect(origin:.zero,size:screen.frame.size)); view.origin = CGDisplayBounds(displayID).origin; view.visibleArea = Self.visibleArea(screen)
                 view.pick = { [weak self] in self?.pick($0) }
+                view.cardMoved = { [weak self] from, to in self?.moveCard(from:from,to:to) }
+                view.download = { [weak self, weak view] in if let view { self?.saveCard(view) } }
                 view.scenePick = { [weak self] area, label in   // a 3D part clicked: asked about like a mark
                     guard let self, self.request != nil else { return }
                     self.clearInput(); self.hold(); self.picked?(area, "3D part \"\(label)\"")
@@ -4094,6 +4374,7 @@ final class ScreenDrawing {
                 view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base),keepOut:kept)
                 if shapes.contains(where: { $0.kind == "scene3d" }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideScene() }
+            view.handles = r.card != nil; view.showChrome(view.card)   // a card he can drag, size, pinch and download
             applySharing(panel)   // the Screenshots choice holds for sketches and 3D scenes too: nothing or everything hidden
         }
         if let boardFrame { if lines.contains(where: { $0.step == index }) { marks = marks.union(boardFrame) } else { earlier.append(boardFrame) } }

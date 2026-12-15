@@ -613,6 +613,18 @@ async function resolveSteps(items) {
 }
 const ready = items => items.every(s => typeof s === 'string');
 
+// A trackpad pinch grows the drawing around the fingers, 1 to 6 times; two fingers then slide it. Back at 1 it sits as drawn.
+let zk = 1, zx = 0, zy = 0;
+function zoomApply() {
+  const w = innerWidth, h = innerHeight;
+  if (zk <= 1.001) { zk = 1; zx = 0; zy = 0; }
+  zx = Math.min(0, Math.max(w - w * zk, zx)); zy = Math.min(0, Math.max(h - h * zk, zy));   // the drawing always covers the card
+  out.style.transformOrigin = '0 0';
+  out.style.transform = zk === 1 ? '' : `translate(${zx}px,${zy}px) scale(${zk})`;
+  return zk;
+}
+const zoomReset = () => { zk = 1; zoomApply(); };
+
 let busy = Promise.resolve(), queued = 0;   // code steps run first, in order: shows wait their turn behind them
 
 window.sketch = {
@@ -634,6 +646,7 @@ window.sketch = {
     if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length, pen); shown = keys; run(); return ends; }
     if (box === view && shown.length && keys.length === shown.length && out.childNodes.length) { focus([]); fix(svgs, keys); return ends; }
     cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null; stepInfo = []; stepSvgs = []; lit = null;
+    zoomReset();   // a new picture starts whole
     view = box; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgs.forEach((svg, i) => add(svg, animate && i === svgs.length - 1, ends, i + 1));
     shown = keys;
@@ -643,7 +656,16 @@ window.sketch = {
     return ends;
   },
   seek(time) { cancelAnimationFrame(raf); raf = 0; playhead = time; return frame(time); },
-  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; stepInfo = []; stepSvgs = []; lit = null; },
+  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; stepInfo = []; stepSvgs = []; lit = null; zoomReset(); },
+  // zoomBy(f, x, y): one step of a pinch, f > 1 closer, around the fingers at x, y (page points); panBy(dx, dy): two fingers slide it.
+  zoomBy(f, x, y) {
+    f = +f; if (!(f > 0.2 && f < 5)) return zk;
+    const k = Math.min(6, Math.max(1, zk * f)); x = +x || innerWidth / 2; y = +y || innerHeight / 2;
+    zx = x - (x - zx) * k / zk; zy = y - (y - zy) * k / zk; zk = k;
+    return zoomApply();
+  },
+  panBy(dx, dy) { if (zk === 1) return false; zx += +dx || 0; zy += +dy || 0; zoomApply(); return true; },
+  zoom: () => ({ k: zk, x: zx, y: zy }),   // for tests
   focus,   // focus(['Liver']): light up those parts for the sentence about them; focus([]) puts the card back
   names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
   // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.
