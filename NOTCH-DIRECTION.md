@@ -33,7 +33,7 @@ notch, white paper bubbles. Text size (A, A+, A++) grows the bubble and its word
 | 12 | Background agents | Built. One helper face per agent (busy, waiting, done); point at one for its own bubble. |
 | 13 | Agent needs you | Built. That helper inverts with wide eyes and speaks from a small bubble under the helpers, with Later and Answer. |
 | 14 | History | Built. Scroll down on the notch and Joey lists recent chats in the bubble; click one to read it, Pin it, or Open in Chats, which opens that exact chat. ⌘O opens Chats. |
-| 15 | Dictation | Built. Eyes shut, meter and fn on the right wing, no bubble. |
+| 15 | Dictation | Built. Eyes shut, meter and fn on the right wing; the bubble shows the words as they are heard ("Cleaning up…" under them while cleanup runs), and nothing older ever shows over it. |
 | 16 | Meeting Copilot | Built. Joey looks down as if taking notes, with a record dot and clock. Point at Joey for a whisper bubble: the last line heard and What should I say? (⌘↩). The copilot's suggested replies appear in the bubble, and a new one pops up by itself for 25 seconds. Open copilot opens the Meeting window. |
 | 17 | Full screen and other displays | Built. Without a notch Joey is a small floating face. During full-screen video Joey keeps out of sight unless he is listening, needs you or is speaking (Settings, "Stay out of full-screen video"). |
 | 18 | Errors | Built. Crossed eyes, "Oops." and the reason, what you asked, and Ask again. When the connection drops, the wing says offline and Joey waits with one eye open: "When it’s back I’ll ask again", with Don’t. Back online, he asks once by itself. |

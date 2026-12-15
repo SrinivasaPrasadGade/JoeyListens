@@ -171,6 +171,8 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
   function bubble(S, api, ui) {
     const e = api.esc;
     const need = prefs(S).helpers && S.agents.find(a => a.status === 'needs-you');
+    if (S.mode === 'dictating') return !blank(S.detail) ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' +   // dictation: only its own words, live, then typed where the cursor was;
+      (S.label === 'Cleaning up…' ? '<div class="dim small">Cleaning up…</div>' : '') } : null;   // nothing older (a last answer, a helper, a flash) comes up over it
     if (ui.dragging) return { w: 300, html: '<div class="drop">Ooh, a file? Let go, and ask me about it.</div>' };
     const said = { moved: 'Moved it to Agents. It keeps working there.', cantMove: 'I can’t move this one. It has to finish here.', resent: 'Back online. Asking again.', pinned: 'Pinned it to your desktop.' }[ui.flash];
     if (said) return { w: 280, html: '<div>' + said + '</div>' };
@@ -213,7 +215,8 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     if (ui.intro && (S.mode === 'peek' || S.mode === 'hidden')) return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
       '<div class="row end">' + key('Hi, ' + e(S.name), 'pref', ' data-k="notchIntroSeen" data-v="true"', true) + '</div>' };
     if (S.drawing && S.draw && ['working', 'speaking', 'done'].includes(S.mode) && !S.typing) {   // a sketch is up: this step's words only, then one short note; the whole reply never piles up here
-      const d = S.draw, fin = S.mode === 'done' && d.step >= d.of, text = fin ? 'Done. It’s on your screen.' : (d.say || '').trim();
+      const d = S.draw, over = d.over !== false, fin = S.mode === 'done' && d.step >= d.of && over;   // over: the whole answer is in; a model built in stages is done only then
+      const text = fin ? 'Done. It’s on your screen.' : (!over && d.build ? d.build : (d.say || '')).trim();
       const shown = (fin ? 'fin' : d.step) + '|' + text;   // when these words came up; they stay as long as they take to read, then the bubble goes
       if (ui.stepShown !== shown) { ui.stepShown = shown; ui.stepAt = now(); }
       if (text && now() - ui.stepAt > (fin ? 4 : Math.min(20, Math.max(6, 2 + text.split(/\s+/).length / 2.5)))) return null;

@@ -4237,6 +4237,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     private(set) var mode: NotchMode = .hidden
     private(set) var text = "", detail = ""
     private var shownAnswer: String?   // this turn's answer, once shown: the box repeating it later never reopens the notch
+    private var answered = false, buildStage = ""   // this turn's answer has come (only then is a drawing done); the 3D model's stage being built now
+    func building(_ stage: String) { guard !answered else { return }; buildStage = String(stage.prefix(120)); push(animate: false) }
     private var geometry: NotchGeometry?, hovering = false, lastTap = Date.distantPast, gen = 0
     var onClick: (() -> Void)?
     var enabled: Bool { Prefs.bool("notch") }
@@ -4662,7 +4664,10 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         guard Date() > demoUntil else { return }   // the settings preview plays states nothing in JoeyListens is in
         let age = Date().timeIntervalSince(since), talking = app.voice != nil || !app.speechQueue.isEmpty
         switch mode {
-        case .listening, .dictating:
+        case .dictating:   // dictation never turns into "Thinking about…": its words stay in the bubble until they are typed
+            guard age > 1.2, !app.engine.isRunning, !app.dictating, !app.busy else { return }
+            collapse()
+        case .listening:
             guard age > 1.2, !app.engine.isRunning else { return }
             if app.busy { set(.thinking, nil, detail: detail) } else if talking { set(.speaking) } else { collapse() }
         case .thinking, .working:
@@ -4751,9 +4756,11 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     func observe(_ call: String, _ arg: Any?) {
         let s = arg as? String
         switch call {
-        case "listen": if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
+        case "listen": answered = false; buildStage = ""; if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
         case "words", "heard": if [.listening, .dictating].contains(mode), let s { setDetail(s) }
         case "think", "thinking":
+            if mode == .dictating || app.dictating { return }   // dictation is not an ask: nothing to think about
+            answered = false; buildStage = ""
             if [.listening, .dictating].contains(mode), !detail.isEmpty { lastAsk = detail; retryAsk = "" }   // the spoken ask, for Ask again
             if mode != .speaking { set(.thinking, detail: detail) }
         case "msg":   // the ask ended without an answer: say why, in the notch too (setup and feedback are the box's own cues)
@@ -4761,7 +4768,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             if !online, !lastAsk.isEmpty { retryAsk = lastAsk }   // offline: sent again when the connection is back
             detail = s; finish(.failed, nil, after: notchFoldsOnMoveOn ? 30 : 8)
         case "line":
-            guard let s else { return }
+            guard let s, mode != .dictating, !app.dictating else { return }   // dictation's words are typed, never shown as an answer
             if s.hasPrefix("… ") && mode == .hidden { return }   // a late stream after the notch folded away
             if s.hasPrefix("… ") {   // the answer as it streams
                 let a = String(s.dropFirst(2)).replacingOccurrences(of: "\u{2028}", with: "\n")
@@ -4772,7 +4779,7 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             else if s.hasPrefix("✓") {   // the answer itself, in the notch: it stays long enough to read
                 let a = s.dropFirst().trimmingCharacters(in: .whitespacesAndNewlines)
                 guard a != shownAnswer else { return }   // the same answer again (the box redrawing it): it was already read
-                shownAnswer = a; detail = a
+                shownAnswer = a; detail = a; answered = true; buildStage = ""
                 if mode != .speaking { finish(.done, nil, after: notchFoldsOnMoveOn ? 180 : readingTime) } else { push(animate: true) }
             }
         case "ask":
@@ -4793,7 +4800,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             else if mode == .needsYou { clearButtons(); collapse() }
         case "drawing": if arg as? Bool == true, mode != .speaking { set(.working, "Drawing…") }
         case "dictate": if arg as? Bool == true { set(.dictating) } else if mode == .dictating { collapse() }
-        case "dictated": finish(.done, "Typed", after: 1.2)
+        case "finishing": if mode == .dictating { set(.dictating, s.flatMap { $0.isEmpty ? nil : $0 }, detail: detail) }   // "Cleaning up…" under the words
+        case "dictated": detail = ""; finish(.done, "Typed", after: 1.2)
         case "error":
             if !online, !lastAsk.isEmpty { retryAsk = lastAsk }
             finish(.failed, nil, after: notchFoldsOnMoveOn ? 8 : 3)
@@ -4851,7 +4859,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
     func senses() -> [String: Any] {
         var d: [String: Any] = ["perms": NotchIsland.perms(), "fullScreen": fullScreen, "front": front, "movable": app.busy && !app.agentMoveFile.isEmpty, "look": look()]
         if let r = app.drawing.request, r.steps.indices.contains(app.drawing.index) {
-            d["draw"] = ["step": app.drawing.index + 1, "of": r.steps.count, "say": String((r.steps[app.drawing.index].say ?? "").prefix(160)), "waiting": app.drawing.waiting]
+            d["draw"] = ["step": app.drawing.index + 1, "of": r.steps.count, "say": String((r.steps[app.drawing.index].say ?? "").prefix(160)), "waiting": app.drawing.waiting,
+                         "over": answered, "build": buildStage]   // over: the whole answer is in (a 3D model speaks each stage, and each spoken line ends in done)
         } else { d["draw"] = NSNull() }
         return d
     }
@@ -6409,6 +6418,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if let data = try? JSONSerialization.data(withJSONObject: value), let json = String(data: data, encoding: .utf8) {
             for panel in drawing.panels { if let web = (panel.contentView as? DrawingView)?.sceneWeb, web.ready { web.run("window.scene3d && scene3d.progress(\(json))") } }   // never in place of a show() still waiting for the page
         }
+        notch.building((value["text"] as? String) ?? (value["say"] as? String) ?? "")   // the notch says the stage, never "Done" until the model is finished
         guard let words = value["say"] as? String, !words.trimmingCharacters(in: .whitespaces).isEmpty,
               Prefs.bool("speak"), !speechMuted, speechQueue.isEmpty, !drawing.manual else { return }
         speechQueue.append(readAloudText(words)); speakNext()
@@ -7632,6 +7642,7 @@ final class App: NSObject, WKScriptMessageHandler {
         text = now
         let trace = speechTrace.flatMap { now.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? nil : $0 }
         trace?.mark("first_partial")
+        if dictating { notch.observe("words", now) }   // the notch's bubble shows the dictated words as they are heard (the box's pill stays a wave)
         if dictating { scheduleDictateAhead(); return }   // cleanup starts on a pause; the pill still shows only the wave
         if offerText != nil {
             js(drawingReply ? "words" : picking ? "pickHear" : "draft", now)
