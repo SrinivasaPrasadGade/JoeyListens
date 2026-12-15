@@ -23,7 +23,7 @@ FAILURE=64   # package
 APP="$STAGE/JoeyListens.app"   # stage resources and signing before replacing the installed app
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/ui"
 cp joeylistens.py kokoro_server.py "$APP/Contents/Resources/"
-cp ui/*.html ui/*.js ui/*.css "$APP/Contents/Resources/ui/"; mkdir -p "$APP/Contents/Resources/ui/vendor"; cp ui/vendor/* "$APP/Contents/Resources/ui/vendor/"
+cp ui/*.html ui/*.js ui/*.css ui/*.json "$APP/Contents/Resources/ui/"; mkdir -p "$APP/Contents/Resources/ui/vendor"; cp ui/vendor/* "$APP/Contents/Resources/ui/vendor/"
 cp ui/AppIcon.icns "$APP/Contents/Resources/"
 cat > "$APP/Contents/Info.plist" <<P
 <?xml version="1.0" encoding="UTF-8"?>
@@ -43,6 +43,7 @@ cat > "$APP/Contents/Info.plist" <<P
 <key>NSAppleEventsUsageDescription</key><string>JoeyListens controls apps like Finder, Chrome and Music when you ask it to.</string>
 <key>NSCalendarsFullAccessUsageDescription</key><string>JoeyListens reads your calendar, adds events you request, and asks before moving or deleting existing events. Calendar details are sent to your chosen AI model.</string>
 <key>NSSpeechRecognitionUsageDescription</key><string>JoeyListens turns your words into text on this Mac.</string>
+<key>NSCameraUsageDescription</key><string>JoeyListens takes one picture from your camera only when you ask it to look at something you hold up.</string>
 </dict></plist>
 P
 mv "$STAGE/JoeyListens" "$APP/Contents/MacOS/JoeyListens"

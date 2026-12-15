@@ -1700,6 +1700,30 @@ func tidyHeard(_ text: String) -> String {
     }
 }
 
+// When an early start may go: Open Skydive's endpoint rule with JoeyListens's own word lists (ui/endpoint.json, also read by joeylistens.py).
+enum Endpoint {
+    static let lists: [String: [String]] = {
+        let fallback = ["unfinished": ["a", "an", "the", "on", "in", "at", "to", "of", "for", "and", "or", "but", "with", "my", "your", "some", "something", "say", "like", "is", "are", "i", "you", "me"]]
+        guard let data = FileManager.default.contents(atPath: dir + "/ui/endpoint.json"),
+              let raw = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return fallback }
+        var out: [String: [String]] = [:]
+        for key in ["unfinished", "fillers", "corrections", "scope"] { out[key] = (raw[key] as? [String] ?? []).map { $0.lowercased() } }
+        return (out["unfinished"] ?? []).isEmpty ? fallback : out
+    }()
+    static func has(_ words: [String], _ phrase: String) -> Bool {
+        let p = phrase.split(separator: " ").map(String.init)
+        guard !p.isEmpty, words.count >= p.count else { return false }
+        return (0...(words.count - p.count)).contains { Array(words[$0..<($0 + p.count)]) == p }
+    }
+    static func ready(_ text: String) -> Bool {
+        let words = text.lowercased().split(separator: " ").map { $0.trimmingCharacters(in: .punctuationCharacters.union(.symbols)) }.filter { !$0.isEmpty }
+        guard words.count >= 3, let last = words.last else { return false }
+        if (lists["unfinished"] ?? []).contains(last) || (lists["fillers"] ?? []).contains(last) { return false }
+        if (lists["corrections"] ?? []).contains(where: { has(Array(words.suffix(5)), $0) }) { return false }
+        return !(lists["scope"] ?? []).contains(where: { has(words, $0) })
+    }
+}
+
 func transcriptKey(_ s: String) -> String {
     s.lowercased().split(whereSeparator: { $0.isWhitespace }).joined(separator: " ").trimmingCharacters(in: CharacterSet(charactersIn: " .,!?:;"))
 }
@@ -8302,9 +8326,9 @@ final class App: NSObject, WKScriptMessageHandler {
         }
         let r = rest()
         guard engine.isRunning, !selectionPending, !fastBusy, !liveRevised, !r.isEmpty, transcriptKey(r) != transcriptKey(ahead) else { return }
-        // "Can you" or "Can you draw something on" is half a sentence: starting the AI on it only to cancel it a second later.
-        let tail = r.lowercased().split(separator: " ").last.map { $0.trimmingCharacters(in: .punctuationCharacters) } ?? ""
-        if r.split(separator: " ").count < 3 || ["a", "an", "the", "on", "in", "at", "to", "of", "for", "and", "or", "but", "with", "my", "your", "some", "something", "say", "like", "that", "is", "are", "i", "you", "me"].contains(tail) { return }
+        // "Can you draw something on" is half a sentence, "…no wait" is a correction still coming, "close all my tabs except"
+        // waits for its last words: starting the AI on any of them only cancels it a second later (ui/endpoint.json, shared with the brain).
+        if !Endpoint.ready(r) { return }
         let core = r.lowercased().replacingOccurrences(of: #"^(?:(?:hey|ok|okay|joeylistens|joey|please|can you|could you|would you|also|and|now|then)[,\s]+)+"#, with: "", options: .regularExpression)
         if ["open", "launch", "start", "pull up", "bring up", "focus", "switch to", "go to", "snap", "move", "put", "throw", "send", "make", "play", "search", "google", "look up"].contains(where: { core.hasPrefix($0 + " ") }) || hints.contains(where: { transcriptKey($0) == transcriptKey(r) }) { return }
         dropAhead()
@@ -10233,6 +10257,15 @@ if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == 
         let mine = all.windows.filter { $0.owningApplication?.bundleIdentifier == Bundle.main.bundleIdentifier && $0.windowID != setupLookWindow() }
         let cfg = SCStreamConfiguration()
         cfg.width = 1280; cfg.height = Int(1280 * Double(d.height) / Double(d.width))
+        // --look <screen> <path> zoom "x y w h": one part of the display, in its points, at the display's own sharpness (joeylistens.py --look zoom)
+        if a.count == 6, a[4] == "zoom" {
+            let n = a[5].split(separator: " ").compactMap { Double($0) }
+            guard n.count == 4, n.allSatisfy(\.isFinite), n[2] >= 8, n[3] >= 8 else { return }
+            let r = CGRect(x: n[0], y: n[1], width: n[2], height: n[3]).intersection(CGRect(x: 0, y: 0, width: Double(d.width), height: Double(d.height)))
+            guard !r.isEmpty else { return }
+            let sharp = min(scr.backingScaleFactor * r.width, 2560) / r.width
+            cfg.sourceRect = r; cfg.width = max(1, Int(r.width * sharp)); cfg.height = max(1, Int(r.height * sharp))
+        }
         // A window on this display is pictured by the display itself with what covers it left out, so every picture spot is
         // where a click lands. Its own capture can be a stale frame of another size (full screen, Nov 17: spots a row off).
         let target = all.windows.first(where: { $0.windowID == windowID }), onDisplay = target.map { w in
@@ -10320,6 +10353,47 @@ if [4, 5, 6].contains(CommandLine.arguments.count), CommandLine.arguments[1] == 
     }
     done.wait()
     exit(FileManager.default.fileExists(atPath: a[3]) ? 0 : 1)
+}
+
+// `JoeyListens --camera <path>` (joeylistens.py --camera): one picture from the Mac's camera, taken only when the user's own words
+// ask to look through it (OpenAI's Skydive film: a handwritten recipe card held up and typed out). The light is on about a second.
+final class CameraFrame: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate {
+    let done = DispatchSemaphore(value: 0)
+    var frames = 0, image: CGImage?
+    func captureOutput(_ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection) {
+        frames += 1
+        guard frames == 12, image == nil, let buffer = CMSampleBufferGetImageBuffer(sample) else { return }   // the first frames are dark while exposure settles
+        CVPixelBufferLockBaseAddress(buffer, .readOnly)
+        defer { CVPixelBufferUnlockBaseAddress(buffer, .readOnly); done.signal() }
+        guard let base = CVPixelBufferGetBaseAddress(buffer),
+              let c = CGContext(data: base, width: CVPixelBufferGetWidth(buffer), height: CVPixelBufferGetHeight(buffer), bitsPerComponent: 8,
+                                bytesPerRow: CVPixelBufferGetBytesPerRow(buffer), space: CGColorSpaceCreateDeviceRGB(),
+                                bitmapInfo: CGImageAlphaInfo.premultipliedFirst.rawValue | CGBitmapInfo.byteOrder32Little.rawValue) else { return }
+        image = c.makeImage()
+    }
+}
+final class CameraAllowed { var yes = false }
+if CommandLine.arguments.count == 3, CommandLine.arguments[1] == "--camera" {
+    let path = CommandLine.arguments[2], grab = CameraFrame(), allowed = CameraAllowed()
+    allowed.yes = AVCaptureDevice.authorizationStatus(for: .video) == .authorized
+    if AVCaptureDevice.authorizationStatus(for: .video) == .notDetermined {
+        let asked = DispatchSemaphore(value: 0)
+        AVCaptureDevice.requestAccess(for: .video) { ok in allowed.yes = ok; asked.signal() }
+        _ = asked.wait(timeout: .now() + 60)
+    }
+    guard allowed.yes else { print("camera not allowed"); exit(2) }
+    guard let device = AVCaptureDevice.default(for: .video), let input = try? AVCaptureDeviceInput(device: device) else { print("no camera"); exit(3) }
+    let session = AVCaptureSession(), out = AVCaptureVideoDataOutput()
+    session.sessionPreset = .high
+    out.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+    out.setSampleBufferDelegate(grab, queue: DispatchQueue(label: "camera"))
+    guard session.canAddInput(input), session.canAddOutput(out) else { exit(1) }
+    session.addInput(input); session.addOutput(out); session.startRunning()
+    _ = grab.done.wait(timeout: .now() + 5)
+    session.stopRunning()
+    guard let img = grab.image, let jpg = NSBitmapImageRep(cgImage: img).representation(using: .jpeg, properties: [.compressionFactor: 0.8]) else { exit(1) }
+    try? jpg.write(to: URL(fileURLWithPath: path))
+    exit(FileManager.default.fileExists(atPath: path) ? 0 : 1)
 }
 
 // `JoeyListens --map` (joeylistens.py look): what is where on screen, so drawings keep off what matters. JSON {"regions": [{kind, rect, text?, front?}]},
