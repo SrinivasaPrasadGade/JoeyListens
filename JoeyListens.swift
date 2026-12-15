@@ -3926,6 +3926,8 @@ final class ScreenDrawing {
                 view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base),keepOut:kept)
                 if shapes.contains(where: { $0.kind == "scene3d" }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideScene() }
+            // A shown sketch or 3D scene can be screenshotted even with "Hide from screen sharing" on; every other drawing stays hidden.
+            if view.sketchWeb?.isHidden == false || view.sceneWeb?.isHidden == false { panel.sharingType = .readOnly } else { applySharing(panel) }
         }
         if let boardFrame { if lines.contains(where: { $0.step == index }) { marks = marks.union(boardFrame) } else { earlier.append(boardFrame) } }
         if marks.isNull, board == nil, shapes.contains(where: { ["text","label"].contains($0.kind) }) {
