@@ -205,13 +205,14 @@ return {lines,translated,fits};
         test_voice = native[native.index('case "testVoice":'):native.index('case "preview":')]
         self.assertLess(test_voice.index('app.shush()'), test_voice.index('b["text"]'))   # a playing demo stops before the next starts
 
-    def test_sharing_switch_shows_saved_choice(self):
-        out = self.page("""st.load({prefs:{hotkeyLabel:'⌃⌥Space',hideWhenSharing:true}});
-            const before=document.querySelector('[data-k=hideWhenSharing]').checked;
-            st.load({prefs:{hotkeyLabel:'⌃⌥Space',hideWhenSharing:false}});
-            return [before,document.querySelector('[data-k=hideWhenSharing]').checked];""")
-        self.assertEqual(out['result'], [True, False])
-        self.assertNotIn({'do': 'set', 'k': 'hideWhenSharing', 'v': False}, out['posts'])
+    def test_sharing_choice_shows_saved_choice(self):
+        out = self.page("""const on=()=>document.querySelector('[data-k=hideWhenSharing] button.on')?.dataset.v;
+            st.load({prefs:{hotkeyLabel:'⌃⌥Space',hideWhenSharing:true}}); const before=on();
+            st.load({prefs:{hotkeyLabel:'⌃⌥Space',hideWhenSharing:false}}); const after=on();
+            document.querySelector('[data-k=hideWhenSharing] [data-v=true]').click();
+            return [before,after,on()];""")
+        self.assertEqual(out['result'], ['true', 'false', 'true'])
+        self.assertIn({'do': 'set', 'k': 'hideWhenSharing', 'v': True}, out['posts'])   # kept a true/false, never the text "true"
 
     def test_row_lines_stay_short(self):
         page = (ROOT / 'ui/settings.html').read_text()

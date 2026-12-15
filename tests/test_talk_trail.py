@@ -406,7 +406,7 @@ func trail() -> [NSWindow] {
     precondition(!pen.windows.isEmpty)
     return pen.windows
 }
-precondition(trail().allSatisfy { $0.sharingType == .none },"trail ignored the default")
+precondition(trail().allSatisfy { $0.sharingType == .readOnly },"trail ignored the default (nothing hidden)")
 let shown = trail()
 for enabled in [false, true, false] {
     Prefs.set(k, enabled)

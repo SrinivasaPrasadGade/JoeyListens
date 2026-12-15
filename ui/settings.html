@@ -602,7 +602,7 @@
       <div class="row"><div class="t"><b>Quick drawings</b><span>Draws and explains sooner, a little less exact.</span></div><label class="sw"><input type="checkbox" data-k="quickDraw" aria-label="Quick drawings"></label></div>
       <div class="row"><div class="t"><b>Check sketches before explaining</b><span>JoeyListens fixes its drawing first. <i class="info" title="Adds up to a minute before the explanation.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchReview" aria-label="Check sketches before explaining"></label></div>
       <div class="row"><div class="t"><b>Trace real diagrams</b><span>Finds a free diagram on Wikimedia Commons when unsure of a shape. <i class="info" title="Only the search words are sent. The source is credited on the card.">i</i></span></div><label class="sw"><input type="checkbox" data-k="sketchRefs" aria-label="Trace real diagrams"></label></div>
-      <div class="row"><div class="t"><b>Hide from screen sharing</b><span>Others won’t see JoeyListens when you share.</span></div><label class="sw"><input type="checkbox" data-k="hideWhenSharing"></label></div>
+      <div class="row"><div class="t"><b>Screenshots and sharing</b><span>Hidden keeps every JoeyListens window, the notch too, out of screenshots and shared screens.</span></div><div class="seg" data-k="hideWhenSharing" data-bool><button data-v="false">Nothing hidden</button><button data-v="true">Everything hidden</button></div></div>
       <div class="row"><div class="t"><b>Show status in the notch</b><span>What JoeyListens is doing shows in the notch.</span></div><label class="sw"><input type="checkbox" data-k="notch"></label></div>
       <div class="row"><div class="t"><b>Notch haptics</b><span>A light tap on the trackpad when your pointer reaches the notch.</span></div><label class="sw"><input type="checkbox" data-k="notchHaptics"></label></div>
       <div class="row"><div class="t"><b>Preview the notch</b><span>Plays each state up in the notch, so you see a change instead of reading about it.</span></div><button class="btn" data-do="notchPreview">Play</button></div>
@@ -1047,7 +1047,7 @@
   $('elreload').onclick = () => post({ do: 'elevenReload' });
   $('winstall').onclick = () => post({ do: 'whisperInstall' });
   [['wdownload', 'whisperDownload'], ['wcancel', 'whisperCancel']].forEach(([b, d]) => $(b).onclick = () => post({ do: d, id: wid() }));
-  document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => set(g.dataset.k, b.dataset.v)));
+  document.querySelectorAll('.seg[data-k]').forEach(g => g.querySelectorAll('button').forEach(b => b.onclick = () => set(g.dataset.k, g.hasAttribute('data-bool') ? b.dataset.v === 'true' : b.dataset.v)));   // data-bool: a two-way choice kept as true/false
   document.querySelectorAll('.sw input[data-k]').forEach(i => i.onchange = () => set(i.dataset.k, i.checked));
   // Each switch speaks as a switch (on/off) and takes its name from the row's bold title when it has no label of its own.
   document.querySelectorAll('.sw input[type=checkbox]').forEach((i, n) => {
@@ -1118,7 +1118,7 @@
     document.querySelector('[data-k=dictateMode] [data-v=cleanup]').disabled = other;
     $('dictatemodehint').textContent = other ? 'Clean up needs Claude.' : 'Clean up drops fillers, fixes misheard words.';
     document.querySelectorAll('.seg[data-k]').forEach(g => {
-      const value = g.dataset.k === 'model' && P.model === 'haiku' ? (P.agentModel === 'opus' ? 'opus' : 'sonnet') : P[g.dataset.k];
+      const value = g.dataset.k === 'model' && P.model === 'haiku' ? (P.agentModel === 'opus' ? 'opus' : 'sonnet') : g.hasAttribute('data-bool') ? String(!!P[g.dataset.k]) : P[g.dataset.k];
       const buttons = [...g.querySelectorAll('button')];
       buttons.forEach(b => { const on = value === b.dataset.v; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
       const stop = buttons.find(b => b.classList.contains('on') && !b.disabled) || buttons.find(b => !b.disabled);
@@ -1508,7 +1508,7 @@
     whisper(s) { W = s; paintWhisper(); },
     globe(on) { $('globefix').hidden = !on; },   // fn alone also fires macOS's own 🌐 action
     load(d) {
-      P = {uiLanguage: 'auto', talkMode: 'hold', dictateMode: 'verbatim', dictateHotkeyLabel: '', microphone: 'automatic', whisperModel: 'turbo', whisperLanguage: 'auto', meetingSave: true, meetingSummary: true, client: 'claude', codexModel: '', codexDrawModel: '', ...d.prefs}; recording = '';
+      P = {uiLanguage: 'en', talkMode: 'hold', dictateMode: 'verbatim', dictateHotkeyLabel: '', microphone: 'automatic', whisperModel: 'turbo', whisperLanguage: 'auto', meetingSave: true, meetingSummary: true, client: 'claude', codexModel: '', codexDrawModel: '', ...d.prefs}; recording = '';
       window.i18n?.setLanguage(P.uiLanguage);
       P.routines = d.routines || []; paintRoutines();
       $('shortcut').classList.remove('rec'); $('change').textContent = 'Change Shortcut'; $('dictatechange').classList.remove('rec');

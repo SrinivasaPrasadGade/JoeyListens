@@ -102,9 +102,9 @@ let controlKey = 1, optionKey = 2
 """ + prefs + subclasses + """
 let nsapp = NSApplication.shared
 let windows: [NSWindow] = [NSWindow(), NSPanel(), NSAlert().window, NSSavePanel(), NSOpenPanel()] + [""" + ', '.join(f'{c}()' for c in classes) + """]
-precondition(Prefs.bool("hideWhenSharing"), "sharing must be hidden by default")
+precondition(!Prefs.bool("hideWhenSharing"), "screenshots must show JoeyListens by default (nothing hidden)")
 windows.forEach(applySharing)
-precondition(windows.allSatisfy { $0.sharingType == .none })
+precondition(windows.allSatisfy { $0.sharingType == .readOnly })
 let k = "hideWhenSharing"
 for enabled in [false, true, false] {
     Prefs.set(k, enabled)

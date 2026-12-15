@@ -216,8 +216,8 @@ enum Prefs {
             ["name": "Technical", "text": "Precise terms, numbers and how it works. Name the tradeoff."],
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
-        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchHelloSaid": false, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
-        "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
+        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": false, "sharingChoice": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchHelloSaid": false, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
+        "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "en", "englishByDefault": true, "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196, "elevenLabs": false, "elevenVoice": ""]   // say's words a minute; its own 175 dragged through spoken steps
     static let retiredKeys = ["quietAudio", "quietLevel", "autoCopy", "askMe", "corner", "linger", "soundStart", "soundRelease", "soundDone", "soundStop",
@@ -230,6 +230,12 @@ enum Prefs {
         if saved["support"] == nil, saved["tips"] as? Bool == false { values["support"] = false }   // tips turned off before the tip jar existed: keep its line off too (joeylistens.py reads the same default)
         if saved["wakeWordName"] as? String == "Atticus" { values["wakeWordName"] = "Joey" }   // the old name's default, carried over by MoveIn
         if values["speechModel"] as? String == "dictation" { values["speechModel"] = "speech" }   // the retired Dictation model: Speech replaces it
+        // Hide from screen sharing was a switch, on by default, and every write saved that on. A file from before the choice
+        // (no sharingChoice) shows JoeyListens in screenshots: Settings → Box & Display → Screenshots now picks nothing or everything hidden.
+        if saved["sharingChoice"] == nil { values["hideWhenSharing"] = false }
+        // The interface was Automatic (the Mac's language) by default, and every write saved that. A file from before English became
+        // the default (no englishByDefault) moves to English once; Automatic and the other languages stay a choice in Settings.
+        if saved["englishByDefault"] == nil, saved["uiLanguage"] as? String ?? "auto" == "auto" { values["uiLanguage"] = "en" }
         // Meeting Copilot was off by default, and every write saved that off. A file from before it turned on by default (no meetingOnByDefault)
         // kept it off by choice only if it was used: keys only its panel writes, or saved meetings.
         if saved["meetingOnByDefault"] == nil, saved["meeting"] as? Bool == false, !["meetingPrep", "meetingFrames", "meetingSizes", "meetingDisplay"].contains(where: { saved[$0] != nil }),
@@ -277,6 +283,9 @@ func speechTranscriberServes(_ locale: Locale, available: Bool, locales: [Locale
     available && locales.contains { $0.identifier(.bcp47) == locale.identifier(.bcp47) }
 }
 
+// Settings → Screenshots: nothing hidden (the default) or everything hidden. One rule for every window, the notch included:
+// hidden keeps each one out of screenshots, screen recordings and shared screens. JoeyListens's own looks at the screen leave
+// its windows out by name (SCContentFilter excludingWindows), so showing them here never puts them in what Joey sees.
 func applySharing(_ window: NSWindow) {
     window.sharingType = Prefs.bool("hideWhenSharing") ? .none : .readOnly
 }
@@ -663,7 +672,7 @@ final class ElevenLabsScribe: @unchecked Sendable {
     // Picked, with a key, and not resting after a refusal: else the talk key uses Apple's Speech.
     var usable: Bool { Prefs.str("speechModel") == "elevenlabs" && ElevenLabsVoice.shared.key != nil && lock.withLock { Date() >= restUntil } }
     var partial: String { lock.withLock { running } }
-    static func language() -> String? { let l = Prefs.str("uiLanguage"); return l.isEmpty || l == "auto" ? nil : l }   // Automatic: Scribe hears which language
+    static func language() -> String? { let l = Prefs.str("uiLanguage"); return l.isEmpty || l == "auto" || l == "en" ? nil : l }   // Automatic or English (the default): Scribe hears which language
 
     func begin() {
         end()
@@ -4072,8 +4081,7 @@ final class ScreenDrawing {
                 view.showScene(scenes,animate:animate && shapes.contains { $0.kind == "scene3d" },frame:Self.rect(base),keepOut:kept)
                 if shapes.contains(where: { $0.kind == "scene3d" }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideScene() }
-            // A shown sketch or 3D scene can be screenshotted even with "Hide from screen sharing" on; every other drawing stays hidden.
-            if view.sketchWeb?.isHidden == false || view.sceneWeb?.isHidden == false { panel.sharingType = .readOnly } else { applySharing(panel) }
+            applySharing(panel)   // the Screenshots choice holds for sketches and 3D scenes too: nothing or everything hidden
         }
         if let boardFrame { if lines.contains(where: { $0.step == index }) { marks = marks.union(boardFrame) } else { earlier.append(boardFrame) } }
         if marks.isNull, board == nil, shapes.contains(where: { ["text","label"].contains($0.kind) }) {
