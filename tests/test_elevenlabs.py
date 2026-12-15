@@ -51,5 +51,32 @@ print("plain say ok")
         self.assertIn('guard Prefs.bool("elevenLabs")', self.voice)
 
 
+    def test_speech_to_text_streams_falls_back_and_rests_after_a_refusal(self):
+        scribe = self.source[self.source.index('// MARK: ElevenLabs speech to text'):self.source.index('// MARK: end ElevenLabs speech to text')]
+        self.assertIn('ElevenLabsScribe.shared.usable', self.source[self.source.index('func start(dictate: Bool'):self.source.index('func heard(_ now: String)')])
+        self.assertIn('<button data-v="elevenlabs">ElevenLabs</button>', self.page)
+        out = run_swift(self, """import Foundation
+enum Prefs { static func str(_ k: String) -> String { k == "speechModel" ? "elevenlabs" : "auto" } }
+final class ElevenLabsVoice { static let shared = ElevenLabsVoice(); static var api = "http://127.0.0.1:9"; var key: String? = "k" }
+enum Whisper { struct Failed: Error { init(_ s: String) {} }; static func wav(_ p: [Float]) -> Data { Data() } }
+""" + scribe + """
+let s = ElevenLabsScribe.shared
+precondition(s.usable && ElevenLabsScribe.language() == nil)   // Automatic: Scribe hears the language
+s.handle(["message_type": "partial_transcript", "text": " open  the   notes "], nil)
+precondition(s.partial == "open the notes")   // the live words
+precondition(s.commit([0.1, 0.2]) === nil)   // no session: the segment is uploaded instead
+let w = ScribeWaiter(); w.resolve("early"); w.resolve("late")
+let got = DispatchSemaphore(value: 0); var heard: String?
+Task { heard = await w.value(); got.signal() }; got.wait()
+precondition(heard == "early")   // words that came before anyone waited, once
+let silent = DispatchSemaphore(value: 0); var tap = "x"
+Task { tap = (try? await s.upload([Float](repeating: 0, count: 3000))) ?? "failed"; silent.signal() }; silent.wait()
+precondition(tap == "")   // a tap or silence is never sent
+s.handle(["message_type": "auth_error", "error": "invalid key"], nil)
+precondition(!s.usable)   // refused: Apple's Speech listens for now
+print("scribe ok")
+""")
+        self.assertIn('scribe ok', out)
+
 if __name__ == '__main__':
     unittest.main()

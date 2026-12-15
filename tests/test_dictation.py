@@ -438,7 +438,7 @@ for (available, locales) in [(true, [Locale]()), (false, [en]), (true, [en])] {
         source = (ROOT / 'JoeyListens.swift').read_text()
         start = source[source.index('    func start(dictate: Bool'):source.index('    func heard(')]
         self.assertIn('dictate || Prefs.str("speechModel") == "whisper" ? [] : ["speech"]', start)
-        self.assertLess(start.index('guard !whisper || Whisper.shared.ready'), start.index('listenID += 1'))
+        self.assertLess(start.index('guard !whisper || scribe || Whisper.shared.ready'), start.index('listenID += 1'))   # ElevenLabs takes the same raw samples, with no Whisper to set up
         self.assertIn('if whisper { pcm.append(out) } else { self?.speechInputs?.yield(AnalyzerInput(buffer: out)) }', start)
         self.assertIn('if whisper { pcm.append(buf) } else { self?.speechInputs?.yield(AnalyzerInput(buffer: buf)) }', start)
         self.assertIn('if whisper { whisperTick(listeningID) }', start)   # live words, and long segments close on a pause
