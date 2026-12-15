@@ -266,11 +266,12 @@ class GuideTests(unittest.TestCase):
         retry.assert_not_called(); self.assertFalse(joeylistens.run.ok)
 
     def test_prompt_budget_against_base(self):
-        baseline = {'cheapest': '1b1b50b631d2690693b72e6c48bf01f3a858d3764fcd082ab19f830c0e4dc073',
-                    'balanced': 'bb492aecc18148cfad9ad7d43a0f517f1676c59b9098dc19e2dd393fe9464331'}
+        baseline = {'cheapest': '322d87cbaf973f6a3079c770eb0323211739ba701b0d6153f942ea78d9afd174',
+                    'balanced': 'f0ae8dfccfb52b07233a140df0215f2395b9ba68e58ed639ff82638f59a1092b'}
         # the one charts line; the rest is the a3e1175 prompt with one same-length handoff phrase: "unwatched look-act loops" (Nov 18),
         # the helper path named once, its flags bare after it (Nov 20), same-length memory/workflow learning guards (Nov 26),
-        # a corrected fact replacing the fact, not a rule (+12 chars, Nov 26), and "; all math, never a/b" (Nov 30); refreshed Dec 12, 2026 after the 3D and beside drawing rules
+        # a corrected fact replacing the fact, not a rule (+12 chars, Nov 26), and "; all math, never a/b" (Nov 30); refreshed Dec 12, 2026 after the 3D and beside drawing rules;
+        # refreshed Dec 15, 2026: Joey names itself Joey, 3D steps written as their tags, a one-line intro while a model builds
         graphs = next(l for l in joeylistens.SYSTEM.splitlines() if l.startswith('Graphs: ')) + '\n'
         for mode, model in [('cheapest','haiku'), ('balanced','haiku'), ('capable','sonnet')]:
             with patch.object(joeylistens, 'pref', side_effect=lambda k,d:d), patch.object(joeylistens, 'routing_mode', return_value=mode):

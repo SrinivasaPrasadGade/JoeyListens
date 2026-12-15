@@ -32,7 +32,7 @@ FIXTURES = [
     ("The value is \\(x^{2}\\) or \\[x \\leq 4\\].", "The value is x squared or x less than or equal to 4."),
     ("Three flights fit. The early one is cheapest.\n---\n- Early, 120 dollars\n- Noon, 140 dollars", "Three flights fit. The early one is cheapest."),
     ("Run this:\n```\n---\n```\nThen restart.", "Run this: Then restart."),
-    ('Here is the fan. {"focus":"fan"} It pulls air in. {"hide": ["door"], "view": {"x": 1}} Done.', "Here is the fan. It pulls air in. Done."),
+    ('Here is the fan. {"step":"fan"} It pulls air in. {"parts": ["door"], "at": {"x": 1}} Done.', "Here is the fan. It pulls air in. Done."),   # stray JSON is never read out
 ]
 
 class SpokenTests(unittest.TestCase):

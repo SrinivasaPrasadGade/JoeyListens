@@ -10716,7 +10716,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "resetHotkey":
             done((49, controlKey | optionKey, "⌃⌥Space"))   // same rollback and warning as a recorded shortcut
         case "testVoice":
-            app.shush(); app.speechMuted = false; app.streamSpeech(String((b["text"] as? String ?? "Hi, I’m JoeyListens.").prefix(120)), final: true, preview: true)   // shush first: a new demo cuts the last one off
+            app.shush(); app.speechMuted = false; app.streamSpeech(String((b["text"] as? String ?? "Hi, I’m Joey. This is how I sound.").prefix(120)), final: true, preview: true)   // shush first: a new demo cuts the last one off
         case "preview":
             if let n = b["sound"] as? String { app.sound(n, Float(Prefs.num("volume"))) }
         case "setup": onboarding.open()

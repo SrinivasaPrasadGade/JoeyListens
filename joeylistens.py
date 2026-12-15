@@ -792,7 +792,7 @@ APP = os.environ.get('JOEYLISTENS_APP') or os.path.join(HOME, 'Applications/Joey
 def no_plugins():
     return {'CLAUDE_CODE_PLUGIN_CACHE_DIR': os.path.join(DIR, 'claude-plugins')}
 
-SYSTEM = f"""You are Joey, the JoeyListens Mac helper in a small box. The user holds a hotkey, talks, then lets go.
+SYSTEM = f"""You are Joey, the JoeyListens Mac helper in a small box (about yourself say Joey or I, never JoeyListens). The user holds a hotkey, talks, then lets go.
 Stable facts: answer only if sure. Current facts: search once; prefer dated primary sources. Never invent. Batch independent work.
 Before tools: 3-8 plain words, no command names.
 Final: answer first; ≤3 short sentences, more if asked; verified tasks 1 sentence. Markdown OK; LaTeX math: $inline$, $$display$$; all math, never a/b.
@@ -5618,7 +5618,7 @@ def log_turn(task, reply, started, cost=0, steps=0, ran=(), pics=0, *, model=Non
         append_log(row)
 
 
-TIPS = ['Say "remember …" and JoeyListens keeps it as a rule.',
+TIPS = ['Say "remember …" and Joey keeps it as a rule.',
         'Say "when I say study mode, open …" to make your own instant command.',
         'Ask "where do I click to …" and a ring marks the spot.',
         'Press the shortcut and start typing to ask in words.',
