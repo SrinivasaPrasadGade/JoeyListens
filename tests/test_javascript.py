@@ -33,6 +33,7 @@ const q = {textContent: '', classList: {
 }};
 let present = true, fits = 0, listening, working, boost, autoMinimize = false;
 const part = () => present ? q : null, fit = () => fits++;
+const liveWords = (el, t) => { el.textContent = t; };   // the word-by-word drawing has its own test (test_elevenlabs)
 const clockBegin = () => {}, setState = () => {}, status = () => {};
 const document = {body: {classList: {remove() {}}}}, $ = () => ({style: {}});
 const ui = {""" + methods + """};

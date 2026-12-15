@@ -27,6 +27,16 @@ body.reduce .eye { animation: none !important; }
 .meter i { animation: lvl .6s steps(3,end) infinite alternate; }
 .meter i:nth-child(2) { animation-delay: .15s; } .meter i:nth-child(3) { animation-delay: .3s; } .meter i:nth-child(4) { animation-delay: .1s; }
 @keyframes lvl { from { height: 3px; } to { height: 13px; } }
+/* with the mic's loudness coming in, each bar holds a recent level instead of the idle beat: the newest on the right */
+html.lvl .meter i { animation: none; height: var(--l5, 2px); }
+html.lvl .meter i:nth-child(2) { height: var(--l4, 2px); } html.lvl .meter i:nth-child(3) { height: var(--l3, 2px); }
+html.lvl .meter i:nth-child(4) { height: var(--l2, 2px); } html.lvl .meter i:nth-child(5) { height: var(--l1, 2px); } html.lvl .meter i:nth-child(6) { height: var(--l0, 2px); }
+.meter i:nth-child(5) { animation-delay: .25s; } .meter i:nth-child(6) { animation-delay: .05s; }
+/* heard words type themselves in, a few columns at a time, as they arrive */
+.heard .wd { animation: wordin .16s steps(4, end) both; }
+@keyframes wordin { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+body.reduce .heard .wd { animation: none; }
+@media (prefers-reduced-motion: reduce) { .heard .wd { animation: none; } }
 .rec { display: inline-block; width: 8px; height: 8px; background: var(--ink); border-radius: 50%; }
 .small { font-size: var(--fs-sm); }
 /* helpers: one tiny Joey per background agent, hanging off the right wing */
@@ -107,7 +117,11 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     const pts = L.flatMap(([x, y]) => [[x, y + 1], [x + 6, y + 1]]);
     return '<svg width="18" height="10" viewBox="0 0 9 5" shape-rendering="crispEdges" aria-hidden="true"><g fill="currentColor">' + pts.map(([x, y]) => '<rect x="' + x + '" y="' + y + '" width="1" height="1"/>').join('') + '</g></svg>'; };
   const cells = () => '<span class="cells run"><i></i><i></i><i></i><i></i></span>';
-  const meter = () => '<span class="meter"><i></i><i></i><i></i><i></i></span>';
+  const meter = () => '<span class="meter">' + '<i></i>'.repeat(6) + '</span>';
+  // What you are saying, live: one span per word, so a new word types itself in and the ones before stay put. The window moves
+  // ten words at a time, so the words on show do not slide along with every new one.
+  const heard = (S, e) => { const w = String(S.detail).split(/\s+/).filter(Boolean), from = w.length > 30 ? Math.floor((w.length - 21) / 10) * 10 : 0;
+    return '<div class="heard">' + (from ? '… ' : '') + w.slice(from).map(x => '<span class="wd">' + e(x) + '</span>').join(' ') + '<span class="cursor"></span></div>'; };
   const key = (label, act, extra, main) => '<button class="key' + (main ? ' main' : '') + '" data-act="' + act + '"' + (extra || '') + '>' + label + '</button>';
   const big = S => ({ 'a+': 1.1, 'a++': 1.25 })[S.textSize] || 1;   // the bubble widens with A+ and A++
   // Where the work is, from Swift's look [x -1..1, y 0..1]: Joey's eyes turn to it. [0, 0] means nothing to look at.
@@ -151,8 +165,8 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     if (ui.flash === 'busy') { l = '<span class="small">busy</span>'; lw = 50; }
     if (ui.flash === 'pinned') { l = '<span class="small">pinned</span>'; lw = 60; }
     if (S.mode === 'failed' && S.retry && !S.online) { l = '<span class="small">offline</span>'; lw = 64; }
-    if (S.mode === 'listening') { r = meter(); rw = 26; }
-    else if (S.mode === 'dictating') { r = meter() + ' <span class="small dim">fn</span>'; rw = 50; }
+    if (S.mode === 'listening') { r = meter(); rw = 30; }
+    else if (S.mode === 'dictating') { r = meter() + ' <span class="small dim">fn</span>'; rw = 54; }
     else if (S.drawing && S.draw && S.draw.of > 1 && S.mode !== 'needsYou') { r = cells() + ' <span class="small">' + S.draw.step + '/' + S.draw.of + '</span>'; rw = 70; }
     else if (S.mode === 'thinking' || S.mode === 'working' || S.drawing) { r = cells(); rw = 32; }
     const ag = p.helpers ? S.agents.filter(a => live(a) || (a.status === 'done' || a.status === 'failed') && !a.seen && !a.gone) : [];
@@ -171,7 +185,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
   function bubble(S, api, ui) {
     const e = api.esc;
     const need = prefs(S).helpers && S.agents.find(a => a.status === 'needs-you');
-    if (S.mode === 'dictating') return !blank(S.detail) ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' +   // dictation: only its own words, live, then typed where the cursor was;
+    if (S.mode === 'dictating') return !blank(S.detail) ? { w: 360, html: heard(S, e) +   // dictation: only its own words, live, then typed where the cursor was;
       (S.label === 'Cleaning up…' ? '<div class="dim small">Cleaning up…</div>' : '') } : null;   // nothing older (a last answer, a helper, a flash) comes up over it
     if (ui.dragging) return { w: 300, html: '<div class="drop">Ooh, a file? Let go, and ask me about it.</div>' };
     const said = { moved: 'Moved it to Agents. It keeps working there.', cantMove: 'I can’t move this one. It has to finish here.', resent: 'Back online. Asking again.', pinned: 'Pinned it to your desktop.' }[ui.flash];
@@ -223,7 +237,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
       return text ? { w: 320, html: '<div class="answer ' + (fin ? 'note' : 'stepin') + '" data-step="' + d.step + '">' + api.rich(text) + '</div>' } : null;
     }
     switch (S.mode) {
-      case 'listening': return !blank(S.detail) ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' } : null;
+      case 'listening': return !blank(S.detail) ? { w: 360, html: heard(S, e) } : null;
       case 'thinking': return !blank(ui.q) ? { w: 300, html: '<div class="dim">Thinking about</div><div>' + e(clip(ui.q, 80)) + '</div>' } : null;
       case 'working': return !blank(S.label) && !S.drawing ? { w: 300, html: '<div>' + e(clip(S.label, 60)) + '</div>' } : null;
       case 'speaking': case 'done': {

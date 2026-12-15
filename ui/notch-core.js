@@ -1,6 +1,6 @@
 // The notch's page runtime, shared by every direction (ui/notch.html sets window.NotchDirection).
 // Swift sends the state (notch.state); the direction draws it as HTML; this file measures what was drawn and posts its size,
-// and Swift springs the black island to that size. Swift → page: state, pointer, history, files, dragging, key, flash.
+// and Swift springs the black island to that size. Swift → page: state, pointer, history, files, dragging, key, flash, level.
 // Page → Swift: {a: ready | size | press | click | talk | send | typing | copy | open | fold | stop | history | seen | pref
 //                  | move (the running ask to Agents) | showHow {k} (point at a permission switch) | draw {d: next | back | clear}
 //                  | pin {title, text} (a note on the desktop) | hello {text} (said aloud once) | dragArm {path} (a file the pointer can drag out)
@@ -187,7 +187,15 @@
     dragging(on) { ui.dragging = !!on; render(); },
     key(name) { const d = dir(); if (d && d.key) { d.key(name, api); render(); } },
     flash,
+    // The mic's loudness (0…1), many times a second: the meter's bars read it from CSS, so nothing redraws. Silence for a moment
+    // hands the bars back to their idle beat.
+    level(v) {
+      v = Math.max(0, Math.min(1, +v || 0)); lv.unshift(v); lv.length = 6;
+      const r = document.documentElement; lv.forEach((x, i) => r.style.setProperty('--l' + i, Math.round(2 + (x || 0) * 11) + 'px'));
+      r.classList.add('lvl'); clearTimeout(lvT); lvT = setTimeout(() => r.classList.remove('lvl'), 600);
+    },
   };
+  const lv = []; let lvT = 0;
   setInterval(() => { const d = dir(); if (S && d && d.tick && d.tick(S, api)) render(); }, 1000);
   const ready = () => post({ a: 'ready' });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { ready(); if (S) render(); }); else ready();

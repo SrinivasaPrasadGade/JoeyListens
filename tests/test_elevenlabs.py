@@ -1,5 +1,6 @@
 """ElevenLabs read-aloud: the key stays in the Keychain, the stream matches its player, and failures fall back to the Mac's voice."""
 from pathlib import Path
+import subprocess
 import unittest
 from tests import run_swift
 
@@ -77,6 +78,69 @@ precondition(!s.usable)   // refused: Apple's Speech listens for now
 print("scribe ok")
 """)
         self.assertIn('scribe ok', out)
+
+    def test_speech_to_text_hears_mixed_languages_and_your_words(self):
+        scribe = self.source[self.source.index('// MARK: ElevenLabs speech to text'):self.source.index('// MARK: end ElevenLabs speech to text')]
+        self.assertNotIn('uiLanguage', scribe)   # the app's own language never forces what Scribe hears
+        self.assertIn('ElevenLabsScribe.keyterms(DictationData.words, scribeHints())', self.source)   # your Dictionary words go first
+        self.assertIn('data-k="scribeLanguages"', self.page)
+        self.assertIn('"scribeLanguages": "mixed"', self.source)
+        out = run_swift(self, """import Foundation
+enum Prefs { static var v: [String: String] = ["speechModel": "elevenlabs"]; static func str(_ k: String) -> String { v[k] ?? "" } }
+final class ElevenLabsVoice { static let shared = ElevenLabsVoice(); static var api = "http://127.0.0.1:9"; var key: String? = "k" }
+enum Whisper { struct Failed: Error { init(_ s: String) {} }; static func wav(_ p: [Float]) -> Data { Data() } }
+""" + scribe + """
+func names(_ q: [URLQueryItem]) -> [String] { q.map { $0.name + "=" + ($0.value ?? "") } }
+precondition(ElevenLabsScribe.languageMode() == "mixed" && ElevenLabsScribe.language() == nil)   // unset: Mixed
+var q = names(ElevenLabsScribe.query(older: false, keyterms: ["VNRVJIET", "Srinivas"]))
+precondition(q.contains("model_id=scribe_v3_live") && q.contains("multilang_mode=true") && !q.contains { $0.hasPrefix("language_code") })
+precondition(q.filter { $0.hasPrefix("keyterms=") } == ["keyterms=VNRVJIET", "keyterms=Srinivas"])
+q = names(ElevenLabsScribe.query(older: true, keyterms: ["VNRVJIET"]))
+precondition(q.contains("model_id=scribe_v2_realtime") && !q.contains("multilang_mode=true") && !q.contains { $0.hasPrefix("keyterms") })   // v2 takes neither
+Prefs.v["scribeLanguages"] = "en"
+q = names(ElevenLabsScribe.query(older: false, keyterms: []))
+precondition(q.contains("language_code=en") && !q.contains("multilang_mode=true") && ElevenLabsScribe.language() == "en")
+Prefs.v["scribeLanguages"] = "auto"
+q = names(ElevenLabsScribe.query(older: false, keyterms: []))
+precondition(!q.contains { $0.hasPrefix("language_code") || $0.hasPrefix("multilang") })
+let t = ElevenLabsScribe.keyterms(["Srinivas", "  ", "claude", String(repeating: "x", count: 60)], (0..<300).map { "term\($0)" })
+precondition(t.first == "Srinivas" && t.count <= 100 && t.reduce(0) { $0 + $1.count } <= 1000)   // the realtime limits
+precondition(t.filter { $0.lowercased() == "claude" }.count == 1 && !t.contains("") && !t.contains { $0.count > 50 })
+print("languages ok")
+""")
+        self.assertIn('languages ok', out)
+
+    def test_live_words_and_wave_wherever_speech_shows(self):
+        box = (ROOT / 'ui' / 'ui.html').read_text()
+        notch = (ROOT / 'ui' / 'notch.html').read_text()
+        core = (ROOT / 'ui' / 'notch-core.js').read_text()
+        self.assertIn('liveWords(q, w)', box)   # the box: words type themselves in
+        self.assertIn('class="qwave"', box)   # and a wave beside your words moves with your voice
+        self.assertIn('prefers-reduced-motion', box)
+        self.assertNotIn("e(S.detail.slice(-160))", notch)   # the notch: the same, word by word
+        self.assertIn('heard(S, e)', notch)
+        self.assertIn('level(v)', core)
+        self.assertIn('callJS(view.face, "notch.level"', self.source)
+        # the box's live words: a revision keeps the words it shares, and only new words get the type-in
+        fn = box[box.index('  function liveWords('):box.index('  // A bar wave:')]
+        script = r'''
+class T { constructor(t) { this.nodeType = 3; this.data = t; } get textContent() { return this.data; } get previousSibling() { const k = this.parent.childNodes; return k[k.indexOf(this) - 1] || null; } remove() { const k = this.parent.childNodes; k.splice(k.indexOf(this), 1); } }
+class E { constructor() { this.nodeType = 1; this.childNodes = []; this.className = ''; this.style = {}; }
+  get firstChild() { return this.childNodes[0] || null; } get previousSibling() { const k = this.parent.childNodes; return k[k.indexOf(this) - 1] || null; }
+  get textContent() { return this.childNodes.map(c => c.textContent).join(''); } set textContent(t) { this.childNodes = []; if (t) this.append(t); }
+  append(...xs) { for (const x of xs) { const n = typeof x === 'string' ? new T(x) : x; n.parent = this; this.childNodes.push(n); } }
+  remove() { const k = this.parent.childNodes; k.splice(k.indexOf(this), 1); } querySelectorAll() { return this.childNodes.filter(c => c.className && c.className.split(' ').includes('wd')); } }
+const document = { createElement: () => new E() }, fail = m => { console.error(m); process.exit(1); };
+''' + fn + r'''
+const q = new E(); q.textContent = 'old plain words';
+liveWords(q, 'hello wor'); const [hello] = q.querySelectorAll();
+liveWords(q, 'hello world, how are'); if (q.textContent !== 'hello world, how are') fail('words: ' + q.textContent);
+if (q.querySelectorAll()[0] !== hello) fail('a word that stayed the same was drawn again');
+liveWords(q, 'hello  world, how are you'); if (q.querySelectorAll().length !== 5 || q.textContent !== 'hello world, how are you') fail('spacing: ' + q.textContent);
+liveWords(q, ''); if (q.textContent !== '') fail('cleared: ' + q.textContent);
+'''
+        result = subprocess.run(['node', '-e', script], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
 
 if __name__ == '__main__':
     unittest.main()

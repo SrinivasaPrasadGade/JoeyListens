@@ -217,7 +217,7 @@ enum Prefs {
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
         "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": false, "sharingChoice": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchHelloSaid": false, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
-        "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "en", "englishByDefault": true, "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
+        "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "en", "englishByDefault": true, "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "scribeLanguages": "mixed", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196, "elevenLabs": false, "elevenVoice": ""]   // say's words a minute; its own 175 dragged through spoken steps
     static let retiredKeys = ["quietAudio", "quietLevel", "autoCopy", "askMe", "corner", "linger", "soundStart", "soundRelease", "soundDone", "soundStop",
@@ -673,36 +673,71 @@ final class ScribeWaiter: @unchecked Sendable {   // one commit's words: they ma
 }
 final class ElevenLabsScribe: @unchecked Sendable {
     static let shared = ElevenLabsScribe()
-    static let realtimeModel = "scribe_v2_realtime", model = "scribe_v2"
+    // Scribe v3 Live (Nov 2026): ElevenLabs's most accurate realtime model, and the only one that follows a switch of language
+    // mid-sentence (English with Telugu). A session it refuses before it starts (an older plan, a setting it no longer takes)
+    // drops to v2 Realtime, with the language detected and no word list, for half an hour.
+    static let realtimeModel = "scribe_v3_live", model = "scribe_v3", olderRealtimeModel = "scribe_v2_realtime", olderModel = "scribe_v2"
+    // Names and tech words Scribe should expect, after the user's own (Settings → Dictation → Dictionary) and before app names.
+    static let builtinTerms = ["JoeyListens", "Joey", "Claude", "Anthropic", "ChatGPT", "OpenAI", "Codex", "Gemini", "GitHub", "Python",
+        "JavaScript", "TypeScript", "React", "Vite", "Node.js", "FastAPI", "Flask", "Django", "Firebase", "Firestore", "Supabase", "Docker",
+        "Kubernetes", "PostgreSQL", "MongoDB", "Redis", "API", "JSON", "SQL", "Swift", "SwiftUI", "Xcode", "macOS", "VS Code", "Cursor",
+        "Hugging Face", "LLM", "RAG", "ElevenLabs", "WebSocket", "localhost", "npm", "pip", "Homebrew", "Slack", "Notion", "Figma",
+        "WhatsApp", "LinkedIn", "Gmail", "Google Docs"]
     private let lock = NSLock()
-    private var task: URLSessionWebSocketTask?, session: URLSession?, broken = false, waiters: [ScribeWaiter] = []
-    private var running = "", restUntil = Date.distantPast
+    private var task: URLSessionWebSocketTask?, broken = false, started = false, waiters: [ScribeWaiter] = []
+    private var running = "", restUntil = Date.distantPast, olderUntil = Date.distantPast
     private(set) var error: String?
+    private let session = URLSession(configuration: .ephemeral)   // one for every listen: its TLS and DNS caches open the next socket sooner
 
     // Picked, with a key, and not resting after a refusal: else the talk key uses Apple's Speech.
     var usable: Bool { Prefs.str("speechModel") == "elevenlabs" && ElevenLabsVoice.shared.key != nil && lock.withLock { Date() >= restUntil } }
     var partial: String { lock.withLock { running } }
-    static func language() -> String? { let l = Prefs.str("uiLanguage"); return l.isEmpty || l == "auto" || l == "en" ? nil : l }   // Automatic or English (the default): Scribe hears which language
+    var older: Bool { lock.withLock { Date() < olderUntil } }
+    // Settings → Voice → ElevenLabs languages, on its own (the interface language never narrows what Scribe hears):
+    // "mixed" English with another language in the same sentence, "en" English only, "auto" one language, detected.
+    static func languageMode() -> String { let m = Prefs.str("scribeLanguages"); return ["mixed", "en", "auto"].contains(m) ? m : "mixed" }
+    static func language() -> String? { languageMode() == "en" ? "en" : nil }   // the upload's language: English only, else Scribe hears it
+    // At most 100 terms and 1,000 characters in all (ElevenLabs's realtime limit), each 1 to 50 characters, none twice.
+    static func keyterms(_ mine: [String], _ rest: [String]) -> [String] {
+        var seen = Set<String>(), out: [String] = [], chars = 0
+        for t in mine + builtinTerms + rest {
+            let w = t.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard (1...50).contains(w.count), out.count < 100, chars + w.count <= 1000, seen.insert(w.lowercased()).inserted else { continue }
+            out.append(w); chars += w.count
+        }
+        return out
+    }
+    static func query(older: Bool, keyterms: [String]) -> [URLQueryItem] {
+        var q = [URLQueryItem(name: "model_id", value: older ? olderRealtimeModel : realtimeModel), URLQueryItem(name: "audio_format", value: "pcm_16000"),
+                 URLQueryItem(name: "commit_strategy", value: "manual")]
+        switch languageMode() {
+        case "en": q.append(URLQueryItem(name: "language_code", value: "en"))
+        case "mixed" where !older: q.append(URLQueryItem(name: "multilang_mode", value: "true"))   // v3 Live only
+        default: break   // detected
+        }
+        if !older { q += keyterms.map { URLQueryItem(name: "keyterms", value: $0) } }   // an array: the name once per term
+        return q
+    }
 
-    func begin() {
+    func begin(keyterms: [String] = []) {
         end()
         guard let key = ElevenLabsVoice.shared.key,
               var c = URLComponents(string: ElevenLabsVoice.api.replacingOccurrences(of: "https://", with: "wss://").replacingOccurrences(of: "http://", with: "ws://") + "/v1/speech-to-text/realtime") else { return }
-        c.queryItems = [URLQueryItem(name: "model_id", value: Self.realtimeModel), URLQueryItem(name: "audio_format", value: "pcm_16000"),
-                        URLQueryItem(name: "commit_strategy", value: "manual")] + (Self.language().map { [URLQueryItem(name: "language_code", value: $0)] } ?? [])
+        c.queryItems = Self.query(older: older, keyterms: keyterms)
+        c.percentEncodedQuery = c.percentEncodedQuery?.replacingOccurrences(of: "+", with: "%2B")   // "C++" stays itself, not "C  "
         guard let url = c.url else { return }
         var r = URLRequest(url: url); r.setValue(key, forHTTPHeaderField: "xi-api-key")
-        let s = URLSession(configuration: .ephemeral), t = s.webSocketTask(with: r)
-        lock.withLock { session = s; task = t; running = ""; broken = false; waiters = [] }
+        let t = session.webSocketTask(with: r)
+        lock.withLock { task = t; running = ""; broken = false; started = false; waiters = [] }
         t.resume(); receive(t)   // sends wait in order until it opens
     }
     func end() {
-        let (t, s, w) = lock.withLock { () -> (URLSessionWebSocketTask?, URLSession?, [ScribeWaiter]) in
-            defer { task = nil; session = nil; waiters = []; running = "" }
-            return (task, session, waiters)
+        let (t, w) = lock.withLock { () -> (URLSessionWebSocketTask?, [ScribeWaiter]) in
+            defer { task = nil; waiters = []; running = "" }
+            return (task, waiters)
         }
         w.forEach { $0.resolve(nil) }
-        t?.cancel(with: .normalClosure, reason: nil); s?.finishTasksAndInvalidate()
+        t?.cancel(with: .normalClosure, reason: nil)
     }
     // More of the segment's audio, in pieces of at most half a second.
     func send(_ pcm: ArraySlice<Float>, commit: Bool = false) {
@@ -745,7 +780,9 @@ final class ElevenLabsScribe: @unchecked Sendable {
     func handle(_ j: [String: Any], _ t: URLSessionWebSocketTask?) {
         let type = j["message_type"] as? String ?? "", text = (j["text"] as? String ?? "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
         switch type {
-        case "partial_transcript": lock.withLock { running = text }
+        case "session_started": lock.withLock { if task === t { started = true } }
+        case "keyterms_updated", "keyterms_update_rejected", "warning": NSLog("ElevenLabs speech: %@", type)   // a word list it won't take still transcribes
+        case "partial_transcript": lock.withLock { running = text; if task === t { started = true } }
         case "committed_transcript", "insufficient_audio_activity":   // nothing said in that segment: no words, not a failure
             let w = lock.withLock { () -> ScribeWaiter? in running = ""; return waiters.isEmpty ? nil : waiters.removeFirst() }
             w?.resolve(type == "insufficient_audio_activity" ? "" : text)
@@ -759,6 +796,7 @@ final class ElevenLabsScribe: @unchecked Sendable {
             guard t == nil || task === t else { return [] }
             broken = true; defer { waiters = [] }
             if rest { restUntil = Date().addingTimeInterval(600); error = "ElevenLabs refused: \(why.prefix(120)). Speech listens meanwhile." }
+            else if t != nil, !started, Date() >= olderUntil { olderUntil = Date().addingTimeInterval(1800) }   // refused before it began: v2 for half an hour
             return waiters
         }
         NSLog("ElevenLabs speech: %@", String(why.prefix(200)))
@@ -771,7 +809,7 @@ final class ElevenLabsScribe: @unchecked Sendable {
         let boundary = "joeylistens-\(UUID().uuidString)"
         var body = Data()
         func field(_ name: String, _ value: String) { body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8)) }
-        field("model_id", Self.model); field("tag_audio_events", "false")
+        field("model_id", older ? Self.olderModel : Self.model); field("tag_audio_events", "false")
         if let l = Self.language() { field("language_code", l) }
         body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"a.wav\"\r\nContent-Type: audio/wav\r\n\r\n".utf8))
         body.append(Whisper.wav(pcm)); body.append(Data("\r\n--\(boundary)--\r\n".utf8))
@@ -5222,6 +5260,8 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         switch call {
         case "listen": answered = false; buildStage = ""; if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
         case "words", "heard": if [.listening, .dictating].contains(mode), let s { setDetail(s) }
+        case "level":   // the mic's loudness: the notch's bars move with your voice, drawn on the page itself (no redraw)
+            if [.listening, .dictating].contains(mode), panel.isVisible, let v = (arg as? NSNumber)?.doubleValue { callJS(view.face, "notch.level", [v]) }
         case "think", "thinking":
             if mode == .dictating || app.dictating { return }   // dictation is not an ask: nothing to think about
             answered = false; buildStage = ""
@@ -6776,6 +6816,12 @@ final class App: NSObject, WKScriptMessageHandler {
     }
     func overX(_ p: NSPoint) -> Bool { !pillOn && !tiny && p.x < 30 && p.y > panel.frame.height - 26 }   // One-Bit: the close box is the title bar's left end; the pill has none
     // Words the recognizer should expect: the user's app names plus a few of the user's own (free, on-device).
+    // The names Scribe is told to expect, read at most every 5 minutes: the Applications folders are not listed on every key-down.
+    var scribeHintCache: (at: Date, hints: [String])?
+    func scribeHints() -> [String] {
+        if let c = scribeHintCache, Date().timeIntervalSince(c.at) < 300 { return c.hints }
+        let h = hints; scribeHintCache = (Date(), h); return h
+    }
     var hints: [String] {
         let config = (Prefs.path as NSString).deletingLastPathComponent
         let shortcuts = (try? JSONSerialization.jsonObject(with: Data(contentsOf: URL(fileURLWithPath: config + "/skills.json")))) as? [String: Any] ?? [:]
@@ -7880,6 +7926,12 @@ final class App: NSObject, WKScriptMessageHandler {
         }
     }
 
+    // Hands-free (a click to talk): a pause this long ends the ask. ElevenLabs writes punctuation as it hears it, so a thought
+    // that has not ended (no . ? or ! yet) gets 2 s to go on, not 1.3 s: a breath mid-sentence no longer cuts it off.
+    func clickTalkPause() -> Double {
+        guard scribeListen, let last = text.trimmingCharacters(in: .whitespacesAndNewlines).last else { return 1.3 }
+        return ".?!।".contains(last) ? 1.3 : 2.0
+    }
     func beginWhisperSegment(_ base: String) {
         speechSegment += 1; activeSpeechSegment = speechSegment; speechText[speechSegment] = (base, "", ""); whisperSent = 0
     }
@@ -8059,7 +8111,7 @@ final class App: NSObject, WKScriptMessageHandler {
         if !quiet { quietAudio.begin(Prefs.bool("quietAudio"), level: Float32(Prefs.num("quietLevel"))) }
         listenID += 1; let listeningID = listenID; began = Date()   // key-down until the mic is ready; a release in that gap is a tap
         speechInputs = SpeechInputs(); speechText = [:]; speechSegment = 0; nextSpeechRollover = 50
-        scribeListen = scribe; scribeSent = 0; if scribe { ElevenLabsScribe.shared.begin() }
+        scribeListen = scribe; scribeSent = 0; if scribe { ElevenLabsScribe.shared.begin(keyterms: ElevenLabsScribe.keyterms(DictationData.words, scribeHints())) }
         whisperListen = whisper; whisperBusy = false; whisperReleasing = false; whisperAsk += 1; whisperQueued = 0; whisperVoice = .distantPast; whisperAudio.reset()
         if whisper {
             feed = nil; speechInputID = nil; analyzer = nil; reading = nil
@@ -8104,7 +8156,7 @@ final class App: NSObject, WKScriptMessageHandler {
                 sampleTalkPointer()
                 let f = (dictating ? dictateHotkey() : hotkey()).flags, held = Date().timeIntervalSince(began)
                 if clickTalk && text.isEmpty && held > 8 { t.invalidate(); if quietFollowUp { hush(); fadeIdleHandsFree(); return }; if offerText != nil { stopOfferInput(); return }; hush(); js("stopped", ""); if handsFree { fadeIdleHandsFree() }; return hide(after: 3) }   // nothing said: stop the mic quietly
-                if whisper && clickTalk && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && Date().timeIntervalSince(whisperVoice) >= 1.3 { t.invalidate(); return stop() }   // heard() is too late for the 1.3 s pause
+                if whisper && clickTalk && !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && Date().timeIntervalSince(whisperVoice) >= clickTalkPause() { t.invalidate(); return stop() }   // heard() is too late for the pause
                 if whisper { whisperTick(listeningID) }
                 else if held >= nextSpeechRollover { nextSpeechRollover += 50; rolloverSpeech(listeningID: listeningID) }
                 if !dictating && held > askRecordingLimit { t.invalidate(); recordingLimit(); return }   // a long spoken ask (a rambling first prompt) is not cut off at a minute
