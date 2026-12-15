@@ -216,7 +216,7 @@ enum Prefs {
             ["name": "Technical", "text": "Precise terms, numbers and how it works. Name the tradeoff."],
             ["name": "Friendly", "text": "Warm and conversational, like talking to a colleague. Simple words."]],
         "selection": true, "ahead": true, "aheadDelay": 0.7, "live": true, "screen": "auto", "openOn": "here", "workIn": "back", "miniScreen": true, "draw": true, "sketchReview": true, "sketchRefs": true, "quickDraw": false, "guideSteps": "auto", "pageJS": false,
-        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
+        "speak": true, "showAnswers": "stream", "autoCopy": false, "hideWhenSharing": true, "notch": true, "notchHaptics": true, "notchHideFullScreen": true, "notchHello": true, "notchHelloSaid": false, "notchPins": [Any](), "notchIntroSeen": false, "notchMood": "lively", "notchEyesFollow": true, "notchHelpers": true, "menuIcon": true, "circlePreview": true, "autoUpdate": true,
         "learn": true, "safe": true, "pointer": false, "meeting": true, "meetingOnByDefault": true, "meetingSave": true, "meetingAuto": "sure", "meetingNudge": false, "meetingDetect": true, "learnMe": true, "saveChats": true, "stats": true, "tips": true, "support": true, "comeBack": true, "askMe": true, "meetingSummary": true, "typeRight": true, "talkMode": "hold", "uiLanguage": "auto", "speechModel": "speech", "whisperModel": "turbo", "whisperLanguage": "auto", "improve": false, "improveAsked": false, "draftInsert": "ask",
         "dictate": true, "keepReady": false, "dictateHotkeyCode": -1, "dictateHotkeyMods": 0, "dictateHotkeyLabel": "", "dictateMode": "cleanup", "dictateHistory": true, "dictateLearn": true, "dictateWords": [], "dictateFixes": [String: String](), "boxW": 500, "boxH": 420, "textSize": "a", "autoMinimize": true, "fullFold": false, "followPointer": true,
         "voiceRate": 196, "elevenLabs": false, "elevenVoice": ""]   // say's words a minute; its own 175 dragged through spoken steps
@@ -4368,9 +4368,11 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
             let t = (b["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             guard !t.isEmpty else { return }
             tap(.alignment); PinBoard.shared.add(title: b["title"] as? String ?? "", text: t); flash("pinned")
-        case "hello":   // the first-run hello, said aloud once, in the voice the box uses
+        case "hello":   // the first-run hello, said aloud once ever, in the voice the box uses. Setup quits and reopens JoeyListens
+            // for some permissions (Screen Recording), and a fresh page would say it again: notchHelloSaid outlives the process.
             let t = b["text"] as? String ?? ""
-            guard Prefs.bool("notchHello"), !t.isEmpty, !app.busy, !app.engine.isRunning, app.voice == nil else { return }
+            guard Prefs.bool("notchHello"), !Prefs.bool("notchHelloSaid"), !t.isEmpty, !app.busy, !app.engine.isRunning, app.voice == nil else { return }
+            Prefs.set("notchHelloSaid", true)
             app.streamSpeech(t, final: true, preview: true)
         case "dragArm":   // only a file the Shelf holds can be dragged out of the notch (NotchFace also checks that it still exists)
             let p = b["path"] as? String ?? "", shelf = (Prefs.d["notchShelf"] as? [[String: Any]] ?? []).compactMap { $0["path"] as? String }
@@ -9296,6 +9298,8 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
             if ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] == nil { UserDefaults.standard.set(b["id"], forKey: "setupPage") }
             // Show me how's cup is there to be circled: on that step alone the look lets this window in (see `setupLookWindow`)
             if b["id"] == "show", let n = win?.windowNumber { UserDefaults.standard.set(n, forKey: "setupLookWindow") } else { UserDefaults.standard.removeObject(forKey: "setupLookWindow") }
+            // The notch's "Oh! Hello" bubble belongs to Meet Joey: once they move past it, it goes and stays gone.
+            if b["id"] != "welcome", !Prefs.bool("notchIntroSeen") { Prefs.set("notchIntroSeen", true); app.notch.prefsChanged() }
             return
         }
         if b["do"] == "permissionsReady" {
@@ -10660,7 +10664,7 @@ final class SettingsWindow: NSObject, WKScriptMessageHandler, WKNavigationDelega
         case "meetingPrepOpen": if Prefs.bool("meeting") { meeting.open() }
         case "meetingDemo": if Prefs.bool("meeting") { meeting.open(demo: true) }
         case "notchPreview": app.notch.demo()
-        case "notchIntro": Prefs.set("notchIntroSeen", false); app.notch.prefsChanged()
+        case "notchIntro": Prefs.set("notchIntroSeen", false); Prefs.set("notchHelloSaid", false); app.notch.prefsChanged()
         case "foldPreview": app.foldPreview(b["on"] as? Bool == true)
         case "set":
             guard let k = b["k"] as? String, let v = b["v"] else { return }

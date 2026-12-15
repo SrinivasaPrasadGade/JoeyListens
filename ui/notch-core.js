@@ -64,6 +64,25 @@
   const hushed = s => !!s.fullScreen && !LOUD.includes(s.mode) && !s.typing && !s.hover && !ui.dragging;
   const REST = '<div data-island data-rest="1"></div>';
 
+  // Redraw in place: nodes that stay the same kind are kept and only their words and attributes change, so the bubble does not
+  // flash (its pop plays only when it first appears) and blinks keep their beat. A step's words (data-step) start fresh, so their fade replays.
+  const same = (a, b) => a.nodeType === b.nodeType && a.nodeName === b.nodeName && (a.nodeType !== 1 || a.getAttribute('data-step') === b.getAttribute('data-step'));
+  function patch(old, want) {
+    const kids = [...want.childNodes];
+    kids.forEach((n, i) => {
+      const o = old.childNodes[i];
+      if (!o) { old.appendChild(n); return; }
+      if (n.nodeType === 1 && n.dataset.slot && o === fields[n.dataset.slot]) return;   // the persistent field already sits in its slot
+      if (!same(o, n) || (n.nodeType === 1 && n.dataset.slot)) { old.replaceChild(n, o); return; }
+      if (o.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+      for (const a of [...o.attributes]) if (!n.hasAttribute(a.name)) o.removeAttribute(a.name);
+      for (const a of [...n.attributes]) if (o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      patch(o, n);
+    });
+    while (old.childNodes.length > kids.length) old.removeChild(old.lastChild);
+  }
+  function morph(r, next) { const t = document.createElement('template'); t.innerHTML = next; patch(r, t.content); }
+
   // Draw, put the persistent fields in their slots, then measure and post the size (synchronously: a hidden window gets no frames).
   function render() {
     const d = dir(), r = root();
@@ -72,7 +91,7 @@
     const next = hushed(S) ? REST : d.render(S, api);
     if (next !== html) {
       const keep = {}; r.querySelectorAll('.scroll[data-keep]').forEach(el => { keep[el.dataset.keep] = [el.scrollTop, el.scrollHeight - el.scrollTop - el.clientHeight < 4]; });
-      html = next; r.innerHTML = next;
+      html = next; morph(r, next);
       r.querySelectorAll('[data-slot]').forEach(slot => { const f = fields[slot.dataset.slot]; if (f) slot.replaceWith(f); });
       r.querySelectorAll('.scroll[data-keep]').forEach(el => {   // a scrolled answer keeps its place; one read to the end follows new words
         const k = keep[el.dataset.keep]; if (!k) return;

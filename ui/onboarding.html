@@ -312,7 +312,9 @@
   .page.gone { transition-duration: var(--t-fast); }
   h1, h2 { font-weight: 400; letter-spacing: 0; }
   #orbwrap::before, #done-orb::before { display: none; }
-  #orbwrap { width: 64px; height: 64px; }
+  /* Meet Joey: the ring and its canvas are one 128 px box (a 64 px wrapper let the canvas spill onto the J), set apart from the title */
+  #orbwrap, #orb { width: 128px; height: 128px; flex: none; } #orb { display: block; }
+  #welcome h1 { margin: 28px 0 10px; }
   #ai::before, #done::before { content: ""; display: block; width: 48px; height: 42px; margin: 0 auto 14px; background: var(--face) center/contain no-repeat; image-rendering: pixelated; flex: none; }
   .btn { border-radius: var(--r-btn); background: var(--paper); color: var(--ink); border: var(--bw) solid var(--ink); font-weight: 400; transform: none !important; filter: none !important;
     box-shadow: 0 0 0 2px var(--paper), 0 0 0 5px var(--ink); margin: 4px; }

@@ -166,6 +166,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     return { l, r, lw, rw };
   }
 
+  const BUSY = ['listening', 'dictating', 'thinking', 'working', 'speaking', 'needsYou'];
   // The speech bubble: everything Joey says, asks or shows. Returns { html, w, who } or null.
   function bubble(S, api, ui) {
     const e = api.esc;
@@ -187,7 +188,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
         '<div class="scroll" data-keep="h">' + ui.hist.slice(0, 20).map((c, i) => '<div class="line" data-act="ui:chat" data-i="' + i + '"><span class="t">' + e(c.q || c.title || 'Chat') + '</span><span class="dim">' + e(api.ago(c.when)) + '</span></div>').join('') + '</div>') +
         '<div class="row end">' + key('All chats <span class="n">⌘O</span>', 'open', ' data-what="chats"') + '</div>' };
     }
-    if (S.typing && S.mode !== 'needsYou' && ui.attach) return { w: 420, html: '<div class="dim small">' + (ui.attach.length > 1 ? 'Got them. What should I do with them?' : 'Got it. What should I do with it?') + '</div>' + files(ui, e) +
+    if (ui.attach && (S.typing || !BUSY.includes(S.mode))) return { w: 420, html: '<div class="dim small">' + (ui.attach.length > 1 ? 'Got them. What should I do with them?' : 'Got it. What should I do with it?') + '</div>' + files(ui, e) +
       '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div><div class="dim small">Return asks · esc lets go of ' + (ui.attach.length > 1 ? 'them' : 'it') + '</div>' };
     if (S.typing && S.mode !== 'needsYou') return { w: 420, html: (ui.follow && ui.last ? '<div class="dim small">About: ' + e(clip(ui.last.q || ui.last.a, 50)) + '</div>' : '') + '<div class="field"><span class="pr">&gt;</span><i data-slot="ask"></i></div>' };
     if (S.drawing && S.draw && S.mode !== 'needsYou' && (S.hover || ui.near) && !S.typing) {   // the drawing's steps: Back, Done, Next
@@ -260,9 +261,12 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
       document.body.classList.toggle('lively', prefs(S).lively);
       who = '';
       if (!S.enabled) { ui.hist = null; ui.chat = null; return '<div data-island data-rest="1"></div>'; }
-      ui.intro = S.prefs.notchIntroSeen !== true && !S.paused && !S.typing && !ui.dragging && !ui.attach;
+      if (S.prefs.notchIntroSeen !== true && !ui.introAsked && (S.mode === 'thinking' || S.mode === 'working')) {   // their first ask: the hello has done its job
+        ui.introAsked = true; api.post({ a: 'pref', k: 'notchIntroSeen', v: true });
+      }
+      ui.intro = S.prefs.notchIntroSeen !== true && !ui.introAsked && !S.paused && !S.typing && !ui.dragging && !ui.attach;
       if (ui.intro && S.prefs.notchHello !== false) api.hello('Oh! Hello. I’m ' + S.name + '. I live in your notch. Hold ' + S.hotkey.replace(/⌃/g, 'control ').replace(/⌥/g, 'option ').replace(/⌘/g, 'command ').replace(/⇧/g, 'shift ') + ' and talk to me.');
-      if (ui.attach && !S.typing && !S.hover && now() - ui.attachAt > 3) ui.attach = null;   // they clicked away from the field: the drop is let go
+      // A dropped file stays until its ×, esc or the question about it: clicking another app (closing a Finder window) keeps it.
       if (S.mode === 'listening' && S.detail) ui.q = S.detail;
       if (S.mode === 'done' && S.detail && S.label !== 'Typed' && (!ui.last || ui.last.a !== S.detail)) ui.last = { q: ui.q, a: S.detail };
       if (!S.typing) ui.follow = false;
