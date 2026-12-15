@@ -10041,7 +10041,8 @@ SCENE_BUILD_SYSTEM = (
     'twice, the second a MeshBasicMaterial in a section color with side THREE.BackSide, so cut faces read solid. Names: use exactly the ids and '
     'names the brief gives; at most 8 labels, the main parts; label only parts that stay put or move in place (a piston, a valve), never a moving '
     'particle, bead or stream (add those unlabeled). About 6 units across, centred, y up, front +z (the camera looks from the front, a little '
-    'above). No document, window, canvas, textures, fonts, loaders, network, timers, imports or console.')
+    'above). No document, window, canvas, textures, fonts, loaders, network, timers, imports or console. Build part by part, each one '
+    'starting with its own comment line // Part: <its 1-3 word name> (the card tells the user which part is being made as you write).')
 
 
 def scene_build(title, brief, model=None):
@@ -10049,32 +10050,104 @@ def scene_build(title, brief, model=None):
     if client() != 'claude': return None
     ask = f'Build: {title}\n\nWhat it must show (from the explanation that will point at it):\n{brief}'
     model = model or ('sonnet' if quick_draw() else 'opus')   # Quick drawings: Sonnet, much sooner, a little rougher
-    result = _scene_call(SCENE_BUILD_SYSTEM, [{'type': 'text', 'text': ask}], model, 'low', SCENE_BUILD_SECS)
+    progress = BuildProgress(title)
+    result = _scene_call(SCENE_BUILD_SYSTEM, [{'type': 'text', 'text': ask}], model, 'low', SCENE_BUILD_SECS, on_text=progress.update)
     found = re.search(r'```(?:js|javascript)?[ \t]*\n(.*?)```', result or '', re.S)
     code = found[1].strip() if found else ''
     return code if code and len(code) <= SCENE_BUILD_MAX and _CODE_ADD.search(code) else None
 
 
-def _scene_call(system, content, model, effort, secs):
-    """One Claude turn with no tools: its text, or '' on any failure."""
+def _scene_call(system, content, model, effort, secs, on_text=None):
+    """One Claude turn with no tools: its text, or '' on any failure. on_text(text so far) hears it as it is written."""
     try:
         p = subprocess.Popen(['claude', '-p', '--model', model, '--effort', effort, '--system-prompt', system,
                               '--tools', '', '--setting-sources', '', '--settings', '{"disableAllHooks":true}',
                               '--strict-mcp-config', '--mcp-config', '{"mcpServers":{}}', '--disable-slash-commands',
-                              '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose'],
+                              '--no-session-persistence', '--input-format', 'stream-json', '--output-format', 'stream-json', '--verbose']
+                             + (['--include-partial-messages'] if on_text else []),
                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                              cwd=tempfile.gettempdir(), start_new_session=True, env={**os.environ, **no_plugins(), **server()})
     except OSError:
         return ''
-    try: out, _ = p.communicate(json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}}) + '\n', timeout=secs)
-    except subprocess.TimeoutExpired:
-        stop_claude(p); return ''
+    ask = json.dumps({'type': 'user', 'message': {'role': 'user', 'content': content}}) + '\n'
+    if on_text is None:
+        try: out, _ = p.communicate(ask, timeout=secs)
+        except subprocess.TimeoutExpired:
+            stop_claude(p); return ''
+        lines = out.splitlines()
+    else:   # read as it is written, so the build can be told part by part; past secs it is stopped and fails as before
+        timer, late = threading.Timer(secs, lambda: (late.append(True), stop_claude(p))), []
+        timer.daemon = True; timer.start()
+        lines, written = [], ''
+        try:
+            p.stdin.write(ask); p.stdin.close()
+            for line in p.stdout:
+                lines.append(line)
+                try: row = json.loads(line)
+                except ValueError: continue
+                event = row.get('event') if isinstance(row, dict) and row.get('type') == 'stream_event' and isinstance(row.get('event'), dict) else {}
+                delta = event.get('delta') if isinstance(event.get('delta'), dict) else {}
+                if event.get('type') == 'content_block_delta' and delta.get('type') == 'text_delta' and isinstance(delta.get('text'), str):
+                    written += delta['text']
+                    try: on_text(written)
+                    except Exception: report_error('scene_progress')   # telling the progress never stops the build
+            p.wait(5)
+        except (OSError, ValueError, subprocess.TimeoutExpired): stop_claude(p); return ''
+        finally: timer.cancel()
+        if late: return ''
     result = ''
-    for line in out.splitlines():
+    for line in lines:
         try: row = json.loads(line)
         except ValueError: continue
         if isinstance(row, dict) and row.get('type') == 'result' and not row.get('is_error') and isinstance(row.get('result'), str): result = row['result']
     return result
+
+
+_BUILD_PART = re.compile(r'^[ \t]*//[ \t]*Part[ \t]*:[ \t]*([^\n]{1,40}?)[ \t]*$', re.M | re.I)
+_BUILD_MOVES = re.compile(r'\bonFrame\s*\(')
+BUILD_CHARS = 14000   # about how long a whole model's code runs (the build asks for 10000-18000): how far along it is
+
+
+class BuildProgress:
+    """A new model being written, told as it goes: '▦ {text, say, of, title}' for the card's caption ("Adding the wheels")
+    and a short spoken stage ("Now the wheels, about halfway there."), from the // Part: comments in the code so far."""
+    CAPTION_EVERY, SAY_EVERY, SAYS = 1.5, 7.0, 6
+
+    def __init__(self, title):
+        self.title, self.parts, self.shown, self.said, self.shown_at, self.said_at, self.spoken = title, [], '', '', 0.0, 0.0, 0
+
+    @staticmethod
+    def name(part):
+        part = ' '.join(re.sub(r'[^\w\s\'-]', ' ', part).split())[:32]
+        return ' '.join(w if w.isupper() and len(w) > 1 else w.lower() for w in part.split())
+
+    def stage(self, code):
+        """(caption, words to say, how far along 0-1) for the code written so far; None before the first part."""
+        parts = [p for p in (self.name(m[1]) for m in _BUILD_PART.finditer(code)) if p]
+        of = min(.95, len(code) / BUILD_CHARS)
+        moving = (m := _BUILD_MOVES.search(code)) and (not parts or m.start() > max(x.start() for x in _BUILD_PART.finditer(code)))
+        if not parts and not moving: return None
+        part = parts[-1] if parts else ''
+        if moving or of >= .85:
+            return ('Making it move' if moving else 'Nearly done'), ('Last bit now, making it move.' if moving else 'Nearly done, just the ' + part + '.' if part else 'Nearly done.'), of
+        caption = ('Building the ' if len(parts) == 1 else 'Adding the ') + part
+        if len(parts) == 1: say = 'Starting with the ' + part + '.'
+        elif of < .4: say = 'Now the ' + part + '.'
+        elif of < .65: say = 'Now the ' + part + ', about halfway there.'
+        else: say = 'Now the ' + part + ', most of it is done.'
+        return caption, say, of
+
+    def update(self, written):
+        found = re.search(r'```(?:js|javascript)?[ \t]*\n(.*)', written, re.S)
+        got = self.stage(found[1] if found else '')
+        if not got: return
+        caption, words, of = got
+        now = time.monotonic()
+        if caption == self.shown or now - self.shown_at < self.CAPTION_EVERY: return
+        speak = words != self.said and self.spoken < self.SAYS and (not self.said or now - self.said_at >= self.SAY_EVERY or caption in ('Nearly done', 'Making it move'))
+        self.shown, self.shown_at = caption, now
+        if speak: self.said, self.said_at, self.spoken = words, now, self.spoken + 1
+        say('▦', json.dumps({'title': self.title, 'text': caption, 'say': words if speak else '', 'of': round(of, 2)}, ensure_ascii=False))
 
 
 SCENE_FIX = 'scene3d-fix.json'   # the second look's fixed code for the card on screen (JoeyListens.app polls it, then deletes it)

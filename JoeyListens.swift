@@ -2372,7 +2372,7 @@ final class Scene3DWeb: WKWebView, WKScriptMessageHandler {
     static func page() -> String {
         func file(_ name: String) -> String { (try? String(contentsOfFile:dir+"/ui/"+name,encoding:.utf8)) ?? "" }
         let font = (try? Data(contentsOf:URL(fileURLWithPath:dir+"/ui/vendor/Caveat.ttf")))?.base64EncodedString() ?? ""
-        return file("scene3d.html").replacingOccurrences(of:"/*FONTS*/",with:"@font-face { font-family:'Caveat'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400 700; }")
+        return file("scene3d.html").replacingOccurrences(of:"/*FONTS*/",with:"@font-face { font-family:'Caveat'; src:url(data:font/ttf;base64,\(font)) format('truetype'); font-weight:400 700; }\n" + oneBitFontFace)   // VT323: the building caption
             .replacingOccurrences(of:"/*THREE*/",with:file("vendor/three.min.js"))
     }
     // A step whose own Three.js failed in the page (its sandbox's words): joeylistens.py tells the next prompt, so it gets redrawn.
@@ -6402,6 +6402,17 @@ final class App: NSObject, WKScriptMessageHandler {
             self.cueEnds = max(self.cueEnds, Date().addingTimeInterval(0.3)); self.hide(after: 2)
         }
     }
+    // A new 3D model being built, told as it goes: the card names the part being made now, and Joey says the stage aloud
+    // when nothing else is waiting to be said (a stage that comes while he is mid-answer is shown, not queued behind it).
+    func buildProgress(_ value: [String:Any]) {
+        guard Prefs.bool("draw") else { return }
+        if let data = try? JSONSerialization.data(withJSONObject: value), let json = String(data: data, encoding: .utf8) {
+            for panel in drawing.panels { if let web = (panel.contentView as? DrawingView)?.sceneWeb, web.ready { web.run("window.scene3d && scene3d.progress(\(json))") } }   // never in place of a show() still waiting for the page
+        }
+        guard let words = value["say"] as? String, !words.trimmingCharacters(in: .whitespaces).isEmpty,
+              Prefs.bool("speak"), !speechMuted, speechQueue.isEmpty, !drawing.manual else { return }
+        speechQueue.append(readAloudText(words)); speakNext()
+    }
     func makeAhead() {
         guard voiceAhead == nil, let speechVoice, let next = speechQueue.first(where: { !$0.hasPrefix("\u{1}") }) else { return }
         voiceAhead = SpokenSentence(speechVoice + [next])
@@ -8229,6 +8240,7 @@ final class App: NSObject, WKScriptMessageHandler {
                         if meeting.running || !Prefs.bool("modelSuggestions") { self.dismissUpgrade(); continue }
                         self.busy = false; self.js("finished"); self.js("upgrade", id); self.lastDone = Date(); self.hide(after: self.linger(30)); continue
                     }
+                    if line.hasPrefix("▦ "), let value = try? JSONSerialization.jsonObject(with:Data(line.dropFirst(2).utf8)) as? [String:Any] { self.buildProgress(value); continue }
                     if line.hasPrefix("▣ "), let value = try? JSONSerialization.jsonObject(with:Data(line.dropFirst(2).utf8)) as? [String:Any] { if Prefs.d["miniScreen"] as? Bool ?? true { self.mini.receive(value) }; continue }
                     if line.hasPrefix("☷ "), let value = try? JSONSerialization.jsonObject(with:Data(line.dropFirst(2).utf8)) as? [String:Any] {
                         let phase = value["phase"] as? String ?? ""

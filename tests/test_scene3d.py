@@ -128,6 +128,30 @@ class SceneTagTests(unittest.TestCase):
         chunks, _, _ = joeylistens._drawing_parts(FAN + ' Fan. {"focus":"fan" and', final=True)   # never closed: left as text
         self.assertIn('focus', ''.join(chunks))
 
+    def test_a_build_is_told_part_by_part_then_explained(self):
+        stage = joeylistens.BuildProgress('Toy car').stage
+        self.assertIsNone(stage('const m = 1;'))   # nothing named yet: the card keeps "Building the model"
+        self.assertEqual(stage('// Part: Body\nadd(...)')[:2], ('Building the body', 'Starting with the body.'))
+        code = '// Part: Body\n' + 'x' * 7000 + '\n// Part: Rear wheels\n'
+        self.assertEqual(stage(code)[:2], ('Adding the rear wheels', 'Now the rear wheels, about halfway there.'))
+        self.assertEqual(stage(code + 'y' * 6000 + '\n// Part: LED lamp\n')[0], 'Nearly done')
+        self.assertEqual(stage(code + 'onFrame((t) => {})')[0], 'Making it move')
+        self.assertLess(stage('// Part: Body\n' + 'x' * 99999)[2], 1)   # never "done" before it is
+        self.assertIn('// Part:', joeylistens.SCENE_BUILD_SYSTEM)
+        rule = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:3d' in l)
+        self.assertIn('nothing explained yet', rule)   # the explanation waits for the model; the card and voice name each part meanwhile
+        self.assertIn('[DRAW:3d {"focus":id}]', rule)
+
+    def test_build_stages_reach_the_card_and_the_voice(self):
+        page = (ROOT / 'ui/scene3d.html').read_text()
+        self.assertIn('progress(p)', page)
+        self.assertIn("'VT323'", page[page.index('#building {'):page.index('#photo div')])
+        swift = (ROOT / 'JoeyListens.swift').read_text()
+        self.assertIn('line.hasPrefix("▦ ")', swift)
+        self.assertIn('scene3d.progress(', swift)
+        fonts = swift[swift.index('file("scene3d.html").replacingOccurrences(of:"/*FONTS*/"'):]
+        self.assertIn('oneBitFontFace', fonts[:fonts.index('/*THREE*/')])   # VT323 for the caption, beside Caveat for the names
+
     def test_prompt_teaches_the_format_briefly(self):
         line = next(l for l in joeylistens.DRAWING.splitlines() if '[DRAW:3d' in l)
         self.assertLess(len(line), 3000)   # sent with every ask: the built-ins, the code API and the steps in one line
