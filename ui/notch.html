@@ -41,10 +41,9 @@ body.reduce .say { animation: none; }
 .say .tail { position: absolute; top: 1px; left: calc(50% - 8px); width: 0; height: 0; border: 8px solid transparent; border-top: 0; border-bottom-color: var(--paper-ink); }
 .say .tail::after { content: ''; position: absolute; left: -7px; top: 2px; border: 7px solid transparent; border-top: 0; border-bottom-color: var(--paper); }
 .bub { width: 100%; padding: 8px 12px 9px; display: flex; flex-direction: column; gap: 6px; }
-/* each drawing step's words fade in, hold, then fade away before the next step's fade in; the html changes per step, so it restarts only then */
-.bub .stepin { animation: stepin 6s ease forwards; }
-.bub .note { animation: stepin 4s ease forwards; }
-@keyframes stepin { 0% { opacity: 0; transform: translateY(-3px); } 8% { opacity: 1; transform: none; } 78% { opacity: 1; } 100% { opacity: 0; } }
+/* each drawing step's words step in and stay; once they have been read the whole bubble goes (render drops it), so it never sits there empty */
+.bub .stepin, .bub .note { animation: stepin .5s steps(3, end) both; }
+@keyframes stepin { 0% { opacity: 0; transform: translateY(-3px); } 100% { opacity: 1; transform: none; } }
 body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
 .bub .scroll { max-height: min(300px, calc(var(--maxh) - 150px)); }
 .bub .row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
@@ -84,6 +83,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
 (() => {
   const now = () => Date.now() / 1000;
   const live = a => ['running', 'needs-you', 'waiting-screen', 'queued'].includes(a.status);
+  const blank = s => !String(s || '').trim();   // a bubble with nothing to say is no bubble
   const clip = (s, n) => (s = String(s || '').replace(/\s+/g, ' ').trim()).length > n ? s.slice(0, n - 1) + '…' : s;
 
   // One pixel eye, 5 by 5, in the ink colour. Joey's whole face is two of these.
@@ -213,16 +213,19 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
     if (ui.intro && (S.mode === 'peek' || S.mode === 'hidden')) return { w: 300, html: '<div>Oh! Hello. I’m ' + e(S.name) + '.</div><div>I live in your notch.</div><div class="dim">Hold ' + e(S.hotkey) + ' and talk to me. Tap it to type.</div>' +
       '<div class="row end">' + key('Hi, ' + e(S.name), 'pref', ' data-k="notchIntroSeen" data-v="true"', true) + '</div>' };
     if (S.drawing && S.draw && ['working', 'speaking', 'done'].includes(S.mode) && !S.typing) {   // a sketch is up: this step's words only, then one short note; the whole reply never piles up here
-      const d = S.draw, fin = S.mode === 'done' && d.step >= d.of, text = fin ? 'Done. It’s on your screen.' : d.say;
+      const d = S.draw, fin = S.mode === 'done' && d.step >= d.of, text = fin ? 'Done. It’s on your screen.' : (d.say || '').trim();
+      const shown = (fin ? 'fin' : d.step) + '|' + text;   // when these words came up; they stay as long as they take to read, then the bubble goes
+      if (ui.stepShown !== shown) { ui.stepShown = shown; ui.stepAt = now(); }
+      if (text && now() - ui.stepAt > (fin ? 4 : Math.min(20, Math.max(6, 2 + text.split(/\s+/).length / 2.5)))) return null;
       return text ? { w: 320, html: '<div class="answer ' + (fin ? 'note' : 'stepin') + '" data-step="' + d.step + '">' + api.rich(text) + '</div>' } : null;
     }
     switch (S.mode) {
-      case 'listening': return S.detail ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' } : null;
-      case 'thinking': return ui.q ? { w: 300, html: '<div class="dim">Thinking about</div><div>' + e(clip(ui.q, 80)) + '</div>' } : null;
-      case 'working': return S.label && !S.drawing ? { w: 300, html: '<div>' + e(clip(S.label, 60)) + '</div>' } : null;
+      case 'listening': return !blank(S.detail) ? { w: 360, html: '<div class="heard">' + e(S.detail.slice(-160)) + '<span class="cursor"></span></div>' } : null;
+      case 'thinking': return !blank(ui.q) ? { w: 300, html: '<div class="dim">Thinking about</div><div>' + e(clip(ui.q, 80)) + '</div>' } : null;
+      case 'working': return !blank(S.label) && !S.drawing ? { w: 300, html: '<div>' + e(clip(S.label, 60)) + '</div>' } : null;
       case 'speaking': case 'done': {
         if (S.label === 'Typed') return { w: 200, html: '<div>Typed it for you.</div>' };
-        if (!S.detail || S.mode === 'done' && S.folded) return null;
+        if (blank(S.detail) || S.mode === 'done' && S.folded) return null;
         const long = S.detail.length > 140;
         return { w: long ? 460 : 320, html: '<div class="scroll answer" data-keep="a" data-follow="' + (S.mode === 'speaking' ? 1 : 0) + '">' + api.rich(S.detail) + '</div>' +
           (S.mode === 'done' ? '<div class="row end">' + key('Pin <span class="n">⌘↩</span>', 'pin', ' data-title="' + e(clip(ui.q || 'Answer', 50)) + '" title="Keep it on the desktop as a note"') + key('Copy', 'copy') + key('Ask more', 'ui:follow') + key('Open in Chats', 'open', ' data-what="chats"') + '</div>' : '') };
