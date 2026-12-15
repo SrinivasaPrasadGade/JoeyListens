@@ -174,9 +174,75 @@ aside { background:var(--paper); border-right:var(--bw) solid var(--ink); box-sh
 .ask { border-radius:0 !important; background:var(--paper) !important; box-shadow:none !important; border:var(--bw) solid var(--ink); border-top-width:2px; border-left-width:2px }
 #send { border-radius:var(--r-btn) }
 canvas { image-rendering:pixelated }
+
+/* ---- Preferences layer: the Agents window as three panes, like a Mac preferences or mail window. Left, where things stand (Library and Agents,
+   each with a glyph and a count); middle, the rows of that filter with a search; right, the one picked, its ask card and the composer. ---- */
+#full { grid-template-columns:204px 292px minmax(0,1fr) }
+#sources { display:flex; flex-direction:column; gap:1px; min-height:0; overflow:auto; overflow-x:hidden; padding:12px 10px; border-right:2px solid var(--ink); background:var(--paper) }
+#newask { display:flex; align-items:center; justify-content:center; gap:6px; width:100%; height:30px; margin:0 0 6px; padding:0 10px; font-size:var(--fs-ui); background:var(--ink); color:var(--paper); border:2px solid var(--ink); box-shadow:var(--shadow) }
+#newask::before { content:'+'; font-size:22px; line-height:1 } #newask:hover,#newask.hot { background:var(--ink) var(--pat-25-inv) } #newask:active { box-shadow:none; translate:1px 1px }
+.slabel { padding:12px 6px 4px; font-size:var(--fs-cap); letter-spacing:1.5px; text-transform:uppercase; color:var(--quiet) } .slabel:has(+ #tabs[hidden]) { display:none }
+#sources .seg { display:flex; flex-direction:column; gap:1px; border:0; background:none; padding:0 } #sources .seg[hidden] { display:none } #sources .seg button + button { border-left:0 }
+#filters { display:flex; flex-direction:column; gap:1px }
+#sources .seg button, .src { box-sizing:border-box; display:flex; align-items:center; gap:9px; width:100%; height:28px; padding:0 8px; text-align:left; font-size:var(--fs-ui); color:var(--ink); background:var(--paper); border:2px solid transparent; border-radius:var(--r-btn); box-shadow:none }
+#sources .seg button:hover, .src:hover, #sources .seg button.hot, .src.hot { background:var(--paper) var(--pat-25) } #sources .seg button:active, .src:active { background:var(--ink); color:var(--paper) }
+#sources .seg button::before { content:''; flex:none; width:12px; height:10px; border:var(--bw) solid var(--ink); background:var(--paper) var(--pat-dots) } #sources .seg button[data-v="chats"]::before { background:var(--paper) var(--pat-stripe) }
+#sources .seg button::after { content:attr(data-n); margin-left:auto; font-size:var(--fs-cap); color:var(--quiet) }
+#sources .seg button.all, #sources .seg button[data-v="chats"][aria-pressed="true"], .src[aria-pressed="true"] { background:var(--paper); color:var(--ink); border-color:var(--ink); box-shadow:var(--shadow) }
+.src span { flex:1; min-width:0; white-space:nowrap; overflow:hidden; text-overflow:ellipsis } .src small { font-size:var(--fs-cap); color:var(--quiet); font-variant-numeric:tabular-nums }
+.src.s-all .dot { background:var(--paper) var(--pat-50) }
+/* State glyphs, one per status, shared by the filters, the rows and the header: half full working, a diamond waiting on you, full done, hatched couldn't finish, dashed queued */
+#full .dot { flex:none; width:10px; height:10px; border:var(--bw) solid var(--ink); border-radius:0; background:var(--paper); animation:none !important; transform:none }
+#full .s-running .dot { background:linear-gradient(90deg,var(--ink) 50%,var(--paper) 50%) }
+#full .s-needs-you .dot, #full .s-waiting-screen .dot { width:9px; height:9px; margin-inline:1px; background:var(--ink); transform:rotate(45deg) }
+#full .s-done .dot { background:var(--ink) } #full .s-failed .dot, #full .s-stopped .dot { background:var(--paper) var(--pat-hatch) }
+#full .s-queued .dot, #full .s-offered .dot { border-style:dashed }
+#full .item.selected .dot { filter:invert(1) }
+/* The middle list */
+aside { border-right:2px solid var(--ink) } .side-head { padding:14px 14px 6px } .side-head b { font-size:var(--fs-head); font-weight:400; letter-spacing:0 }
+.find { padding:0 12px 8px; border-bottom:var(--bw) dotted var(--ink) }
+#listq { width:100%; height:28px; padding:0 8px 0 28px; font:var(--fs-ui) var(--font); color:var(--ink); border:2px solid var(--ink); border-radius:var(--r-btn); outline:none; -webkit-appearance:none; appearance:none;
+  background:var(--paper) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' shape-rendering='crispEdges'%3E%3Cpath d='M5 2h4v1h1v1h1v4h-1v1H9v1H5V9H4V8H3V4h1V3h1zm0 2v4h4V4zM10 10h1v1h1v1h1v1h1v1h-1v-1h-1v-1h-1v-1h-1z' fill='black'/%3E%3C/svg%3E") no-repeat 7px 50% }
+#listq::placeholder { color:var(--quiet) } #listq:focus { box-shadow:var(--shadow) } #listq::-webkit-search-cancel-button { -webkit-appearance:none }
+#list { padding:4px 0 12px } #full .group { padding:14px 14px 4px; font-size:var(--fs-cap); font-weight:400; letter-spacing:1.5px; text-transform:uppercase; color:var(--quiet) }
+#full .item { gap:10px; margin:0; padding:7px 14px; border:0; border-bottom:var(--bw) dotted var(--ink); border-radius:0; align-items:flex-start }
+#full .item .dot { margin-top:6px } #full .item.chat { padding-left:14px }
+#full .item>span { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:8px; align-items:baseline }
+#full .item .meta { display:contents } #full .item b { grid-column:1; font-size:var(--fs-ui); font-weight:400 }
+#full .item .meta .started { grid-column:2; grid-row:1; margin:0; font-size:var(--fs-cap) } #full .item .meta small:first-child { grid-column:1 / -1; grid-row:2; font-size:var(--fs-cap) }
+#full .item .meta small+small::before { content:none } #full .item.chat .started { grid-column:2; grid-row:1 }
+#full .item small { color:var(--quiet) } #full .item.selected small { color:var(--paper) }
+#full .named-row .item small { grid-column:1 / -1 }
+.none { padding:18px 14px; font-size:var(--fs-ui); color:var(--quiet); text-align:center }
+.side-foot { border-top:2px solid var(--ink); height:58px }
+/* The one picked */
+#page { max-width:720px; padding:10px 30px 30px } header h1 { font-weight:400; letter-spacing:0 }
+#full .askframe.pick .pk, #full .askframe.need .pk { padding:14px 16px; border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink); background:var(--paper) }
+#full .askframe.allow { padding:7px; border:2px solid var(--ink); background:var(--paper) var(--pat-hatch); box-shadow:3px 3px 0 var(--ink) }
+#full .askframe.allow .pk { padding:14px 16px; border:2px solid var(--ink); background:var(--paper) }
+#full .askframe .pk b { font-size:var(--fs-body); font-weight:400 } #full .askframe .pk p { color:var(--ink); font-size:var(--fs-ui) }
+#full .askframe .pk .actions { gap:8px; margin-top:14px } #full .askframe .pk .actions button { min-height:28px; font-size:var(--fs-ui); border:2px solid var(--ink); box-shadow:var(--shadow) }
+#full .askframe .pk .actions button.go { margin:0; background:var(--ink); color:var(--paper) } #full .askframe .pk .actions button.go:hover { background:var(--ink) var(--pat-25-inv) }
+#full .askframe .pk .actions button.go kbd { background:var(--ink); color:var(--paper); border-color:var(--paper) }
+#full .now { border-radius:0; background:var(--paper); border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink) } #full .now .current { font-size:var(--fs-body); font-weight:400; letter-spacing:0 }
+#full .now .plan { gap:3px } #full .now .plan i { height:8px; border-radius:0; border:var(--bw) solid var(--ink); background:var(--paper) } #full .now .plan i.on { background:var(--ink) }
+#full .fail { border:2px solid var(--ink); box-shadow:3px 3px 0 var(--ink); background:var(--paper) }
+#full .fold { border:0; box-shadow:none; background:none; color:var(--ink); font-size:var(--fs-cap); letter-spacing:1.5px; font-weight:400 } #full .fold small { color:var(--quiet) }
+#full #status { flex-wrap:wrap; row-gap:0 } #full #status > * { flex:none; white-space:nowrap }
+main > footer { border-top:2px solid var(--ink); padding:12px 20px 14px }
+#full .ask { border:2px solid var(--ink); border-radius:var(--r-btn) !important; padding:3px 3px 3px 12px; box-shadow:var(--shadow) !important }
+#full .ask input { font:var(--fs-ui) var(--font) } #full #send { background:var(--ink); color:var(--paper); margin:0; box-shadow:none } #full #send:hover { background:var(--ink) var(--pat-25-inv) } #full #send:disabled { background:var(--paper) var(--pat-50); color:var(--ink) }
+/* Medium windows: the left column folds to its glyphs */
+@media (max-width:900px) { #full { grid-template-columns:52px 248px minmax(0,1fr) } #sources { padding:10px 6px; align-items:center }
+  #newask { width:36px; font-size:0; padding:0 } #newask::before { font-size:22px } .slabel { display:none }
+  #sources .seg button, .src { width:36px; justify-content:center; padding:0; font-size:0 } #sources .seg button.all, #sources .seg button[data-v="chats"][aria-pressed="true"], .src[aria-pressed="true"] { box-shadow:none } .src span, .src small, #sources .seg button::after { display:none } }
+/* The narrow layout: the glyphs sit in a strip above the list */
+@media (max-width:640px) { #full { grid-template-columns:172px minmax(0,1fr); grid-template-rows:auto minmax(0,1fr) } #sources { grid-column:1; grid-row:1; flex-flow:row wrap; gap:2px; padding:6px; border-right:2px solid var(--ink); border-bottom:var(--bw) solid var(--ink) }
+  #sources .seg, #filters { flex-direction:row; flex-wrap:wrap; gap:2px } #newask, #sources .seg button, .src { width:26px; height:26px } aside { grid-column:1; grid-row:2 } main { grid-column:2; grid-row:1 / 3 }
+  #full .item>span { display:block } #full .item .meta { display:block } #full .item .meta .started { display:block } }
 </style>
 <div id="shelf"></div>
-<div id="full"><aside><div class="side-head"><b>Agents</b><div class="seg" id="tabs" role="group" aria-label="Show" hidden><button data-v="">Agents</button><button data-v="chats">Chats</button></div></div><div id="named-status" role="status" aria-live="polite"></div><div id="list"></div><div class="side-foot" id="aside-foot"><button id="clear-failed" class="ghost">Clear failed</button><button id="clear" class="ghost">Clear done</button></div></aside>
+<div id="full"><nav id="sources" aria-label="Agents and chats"><button id="newask" class="primary" aria-label="New ask">New ask</button><div class="slabel">Library</div><div class="seg" id="tabs" role="group" aria-label="Show" hidden><button data-v="">Agents</button><button data-v="chats">Chats</button></div><div class="slabel" id="flabel">Agents</div><div id="filters" role="group" aria-label="Show agents that are"></div></nav><aside><div class="side-head"><b id="listname">Agents</b></div><div class="find"><input id="listq" type="search" aria-label="Search this list" placeholder="Search"></div><div id="named-status" role="status" aria-live="polite"></div><div id="list"></div><div class="side-foot" id="aside-foot"><button id="clear-failed" class="ghost">Clear failed</button><button id="clear" class="ghost">Clear done</button></div></aside>
 <main><div id="scroll"><div id="page"><header><canvas data-size="38"></canvas><div class="t"><h1 id="title">Agents</h1><div class="status" id="status"></div></div><div class="actions" id="tools"></div></header>
 <p id="brief">Your tasks, while you do something else.</p><div id="body"></div></div></div>
 <footer><div class="ask"><input id="followup" aria-label="Follow up with this agent" placeholder="Ask a follow-up…"><button id="send" class="go" aria-label="Send"></button></div></footer></main></div>
@@ -195,8 +261,12 @@ const P={shield:'<path d="M8 1.6 3 3.4v4.1c0 3 2.1 5.4 5 6.6 2.9-1.2 5-3.6 5-6.6
  event:'<rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/>',mail:'<rect x="1.5" y="3" width="13" height="10" rx="2"/><path d="m2 4 6 5 6-5"/>',pdf:'<path d="M4 1.5h5l3 3v10H4z"/><path d="M6 10.5h4"/>',
  image:'<rect x="2" y="2.5" width="12" height="11" rx="2"/><circle cx="6" cy="6.5" r="1.2"/><path d="m2.5 12 3.5-3.5 2.5 2.5 2-2 3 3"/>',folder:'<path d="M1.5 4.5v8h13v-7h-6l-1.5-2h-5z"/>',link:'<path d="M7 9a3 3 0 0 0 4.2 0l2-2a3 3 0 0 0-4.2-4.2l-.8.8M9 7a3 3 0 0 0-4.2 0l-2 2a3 3 0 0 0 4.2 4.2l.8-.8"/>'};
 const icon=name=>{const s=document.createElementNS('http://www.w3.org/2000/svg','svg');s.setAttribute('viewBox','0 0 16 16');s.setAttribute('class','i');s.innerHTML=P[name]||P.tools;return s;};
-let tab='', shown='', hovered='', rows=[], chatRows=[], namedRows=[], renaming='', deleting='', titleEditing='', selected='', expanded='', mode='shelf', visible=true, last=performance.now(), t=0, textFrame=0, liveText=new Map(), attention=new Map(), folds=new Map(), opened=new Set(), namedTimer=0;
+let tab='', source='', query='', shown='', hovered='', rows=[], chatRows=[], namedRows=[], renaming='', deleting='', titleEditing='', selected='', expanded='', mode='shelf', visible=true, last=performance.now(), t=0, textFrame=0, liveText=new Map(), attention=new Map(), folds=new Map(), opened=new Set(), namedTimer=0;
 const ACTIVE=['running','needs-you','waiting-screen','queued'];
+// The Agents window's left column: the same rows, filtered by where each stands. The glyph of each filter is the status class its rows wear.
+const SOURCES=[['','All agents','s-all','No agents yet.'],['needs','Needs you','s-needs-you','Nothing is waiting on you.'],['working','Working','s-running','Nothing is working right now.'],['done','Done','s-done','Nothing has finished yet.'],['failed','Couldn’t finish','s-failed','Nothing failed.'],['queued','Queued','s-queued','Nothing is queued.']];
+const SOURCE_STATUS={needs:['needs-you','waiting-screen'],working:['running'],done:['done'],failed:['failed','stopped'],queued:['queued','offered']};
+const inSource=(r,f=source)=>!f||(SOURCE_STATUS[f]||[]).includes(r.status), found=r=>!query||((r.title||'')+' '+(r.brief||'')).toLowerCase().includes(query);
 const active=r=>ACTIVE.includes(r.status);
 // A finished agent lingers on the shelf for 10 minutes of on-screen time since it was last touched (finished, card shown, hovered).
 const FIN=['done','failed'], LINGER=600, fin=r=>FIN.includes(r.status), onScreen=new Map();
@@ -369,7 +439,12 @@ function land(id){if(!arriving.delete(id))return;arm();const chip=chipOf(id);if(
 // One live window stream at a time: the expanded chip's, else the newest window agent on screen.
 function previewId(){const shown=split(shelfRows())[0];const open=shown.find(r=>r.id===expanded&&r.target);return (open||shown.find(r=>r.target&&ACTIVE.includes(r.status)))?.id||'';}
 // ── Agent view ──
-function renderList(){const ordered=[...rows].sort((a,b)=>b.created-a.created),now=ordered.filter(r=>ACTIVE.includes(r.status)||r.status==='offered'),past=ordered.filter(r=>!now.includes(r));
+function renderSources(){const chats=tab==='chats'&&chatRows.length>0,tabs=$('tabs').querySelectorAll('button');
+ tabs[0].dataset.n=rows.length||'';tabs[1].dataset.n=chatRows.length||'';tabs[0].classList.toggle('all',!chats&&!source);
+ sync($('filters'),SOURCES.filter(([f])=>f||!chatRows.length).map(([f,label,cls])=>{const n=f?rows.filter(r=>inSource(r,f)).length:rows.length,on=!chats&&source===f;return ['f:'+f,JSON.stringify([n,on]),()=>{const b=el('button','src '+cls),count=el('small','',n?String(n):'');b.dataset.f=f;b.title=label;b.setAttribute('aria-pressed',String(on));b.append(el('i','dot'),el('span','',label),count);
+  b.onclick=()=>{source=f;if(tab){tab='';post({action:'tab',value:''});}const cur=rows.find(r=>r.id===selected);if(!cur||!inSource(cur))selected=([...rows].filter(r=>inSource(r)).sort((a,b)=>b.created-a.created)[0]?.id)||selected;renderView();};return b;}];}));
+ const name=chats?'Chats':source?SOURCES.find(x=>x[0]===source)[1]:'Agents';setText($('listname'),name);}
+function renderList(){renderSources();const ordered=rows.filter(r=>inSource(r)&&found(r)).sort((a,b)=>b.created-a.created),now=ordered.filter(r=>ACTIVE.includes(r.status)||r.status==='offered'),past=ordered.filter(r=>!now.includes(r));
  const item=r=>[r.id,JSON.stringify([r.title,r.status,selected===r.id,r.started||r.created]),()=>{const b=el('button','item s-'+r.status+(selected===r.id?' selected':'')),txt=el('span');b.dataset.id=r.id;const meta=el('span','meta');meta.append(el('small','',word(r)+' · '+time(r)),el('small','started',begun(r)));txt.append(el('b','',r.title),meta);b.append(el('i','dot'),txt);
   b.onclick=()=>{if(selected===r.id)return;selected=r.id;renderView();post({action:'hover',id:r.id});};const row=el('div','agent-row');row.append(b);if(['done','failed','stopped'].includes(r.status)){const remove=button([icon('x')],()=>command('remove',r.id),'remove');remove.setAttribute('aria-label','Remove '+r.title);row.append(remove);}return row;}];
  const saved=r=>['named:'+r.name,JSON.stringify([r.name,r.brief,renaming===r.name,deleting===r.name]),()=>{const row=el('div','named-row');
@@ -377,7 +452,8 @@ function renderList(){const ordered=[...rows].sort((a,b)=>b.created-a.created),n
   const text=el('span');text.append(el('b','',r.name),el('small','',r.brief));const line=el('div','item');line.append(el('i','dot'),text);const actions=el('div','named-actions'),rename=button([icon('write')],()=>{deleting='';renaming=r.name;renderList();}),remove=button(deleting===r.name?'Delete?':[icon('x')],()=>{if(deleting!==r.name){deleting=r.name;return renderList();}post({action:'named-delete',name:r.name});deleting='';showNamedStatus('Deleting…');renderList();},deleting===r.name?'confirm':'');rename.setAttribute('aria-label','Rename '+r.name);remove.setAttribute('aria-label',(deleting===r.name?'Confirm delete ':'Delete ')+r.name);actions.append(rename,remove);row.append(line,actions);return row;}];
  const head=(key,text)=>[key,text,()=>el('div','group',text)];
  const chats=tab==='chats'&&chatRows.length>0;$('tabs').hidden=!chatRows.length;$('tabs').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.v===(chats?'chats':''))));$('aside-foot').hidden=chats;
- sync($('list'),chats?chatRows.map(r=>[r.id,JSON.stringify([r.title,selected===r.id,r.created]),()=>{const b=el('button','item chat'+(selected===r.id?' selected':'')),txt=el('span');b.dataset.id=r.id;txt.append(el('b','',r.title),el('small','started',begun(r)));b.append(txt);b.onclick=()=>{selected=r.id;renderView();};return b;}]):[...(namedRows.length?[head('g-saved','Saved'),...namedRows.map(saved)]:[]),...(now.length?[head('g-now','In progress'),...now.map(item)]:[]),...(past.length?[head('g-past',now.length?'Earlier':'Recent'),...past.map(item)]:[])]);}const rename=r=>{const b=button([icon('write')],()=>{titleEditing=r.id;renderView();},'ghost rename');b.title='Rename';b.setAttribute('aria-label','Rename');return b;};
+ const shownChats=chatRows.filter(found),empty=chats?(shownChats.length?'':query?'No chats match.':'No chats yet.'):(now.length||past.length||(namedRows.length&&!source&&!query))?'':query?'Nothing matches.':SOURCES.find(x=>x[0]===source)[3];
+ sync($('list'),empty?[['none',empty,()=>el('div','none',empty)]]:chats?shownChats.map(r=>[r.id,JSON.stringify([r.title,selected===r.id,r.created]),()=>{const b=el('button','item chat'+(selected===r.id?' selected':'')),txt=el('span');b.dataset.id=r.id;txt.append(el('b','',r.title),el('small','started',begun(r)));b.append(txt);b.onclick=()=>{selected=r.id;renderView();};return b;}]):[...(namedRows.length&&!source&&!query?[head('g-saved','Saved'),...namedRows.map(saved)]:[]),...(now.length?[head('g-now','In progress'),...now.map(item)]:[]),...(past.length?[head('g-past',now.length?'Earlier':'Recent'),...past.map(item)]:[])]);}const rename=r=>{const b=button([icon('write')],()=>{titleEditing=r.id;renderView();},'ghost rename');b.title='Rename';b.setAttribute('aria-label','Rename');return b;};
 function conversationTitle(r){const title=$('title');if(!title.children.length)title.replaceChildren();sync(title,[['title',JSON.stringify([r.id,r.title,titleEditing===r.id]),()=>{
  if(titleEditing!==r.id)return el('span','',r.title);
  const edit=el('span','named-edit'),input=el('input');input.value=r.title;input.setAttribute('aria-label','Conversation name');
@@ -386,7 +462,7 @@ function conversationTitle(r){const title=$('title');if(!title.children.length)t
  input.oninput=()=>input.setCustomValidity('');input.onkeydown=e=>{if(e.isComposing)return;if(e.key==='Enter'){e.preventDefault();save();}if(e.key==='Escape'){e.preventDefault();e.stopPropagation();cancel();}};
  edit.append(input,button('Save',save,'go'),button('Cancel',cancel));setTimeout(()=>{input.focus();input.select();});return edit;
 }]]);}
-function renderView(){const all=[...rows,...chatRows];if(!all.some(r=>r.id===selected))selected=([...all].sort((a,b)=>(ACTIVE.includes(b.status)-ACTIVE.includes(a.status))||b.created-a.created)[0]?.id)||'';renderList();
+function renderView(){const all=[...rows,...chatRows],pool=tab==='chats'&&chatRows.length?chatRows:rows.filter(r=>inSource(r));if(!all.some(r=>r.id===selected))selected=([...(pool.length?pool:all)].sort((a,b)=>(ACTIVE.includes(b.status)-ACTIVE.includes(a.status))||b.created-a.created)[0]?.id)||'';renderList();
  const r=all.find(r=>r.id===selected),scroll=$('scroll'),nearBottom=scroll.scrollHeight-scroll.scrollTop-scroll.clientHeight<90;$('followup').disabled=!r;$('send').disabled=!r;document.querySelector('header canvas').hidden=!r;
  if(!r){setText($('title'),'Agents');setText($('brief'),'Your tasks, while you do something else.');$('status').replaceChildren();$('tools').replaceChildren();sync($('body'),[['empty','',()=>{const n=el('div','empty');n.append(el('b','','No agents yet'),el('span','','Ask Joey for something that takes a while.'));return n;}]]);return;}
  $('page').className=r.turns?'':'s-'+r.status;conversationTitle(r);setText($('brief'),r.brief||'');document.querySelector('header canvas').style.filter=hue(r);
@@ -399,7 +475,7 @@ function renderView(){const all=[...rows,...chatRows];if(!all.some(r=>r.id===sel
   if(r.directory){const b=button([icon('reveal')],()=>command('reveal',r.id),'ghost');b.title='Show in Finder';b.setAttribute('aria-label','Show in Finder');a.append(b);}return a;}]]);
  setPlaceholder(r);const parts=[],g=groups(r),text=liveText.get(r.id);
  if(r.target)parts.push(['mini',r.id,()=>mini(r)]);   // a window agent's live window leads the page
- if(r.question)parts.push(['ask',JSON.stringify(r.question),()=>approval(r)]);
+ if(r.question)parts.push(['ask',JSON.stringify(r.question),()=>{const q=r.question,f=el('div','askframe '+(q.need?'need':q.pick?'pick':'allow'));f.append(approval(r));return f;}]);   // the view frames the card: a question, or a hatched frame round an Allow
  if(live&&!r.question)parts.push(['now',JSON.stringify([state(r),r.note,r.sources,r.plan,r.completed]),()=>{const box=el('div','now'),note=r.status==='running'&&r.note&&r.note===r.step,cur=el('div','current'+(r.status==='running'?' live-text':'')+(note?' md':''));cur.append(note?E.markdown(E.shut(r.note)):state(r));cur.setAttribute('role','status');cur.setAttribute('aria-live','polite');box.append(cur);
   const chips=sourceChips(r,(r.sources||[]).slice(-6));if(chips)box.append(chips);if(r.plan?.length){const plan=el('div','plan');r.plan.forEach((s,i)=>{const bar=el('i',i<(r.completed||0)?'on':'');bar.title=s;plan.append(bar);});box.append(plan);}return box;}]);
  if(r.status==='failed')parts.push(['fail',state(r),()=>{const n=el('div','fail');n.append(el('p','',state(r)),button('Retry',()=>command('start',r.id),'go'));return n;}]);
@@ -438,12 +514,15 @@ window.agents={mode(value){mode=value;document.body.classList.toggle('view',mode
  expand(id){popped=id;setExpanded(id);arm();},   // a finish: its own chip comes up open, out of the pill; a minimized shelf stays minimized
  blur(){const up=starting.size;unpop();if(stack==='open'){expanded='';setStack(home);}else if(expanded)setExpanded('');else if(up)renderShelf();},   // Esc or a click off the shelf: the open chip closes, a peek and just-started chips fold back
  // shortcut: Markdown still reparses once per frame; render incrementally if very long answers stutter.
- text({id,text}){liveText.set(id,(liveText.get(id)||'')+text);if(mode==='view'&&selected===id&&!textFrame)textFrame=requestAnimationFrame(()=>{textFrame=0;if(mode==='view')renderView();});},select(id){selected=id;if(chatRows.some(r=>r.id===id))tab='chats';else if(rows.some(r=>r.id===id))tab='';renderView();},visible(value){visible=value;},
+ text({id,text}){liveText.set(id,(liveText.get(id)||'')+text);if(mode==='view'&&selected===id&&!textFrame)textFrame=requestAnimationFrame(()=>{textFrame=0;if(mode==='view')renderView();});},select(id){selected=id;if(chatRows.some(r=>r.id===id))tab='chats';else if(rows.some(r=>r.id===id)){tab='';if(!inSource(rows.find(r=>r.id===id)))source='';}renderView();},visible(value){visible=value;},
  resume(){if(mode==='shelf'){visible=true;previewing='';renderShelf();}},
  mini(value){const id=mode==='view'?selected:previewId(),n=document.querySelector('[data-mini="'+id+'"]');if(n){n.dataset.live=value.live?'true':'';setText(n,value.live?'':value.window||value.app||'Window');}fit();}};
 $('send').append(icon('send'));$('send').onclick=()=>{const text=$('followup').value.trim();if(!text||!selected)return;command(chatRows.some(r=>r.id===selected)?'chatFollowup':'followup',selected,{text});$('followup').value='';};
 $('followup').onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();$('send').click();}};$('clear').onclick=()=>command('clear');$('clear-failed').onclick=()=>command('clear-failed');
-$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.v;post({action:'tab',value:tab});renderList();};
+$('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.v;source='';post({action:'tab',value:tab});renderList();};
+$('newask').onclick=()=>post({action:'ask'});   // opens Joey's box for a fresh ask
+$('listq').oninput=()=>{query=$('listq').value.trim().toLowerCase();renderList();};
+$('listq').onkeydown=e=>{if(e.key==='Escape'&&$('listq').value){e.preventDefault();e.stopPropagation();$('listq').value='';query='';renderList();}};
 document.addEventListener('keydown',e=>{const fallback=!e.isComposing&&(e.key==='Escape'||!e.target.closest('button,input,textarea,select,a,[contenteditable=true]')),card=mode==='view'&&fallback&&document.querySelector('.pk');   // the view's card answers ↩ and esc, like the box's
  if(card&&(e.key==='Enter'||e.key==='Escape')){const b=card.querySelector(e.key==='Enter'?'button.go':'[data-esc]');if(b){e.preventDefault();b.click();return;}}
  if(e.key==='Escape')post({action:'close'});});document.addEventListener('click',e=>{const a=e.target.closest('a[href]:not([href="#"])');if(a){e.preventDefault();command('open',a.closest('[data-id]')?.dataset.id||selected,{target:a.getAttribute('href')});}});   // an answer's links open through the agent, never in this panel

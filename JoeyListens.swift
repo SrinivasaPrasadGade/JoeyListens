@@ -8756,7 +8756,7 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         start()
         if view == nil {
             let screen = mouseScreen
-            let f = MeetingFrame.clamp(NSRect(x:screen.visibleFrame.midX-380,y:screen.visibleFrame.midY-290,width:760,height:580),screen.visibleFrame)
+            let f = MeetingFrame.clamp(NSRect(x:screen.visibleFrame.midX-490,y:screen.visibleFrame.midY-320,width:980,height:640),screen.visibleFrame)
             let panel = KeyPanel(contentRect:f,styleMask:[.titled,.closable,.resizable,.nonactivatingPanel,.fullSizeContentView],backing:.buffered,defer:false)
             panel.title = "Agents"; panel.titleVisibility = .hidden; panel.titlebarAppearsTransparent = true
             panel.minSize = NSSize(width:520,height:340); panel.isReleasedWhenClosed = false; panel.delegate = self   // the close button fades it like Esc
@@ -8924,6 +8924,7 @@ final class AgentPanels: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "attention": showShelf()
         case "open": open(id,target:body["target"] as? String); if rows[id]?["status"] as? String == "done" { send(["action":"seen","id":id]) }
         case "reveal": open(id,reveal:true)
+        case "ask": app.show()   // the Agents window's New ask: Joey's box, ready for a fresh ask
         case "chatFollowup":   // a saved chat goes on: its last turns become the box's conversation again, then the words are asked there
             guard let text = (body["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !text.isEmpty else { return }
             let file = (Prefs.path as NSString).deletingLastPathComponent
