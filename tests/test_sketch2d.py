@@ -72,6 +72,20 @@ return {{named: sketch.named(), ends: [...document.querySelectorAll('#out [data-
         self.assertAlmostEqual(near[1], pancreas['box'][1] + pancreas['box'][3] / 2, delta=12)   # …its name's end is at the name
 
 
+    def test_a_step_that_sends_the_whole_picture_again_draws_only_what_is_new(self):   # Dec 15: "How a blockchain works" three times
+        title = '<text x="30" y="50" font-size="34" fill="#f4f4f5">How a blockchain works</text>'
+        block = lambda x, fill: f'<rect x="{x}" y="140" width="140" height="100" rx="8" fill="{fill}" stroke="#e5e7eb" stroke-width="2.5"/>'
+        one = f'<svg viewBox="0 0 600 380">{title}{block(40, "#bfdbfe")}<text data-at="110,190">Block 1</text></svg>'
+        two = f'<svg viewBox="0 0 600 380">{title}{block(40, "#bfdbfe")}{block(230, "#bbf7d0")}<text data-at="110,160">Block 1</text><text data-at="300,160">Block 2</text></svg>'
+        added = f'<svg viewBox="0 0 600 380">{block(420, "#fde68a")}<text data-at="490,160">Block 1</text></svg>'   # adds only: its own name stays
+        got = run_page(self, sketch_page(), 'sketch', f"""
+sketch.show({json.dumps([one, two])}, false);
+const again = [...document.querySelectorAll('#out text.part')].map(t => t.dataset.name);
+sketch.clear(); sketch.show({json.dumps([one, added])}, false);
+return {{again, added: [...document.querySelectorAll('#out text.part')].map(t => t.dataset.name)}};""")
+        self.assertEqual(sorted(got['again']), ['block 1', 'block 2', 'how a blockchain works'])
+        self.assertEqual(sorted(got['added']), ['block 1', 'block 1', 'how a blockchain works'])
+
 BODY = ('<svg viewBox="0 0 600 380"><text x="30" y="44" font-size="30" fill="#f4f4f5">Inside</text>'
         '<path d="M240,80 L360,80 L380,360 L220,360 Z" fill="#6b7280" stroke="#e5e7eb" stroke-width="3"/></svg>')
 ORGANS = ('<svg viewBox="0 0 600 380"><ellipse cx="270" cy="200" rx="30" ry="22" fill="#fecaca" stroke="#e5e7eb"/>'

@@ -6114,6 +6114,17 @@ def _code_mask(text):
                   lambda m: ' ' * len(m[0]), text)
 
 
+def here_after_handoff(text):
+    """A mixed ask's reply leads with its agent tags and then does the rest here: once that rest draws, or every tag is an
+    alongside agent, the words after the tags are said and drawn (a leading tag would silence them all). A whole hand-off's
+    words stay unsaid, as before."""
+    rest = without_handoff_line(text)
+    if rest == text: return text
+    if re.search(r'\[DRAW:', _code_mask(rest), re.I): return rest
+    found = parse_handoffs(text)
+    return rest if found and all(d.get('alongside') for d in found) else text
+
+
 def streamed_answer(text, minimum=120):
     """What of a main reply still arriving may show in the box: never a tag, a draft, a handoff or a Sources list."""
     text = text.lstrip()
@@ -7963,7 +7974,8 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
                     live += delta['text']
                     commit = os.environ.get('JOEYLISTENS_COMMIT')
                     ok = not drew and (not commit or os.path.exists(commit))
-                    answer, drawn = inline.feed(unspent(live)) if inline and ok else (unspent(live), [])
+                    said = here_after_handoff(unspent(live))   # agent tags lead a mixed ask's reply: what follows them is still said and drawn
+                    answer, drawn = inline.feed(said) if inline and ok else (said, [])
                     if ok: announce_guide()
                     for before, payload in drawn:   # its sentence is spoken (or shown) as its marks appear
                         if TURN and before is not None: TURN.setdefault('draw_step_secs', []).append(round(time.monotonic() - TURN['_monotonic'], 3))
@@ -7983,10 +7995,13 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
                 directives = parse_handoffs(''.join(b.get('text', '') for b in blocks if b.get('type') == 'text' and isinstance(b.get('text'), str)))
                 if directives and os.environ.get('JOEYLISTENS_UI') == '1' and not walkthrough:   # "…and meanwhile research X": X starts, the rest is done here
                     parallel = split_ask(main_ask(task, request)[0])
-                    side = [d for d in directives if not d.get('steer') and not d.get('namedAction') and (d.get('alongside') or parallel)]
+                    # the same message drew here: that part is done here, so its agents run alongside, never a hand-off of the whole ask
+                    drew_here = any(re.search(r'\[DRAW:', without_handoff_line(b['text']), re.I) for b in blocks if b.get('type') == 'text' and isinstance(b.get('text'), str))
+                    side = [d for d in directives if not d.get('steer') and not d.get('namedAction') and (d.get('alongside') or parallel or drew_here)]
                     if side:
                         start_alongside(side)
                         directives = [d for d in directives if d not in side]
+                        if drew_here: side_mark[0] = None   # the part here is answered already: no nudge to do it again
                 directive = directives[0] if directives else None
                 if directive and not any(b.get('type') == 'tool_use' for b in blocks) and os.environ.get('JOEYLISTENS_UI') == '1':
                     if walkthrough or main_only and any(not (d.get('steer') or d.get('namedAction')) for d in directives):
@@ -8081,7 +8096,7 @@ def run(task, p=None, shots=(), *, request=None, main_only=False, routing_retry=
                 reply, cost = without_handoff_line(managed_reply or result), total if type(total) in (int, float) else 0
                 if inline and not managed_reply:
                     inline.wait_build()   # a new 3D model is still being built: its explanation waits for it, as it was spoken
-                    answer, drawn = inline.feed(result, final=True)
+                    answer, drawn = inline.feed(here_after_handoff(result), final=True)
                     if inline.walkthrough and not result_error and wait_commit(): announce_guide()
                     reply = without_handoff_line(answer)
                     if not result_error and inline.claims_unshown(reply): say('✎', json.dumps({'clear': True}))   # never the last subject under its words

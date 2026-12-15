@@ -21,7 +21,7 @@ text { font-family:'Caveat',cursive; font-weight:600; }
 (() => {
 const NS = 'http://www.w3.org/2000/svg', out = document.getElementById('out'), probe = document.getElementById('probe');
 const SHAPES = 'path,rect,circle,ellipse,line,polyline,polygon';
-let timeline = [], raf = 0, pen = null, view = '0 0 600 380', drawn = 0;
+let timeline = [], raf = 0, pen = null, view = '0 0 600 380', drawn = 0, repeated = 0;
 // The pen's own clock: a step that comes while the last one is still being drawn waits its turn instead of snapping it
 // done, and when the drawing falls behind the voice the pen hurries a little rather than skipping (12:20 Dec 12: "it
 // drew one tire, then the whole bicycle at once").
@@ -77,11 +77,28 @@ const clean = src => {
   return src;
 };
 
+// A step that sends the whole picture again (each step should add only its next part): what the step before already had
+// is drawn once, never again over itself, so a title or a name does not stack up on every step. A step that only adds
+// (it repeats none of the step before exactly) is kept whole: its own "Transactions" beside the last one's stays.
+const exact = el => new XMLSerializer().serializeToString(el).replace(/\s+/g, ' ').trim();
+const sig = el => el.nodeName === 'text' ? 'text:' + key(el.textContent) : exact(el);   // a name moved to a new spot is the same name
+function dropRepeats(src, prevText) {
+  const prev = prevText && parse(prevText);
+  if (!prev) return;
+  clean(prev);
+  const before = [...prev.children], mine = [...src.children], have = new Set(mine.map(exact));
+  if (!before.length || before.filter(el => have.has(exact(el))).length < Math.max(1, before.length * 0.6)) return;
+  const left = new Map();
+  before.forEach(el => left.set(sig(el), (left.get(sig(el)) || 0) + 1));
+  for (const el of mine) { const k = sig(el), n = left.get(k) || 0; if (n) { left.set(k, n - 1); el.remove(); repeated++; } }
+}
+
 // One step's SVG -> a group of hand-drawn parts and their place on the timeline.
-function build(svgText, layer, animate, start, plain) {
+function build(svgText, layer, animate, start, plain, prevText) {
   const src = parse(svgText);
   if (!src) { report('unreadable svg'); return start; }
   clean(src);
+  if (prevText) dropRepeats(src, prevText);
   probe.setAttribute('viewBox', view); probe.replaceChildren(...[...src.childNodes].map(n => document.importNode(n, true)));
   const rc = rough.svg(probe), root = probe.getScreenCTM().inverse();
   if (!plain) try { growFigure(root); placeNames(root); clearNames(root); } catch (e) { report('names: ' + e.message); }
@@ -355,14 +372,14 @@ function frame(time) {   // the drawing as it stands `time` seconds in; true onc
   return done;
 }
 
-let stepInfo = [];   // each step on the card: {layer, start, end, labels, figure}
+let stepInfo = [], stepSvgs = [];   // each step on the card: {layer, start, end, labels, figure}; and its SVG as sent
 function add(svg, animate, start, n, before) {   // one step's picture as a layer; its strokes start at `start` on the pen's clock
-  const layer = node('g', {}, out); drawn = 0;
+  const layer = node('g', {}, out); drawn = 0; repeated = 0; stepSvgs[n - 1] = svg;
   if (before) out.insertBefore(layer, before);
   const marks = labels.length, queued = timeline.length;
   let t = start;
-  try { t = build(svg, layer, animate, start); } catch (e) { report('step ' + n + ': ' + e.message); probe.replaceChildren(); }
-  if (!drawn) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
+  try { t = build(svg, layer, animate, start, false, n > 1 ? stepSvgs[n - 2] : null); } catch (e) { report('step ' + n + ': ' + e.message); probe.replaceChildren(); }
+  if (!drawn && !repeated) {   // nothing came out by hand: show the cleaned picture as it is rather than an empty card
     layer.replaceChildren(); const src = parse(svg);
     if (src) { clean(src); layer.append(...[...src.childNodes].map(n => document.importNode(n, true))); }
   }
@@ -616,7 +633,7 @@ window.sketch = {
     const next = animate && box === view && shown.length && keys.length === shown.length + 1 && shown.every((s, i) => s === keys[i]);
     if (next) { add(svgs[svgs.length - 1], true, Math.max(playhead, ends), svgs.length, pen); shown = keys; run(); return ends; }
     if (box === view && shown.length && keys.length === shown.length && out.childNodes.length) { focus([]); fix(svgs, keys); return ends; }
-    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null; stepInfo = []; lit = null;
+    cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); playhead = 0; ends = 0; labels = []; figure = null; stepInfo = []; stepSvgs = []; lit = null;
     view = box; out.setAttribute('viewBox', view); out.setAttribute('preserveAspectRatio', 'xMidYMid meet');
     svgs.forEach((svg, i) => add(svg, animate && i === svgs.length - 1, ends, i + 1));
     shown = keys;
@@ -626,7 +643,7 @@ window.sketch = {
     return ends;
   },
   seek(time) { cancelAnimationFrame(raf); raf = 0; playhead = time; return frame(time); },
-  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; stepInfo = []; lit = null; },
+  clear() { cancelAnimationFrame(raf); raf = 0; timeline = []; out.replaceChildren(); shown = []; playhead = ends = 0; labels = []; figure = null; stepInfo = []; stepSvgs = []; lit = null; },
   focus,   // focus(['Liver']): light up those parts for the sentence about them; focus([]) puts the card back
   names: () => labels.map(l => [l.x, l.y, l.w, l.h].map(v => Math.round(v))),   // for tests
   // Every word on the card: its text, its box and, for a name given a spot (data-at), that spot. In card units.

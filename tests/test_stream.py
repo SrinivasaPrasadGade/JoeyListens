@@ -162,6 +162,26 @@ class StreamTests(unittest.TestCase):
         self.assertEqual(joeylistens.run.handoff['title'], 'Research desks')
         self.assertFalse(any(line.startswith(('✓', '·')) for line in lines))
 
+    def test_agents_and_a_sketch_in_one_reply_speak_the_sketch_and_run_alongside(self):   # Dec 15: two agents and a silent blockchain sketch
+        Path(joeylistens.PREFS).write_text(json.dumps({'speak': True, 'draw': True}))
+        tags = ''.join('[agent ' + json.dumps({'title': t, 'brief': t + ' on the web'}) + ']\n' for t in ('Doomsday search', 'Solidity versions'))
+        svg = '<svg viewBox="0 0 600 380"><text x="30" y="50" font-size="34" fill="#f4f4f5">How a blockchain works</text>{}</svg>'
+        one = svg.format('<rect x="40" y="140" width="140" height="100" fill="#bfdbfe" stroke="#e5e7eb" stroke-width="2.5"/><text data-at="110,190">Block</text>')
+        text = (tags + f'[DRAW:sketch {one}] Drawing the first block. '
+                + '[DRAW:part Block] A block holds a batch of transactions.')
+        Path(self.root.name, 'draw-screens.json').write_text(json.dumps({'screens': {'1': {'frame': [0, 0, 1440, 900], 'pixels': [1280, 800], 'name': 'Built-in'}},
+                                                                        'target': {'pid': 1, 'windowID': '7', 'windowFrame': [0, 0, 1440, 900]}}))
+        ask = tempfile.mkdtemp(dir=self.root.name)
+        with patch.object(joeylistens, 'wait_commit', return_value=True), patch.object(joeylistens, 'persist_handoff'), \
+             patch.object(joeylistens, 'sketch_review_on', return_value=False):
+            reply, lines, _ = self.run_stream(message(text), text, {'JOEYLISTENS_ASK': self.root.name, 'JOEYLISTENS_SCREEN': 'Built-in'}, ask=ask)
+        self.assertFalse(any(line.startswith('⤴ ') for line in lines), 'the ask is not handed off: its sketch was done here')
+        self.assertEqual(sum(line.startswith('⤵ ') for line in lines), 2)
+        speech = ' '.join(line[2:] for line in lines if line.startswith('♬ '))
+        self.assertIn('Drawing the first block.', speech)
+        self.assertNotIn('[agent', speech + reply)
+        self.assertTrue(any(line.startswith('✎ ') for line in lines))
+
     def test_note_before_a_tool_never_shows_as_the_answer(self):
         rows = message('Checking the weather', ('t1', 'curl -s wttr.in')) + [result('t1')] + message(ANSWER)
         reply, lines, shown = self.run_stream(rows, ANSWER)

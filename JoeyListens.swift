@@ -3101,6 +3101,7 @@ final class ScreenDrawing {
     var manual = false   // a step change took ownership from narration and auto steps; text pages keep the same step
     var navigated: ((Bool) -> Void)?   // true on dismiss; false when navigation takes over narration
     var driven = false   // the answer's read-aloud shows each step as its sentence starts: no own voice or timed steps
+    var unlit = false   // the explanation's last lit part was said: the sketch is back to as drawn, nothing left traced in green
     var dismissedGuide: String?   // Plip Scene.dismiss: late marks from the dismissed scene stay gone
     var autoSteps: () -> Bool = { true }
     var inWalkthrough: (() -> Bool)?
@@ -3927,7 +3928,7 @@ final class ScreenDrawing {
             if let base = r.card, !sketches.isEmpty, view.display.intersects(Self.rect(base)) {
                 view.showSketch(sketches,animate:animate && shapes.contains { ["svg","svgcode"].contains($0.kind) },frame:Self.rect(base))
                 // the explanation's sentence lights the parts it names; a drawing step (or Back to one) shows the card as drawn
-                view.focusSketch(shapes.filter { $0.kind == "svgfocus" }.flatMap { ($0.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String]) ?? [] })
+                view.focusSketch(unlit ? [] : shapes.filter { $0.kind == "svgfocus" }.flatMap { ($0.text.flatMap { try? JSONSerialization.jsonObject(with: Data($0.utf8)) } as? [String]) ?? [] })
                 if shapes.contains(where: { ["svg","svgcode","svgfocus"].contains($0.kind) }) { marks = marks.union(Self.rect(base)) }
             } else { view.hideSketch() }
             let scenes = r.steps[...index].flatMap { $0.shapes.filter { $0.kind == "scene3d" }.compactMap(\.text) }
@@ -3946,7 +3947,7 @@ final class ScreenDrawing {
         focus = marks
         if let point = shapes.last(where: { $0.kind == "pointer" })?.at ?? shapes.last(where: { $0.kind == "move" })?.points?.last { previousPointer = CGPoint(x:point[0],y:point[1]) }
         let now = Date()
-        if !mathOnly { deadline = r.teaching ? .distantFuture : now.addingTimeInterval(step.timeout ?? 60); ready = now.addingTimeInterval(0.35); shownAt = now }
+        if !mathOnly { deadline = r.teaching ? .distantFuture : now.addingTimeInterval(step.timeout ?? 60); ready = now.addingTimeInterval(0.35); shownAt = now; unlit = false }
         if !mathOnly, let guide = r.guide { NSLog("Ask timing: step %d of %@ shown at %.3f", index, guide, now.timeIntervalSince1970) }   // beside log.jsonl's started and draw_step_secs
         let words = cardText(step.say,shapes)
         calloutAvoid = earlier + [boardFrame,hit,card].compactMap { $0 } + panels.flatMap { ($0.contentView as? DrawingView)?.hitBounds ?? [] }
@@ -4022,6 +4023,10 @@ final class ScreenDrawing {
         } else if !waiting, !manual, !driven, autoSteps(), index+1 < r.steps.count, voice?.isRunning != true {
             if voice != nil { textPage = 0; index += 1; showStep() }   // the step's narration finished
             else if Date() >= shownAt.addingTimeInterval(Self.readingTime(cardText(step.say,step.shapes))) { shownAt = Date(); advance() }
+        } else if !waiting, !manual, !unlit, index+1 == r.steps.count, autoSteps(), voice?.isRunning != true, step.shapes.contains(where: { $0.kind == "svgfocus" }),
+                  Date() >= shownAt.addingTimeInterval(Self.readingTime(cardText(step.say,step.shapes))) {
+            unlit = true   // its sentence is over (or its reading time, voice off): the last part lit goes back, as drawn
+            panels.forEach { ($0.contentView as? DrawingView)?.focusSketch([]) }
         }
     }
 }
