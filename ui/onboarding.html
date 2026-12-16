@@ -396,14 +396,14 @@
 
 <section class="page" id="ai">
   <h2 class="r" id="ai-h">Pick an AI</h2>
-  <p class="sub r">Use an AI plan you already have.</p>
+  <p class="sub r">Use an AI plan you already have, or a free model on this Mac.</p>
   <p class="note anytime r">You can change this anytime.</p>
   <div class="list r" role="radiogroup" aria-labelledby="ai-h">
     <button class="opt" role="radio" data-p="claude"><span class="dot"></span><div class="txt"><b>Claude</b><span>Your Claude Pro or Max plan.</span></div></button>
     <button class="opt" role="radio" data-p="codex"><span class="dot"></span><div class="txt"><b>Codex</b><span>Your ChatGPT plan.</span></div></button>
     <button class="opt" role="radio" data-p="devin"><span class="dot"></span><div class="txt"><b>Devin</b><span>Your Devin plan.</span></div></button>
     <button class="opt" role="radio" data-p="pi"><span class="dot"></span><div class="txt"><b>Pi</b><span>Your cloud or local models.</span></div></button>
-    <button class="opt" role="radio" data-p="server"><span class="dot"></span><div class="txt"><b>Custom server</b><span>Ollama, LM Studio or your own API.</span></div></button>
+    <button class="opt" role="radio" data-p="server"><span class="dot"></span><div class="txt"><b>Custom server</b><span>Free: Ollama or LM Studio on this Mac, or your own API.</span></div></button>
   </div>
   <div class="chips" id="local-offer" hidden><span id="local-running"></span><button class="chip" id="local-use"></button></div>
   <div id="srv" hidden>
@@ -425,6 +425,7 @@
   <h2 class="r">Set up Mac access</h2>
   <p class="sub r">Allow JoeyListens to hear you, see your screen and control your Mac.</p>
   <div class="list r" id="list"></div>
+  <div class="list r" id="opt" hidden></div>
   <div class="note r" id="perms-note">Still says Allow after you switched it on? Click Allow again.</div>
   <div id="perms-done" class="r">Mac access is ready.</div>
 </section>
@@ -696,6 +697,14 @@
       <button class="allow" data-id="${id}">Allow</button>
       <svg class="check" viewBox="0 0 22 22"><circle cx="11" cy="11" r="11"/><path d="M6.5 11.3l3 3 6-6.3"/></svg>
     </div>`).join('');
+  // Optional, after the rest: Chrome page reading. Not part of "Mac access is ready", so skipping it changes nothing else.
+  $('opt').innerHTML = `
+    <div class="row" id="p-chrome">
+      <div class="ic" style="background:rgb(var(--blue-rgb))"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><path d="M12 8.5h8.5M9 13.8L4.8 6.5M15 13.8l-4.2 7.3"/></svg></div>
+      <div class="txt"><b>Chrome pages (optional)</b><span>Lets Joey read and fill in web pages in Chrome.</span></div>
+      <button class="allow" data-id="chrome">Turn On</button>
+      <svg class="check" viewBox="0 0 22 22"><circle cx="11" cy="11" r="11"/><path d="M6.5 11.3l3 3 6-6.3"/></svg>
+    </div>`;
   const grant = (b, id) => {
     const was = b.textContent; b.classList.add('wait'); b.textContent = 'Waiting';
     setTimeout(() => { if (b.classList.contains('wait')) { b.classList.remove('wait'); b.textContent = was; } }, 12000);   // gave up in System Settings
@@ -857,7 +866,7 @@
       row.classList.toggle('ok', planOK);
       row.querySelector('.txt b').textContent = NAMES[provider] || NAMES.claude;
       row.querySelector('.txt span').textContent = c.text;
-      row.querySelector('.allow').textContent = { install: 'Install', login: 'Sign In', upgrade: 'Upgrade' }[c.need] || 'Allow';
+      row.querySelector('.allow').textContent = { install: 'Install', tools: 'Install', login: 'Sign In', upgrade: 'Upgrade' }[c.need] || 'Allow';
       if (last) ob.set(last); else paint();
       autoAhead('ai', 1600);
     },
@@ -904,6 +913,7 @@
     set(s) {
       last = s; s = { ...s, claude: planOK };
       for (const [id] of P) $('p-' + id).classList.toggle('ok', !!s[id]);
+      $('opt').hidden = !s.hasChrome; $('p-chrome').classList.toggle('ok', !!s.chrome);
       paintDone(s); paint();
       autoAhead('perms', 1300);
     },

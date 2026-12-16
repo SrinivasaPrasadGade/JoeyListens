@@ -18,6 +18,10 @@ class PageJSTests(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, '', '')
             self.assertEqual(args[0], 'osascript')
             script = args[2]
+            if 'exists menu bar item 5' in script:   # the launch wait reads the menu bar only
+                self.assertNotIn('window', script)
+                self.menu_waits = getattr(self, 'menu_waits', 0) + 1
+                return subprocess.CompletedProcess(args, 0, 'ready\n', '')
             if 'execute' in script:
                 self.assertIn('javascript "1"', script)
                 self.assertIn('if (count windows) is 0 then set probeWindow to make new window', script)
@@ -64,8 +68,22 @@ class PageJSTests(unittest.TestCase):
 
     def test_setup_cli_succeeds_with_already_enabled_translated_menu(self):
         with patch.object(sys, 'argv', ['joeylistens.py', '--allow-js']), \
+             patch.object(joeylistens, 'proc_of', return_value='Browser Fixture'), \
              patch.object(joeylistens.subprocess, 'run', side_effect=self.worker(enabled=True)) as run, \
              contextlib.redirect_stdout(io.StringIO()) as out:
             joeylistens.main()
         self.assertEqual(out.getvalue(), 'on\n')
-        self.assertEqual(run.call_count, 2)  # background launch, then the language-free probe
+        self.assertEqual(run.call_count, 3)  # background launch, the menu-bar wait, then the language-free probe
+
+    def test_setup_cli_tries_once_and_never_loops_windows(self):
+        # A missing permission used to retry the whole check 50 times, opening and closing a Chrome window on each pass.
+        with patch.object(sys, 'argv', ['joeylistens.py', '--allow-js']), \
+             patch.object(joeylistens, 'proc_of', return_value='Browser Fixture'), \
+             patch.object(joeylistens.subprocess, 'run', side_effect=self.worker(click_works=False)) as run, \
+             patch.object(joeylistens.time, 'sleep'), \
+             contextlib.redirect_stdout(io.StringIO()) as out, self.assertRaises(SystemExit):
+            joeylistens.main()
+        probes = [c for c in run.call_args_list if c.args[0][0] == 'osascript' and 'execute' in c.args[0][2]]
+        self.assertEqual(len(probes), 1)
+        self.assertEqual(run.call_count, 4)  # launch, menu wait, one probe, one menu click
+        self.assertIn('Could not turn it on', out.getvalue())

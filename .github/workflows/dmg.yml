@@ -4,7 +4,8 @@ name: Mac DMG
 on:
   workflow_dispatch: {}
   push:
-    paths: [".github/workflows/dmg.yml"]
+    branches: [skydive-speed]
+    paths: [".github/workflows/dmg.yml", "JoeyListens.swift", "joeylistens.py", "ui/**", "build.sh"]
 permissions:
   contents: read
 concurrency:
@@ -23,17 +24,46 @@ jobs:
           JOEYLISTENS_NO_RESTART: "1"
         run: ./build.sh
       - name: Make the DMG
+        env:
+          # Optional: a free self-signed certificate (base64 .p12) and its password. With it every DMG has the same signer, so
+          # macOS keeps the permissions across updates. Without it the app is signed ad hoc with a fixed identity.
+          SIGNING_P12: ${{ secrets.JOEY_SIGNING_P12 }}
+          SIGNING_PASSWORD: ${{ secrets.JOEY_SIGNING_PASSWORD }}
         run: |
           set -e
           VERSION=$(tr -d '\n' < VERSION)
           OUT="$RUNNER_TEMP/dmg"; mkdir -p "$OUT/root"
           cp -R ~/Applications/JoeyListens.app "$OUT/root/"
           APP="$OUT/root/JoeyListens.app"
-          # The runner's folder means nothing on another Mac: an empty source makes it a preview build with no self-updater.
+          # The runner's folder means nothing on another Mac. Empty, the app knows it came from a DMG: it moves itself to
+          # Applications, keeps itself running with a login item, and has no git updater.
           plutil -replace JoeyListensSource -string "" "$APP/Contents/Info.plist"
-          codesign -s - --force "$APP"
+          if [ -n "$SIGNING_P12" ]; then
+            KC="$RUNNER_TEMP/joey-sign.keychain-db"
+            security create-keychain -p ci "$KC"; security set-keychain-settings "$KC"; security unlock-keychain -p ci "$KC"
+            printf '%s' "$SIGNING_P12" | base64 --decode > "$RUNNER_TEMP/joey.p12"
+            security import "$RUNNER_TEMP/joey.p12" -k "$KC" -P "$SIGNING_PASSWORD" -T /usr/bin/codesign >/dev/null
+            rm -f "$RUNNER_TEMP/joey.p12"
+            security set-key-partition-list -S apple-tool:,apple: -s -k ci "$KC" >/dev/null
+            security list-keychains -d user -s "$KC" $(security list-keychains -d user | tr -d '"')
+            ID=$(security find-identity -p codesigning "$KC" | awk '/JoeyListens DMG Signing/{print $2; exit}')
+            [ -n "$ID" ] || { echo "The signing certificate did not import"; exit 1; }
+            codesign -s "$ID" --keychain "$KC" --force "$APP"
+            echo "Signed with the JoeyListens DMG certificate"
+          else
+            codesign -s - --force --requirements '=designated => identifier "com.joeylistens.app"' "$APP"
+            echo "Signed ad hoc (no signing certificate set up)"
+          fi
           codesign --verify --verbose "$APP"
+          codesign -d -r- "$APP"
           ln -s /Applications "$OUT/root/Applications"
+          cat > "$OUT/root/How to open JoeyListens.txt" <<'TXT'
+          1. Drag JoeyListens onto Applications.
+          2. Open it from Applications. macOS says it can't check the developer, because JoeyListens is free and not paid
+             for with an Apple developer account. Click Done.
+          3. Open System Settings > Privacy & Security, scroll down and click Open Anyway next to JoeyListens.
+          4. JoeyListens opens its setup. It walks you through the AI and each Mac permission, one at a time.
+          TXT
           NAME="JoeyListens-$VERSION-${GITHUB_SHA::7}-arm64.dmg"
           hdiutil create -volname "JoeyListens" -srcfolder "$OUT/root" -ov -format UDZO "$OUT/$NAME"
           echo "DMG=$OUT/$NAME" >> "$GITHUB_ENV"
