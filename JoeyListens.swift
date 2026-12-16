@@ -1762,7 +1762,7 @@ final class SpeechInputs: @unchecked Sendable {
 // joeylistens.py with whatever python3 this Mac has (Homebrew's first, else Apple's); its sh header runs it from cached bytecode.
 func py(_ args: [String], _ extra: [String: String] = [:]) -> Process {
     let p = Process()
-    p.executableURL = URL(fileURLWithPath: "/bin/sh")
+    p.executableURL = URL(fileURLWithPath: Install.hasTools ? "/bin/sh" : "/usr/bin/false")   // no python3 yet: setup offers Apple's tools instead of macOS's box popping up per call
     p.arguments = [dir + "/joeylistens.py"] + args
     var env = ProcessInfo.processInfo.environment
     env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + (env["PATH"] ?? "/usr/bin:/bin")
@@ -9747,12 +9747,17 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         ["mic": AVCaptureDevice.authorizationStatus(for: .audio) == .authorized, "speech": SFSpeechRecognizer.authorizationStatus() == .authorized,
          "ax": AXIsProcessTrusted(), "input": CGPreflightListenEventAccess(), "screen": CGPreflightScreenCaptureAccess(), "auto": Apps.statuses(["com.apple.systemevents"])["com.apple.systemevents"] == "allowed",
          "calendar": EKEventStore.authorizationStatus(for: .event) == .fullAccess, "tools": Prefs.bool("agentUserTools"),
+         "hasChrome": NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") != nil,   // setup's optional Chrome row shows only then
          "chrome": Prefs.bool("pageJS") || NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") == nil]   // no Chrome: nothing to turn on   // a live check fails while System Events is quit, so fall back to what was granted
     }
 
     // Claude Code installed, signed in, on a paid plan? (joeylistens.py --check)
     static func plan(_ done: @escaping ([String: Any]) -> Void) {
         DispatchQueue.global().async {
+            guard Install.hasTools else {   // a fresh Mac: Apple's free tools bring python3, which the helper runs on
+                let client = !Prefs.str("apiBase").isEmpty ? "server" : Prefs.str("client").isEmpty ? "claude" : Prefs.str("client")
+                return DispatchQueue.main.async { done(["ok": false, "need": "tools", "client": client, "text": "First, Apple’s free command line tools. Click Install and follow Apple’s window."]) }
+            }
             let p = py(["--check"]), out = Pipe(); p.standardOutput = out
             try? p.run(); p.waitUntilExit()
             let j = (try? JSONSerialization.jsonObject(with: out.fileHandleForReading.readDataToEndOfFile())) as? [String: Any]
@@ -9782,6 +9787,7 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
             let need = c["need"] as? String ?? ""
             let devin = (c["client"] as? String) == "devin", pi = (c["client"] as? String) == "pi", codex = (c["client"] as? String) == "codex", server = (c["client"] as? String) == "server"
             if need.isEmpty, c["ok"] as? Bool == false { JoeyListens.settings.open(); return }
+            if need == "tools" { Install.run("/usr/bin/xcode-select", ["--install"]); self?.signingIn = .now; return }   // Apple's own installer window; the row turns green when it finishes
             if need == "upgrade" { NSWorkspace.shared.open(URL(string: "https://claude.ai/upgrade")!); return }
             var cmd = need == "install"
                 ? devin ? "curl -fsSL https://cli.devin.ai/install.sh | bash && devin auth login"
@@ -9812,6 +9818,7 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         help(p, point: label)
         Onboarding.pointSwitch(label, under: label == Onboarding.name ? nil : Onboarding.name) { [weak self] in self?.permissionHelp.listed() }
     }
+    var chromeBusy = false   // a Chrome page-reading try is running
     var prompted = Set<String>()   // panes macOS's own prompt added JoeyListens to in this run (off, waiting for its switch)
     // Accessibility and Screen Recording always offer the icon to drag (his rule, Nov 18): the list may not show JoeyListens yet.
     func help(_ p: String, point label: String = Onboarding.name) {
@@ -10102,12 +10109,26 @@ final class Onboarding: NSObject, WKScriptMessageHandler, NSWindowDelegate {
         case "auto":
             JoeyListens.settings.open(tab: "apps")
         case "chrome":   // verifies page scripting, enabling it after this OK if needed
-            DispatchQueue.global().async {
-                let p = py(["--allow-js"]); try? p.run(); p.waitUntilExit()
-                if p.terminationStatus == 0 { DispatchQueue.main.async { Prefs.set("pageJS", true) } }
-                else if let app = [("com.google.Chrome", "Google Chrome"), ("com.apple.systemevents", "System Events")]
-                    .first(where: { Apps.check($0.0, ask: false) == OSStatus(errAEEventNotPermitted) })?.1 {   // a refused Automation prompt left the row on Allow with no reason: show that switch
-                    DispatchQueue.main.async { self.settings("Automation", point: app) }
+            // One try per click. macOS's "control Chrome?" box is answered first: while it waited, every probe timed out, and the
+            // old retry loop opened and closed a Chrome window each time. Repeat clicks while it runs are ignored.
+            guard !chromeBusy, let chrome = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else { note(chromeBusy ? "already turning on" : "no Chrome"); return }
+            chromeBusy = true; note("turning on page reading")
+            let cfg = NSWorkspace.OpenConfiguration(); cfg.activates = false
+            NSWorkspace.shared.openApplication(at: chrome, configuration: cfg) { _, _ in
+                for _ in 0..<80 where NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").isEmpty { Thread.sleep(forTimeInterval: 0.1) }
+                let apps = [("com.apple.systemevents", "System Events"), ("com.google.Chrome", "Google Chrome")]
+                // Refused before: macOS shows no box again, so show that switch instead of asking.
+                let refused = apps.first(where: { Apps.check($0.0, ask: false) == OSStatus(errAEEventNotPermitted) })?.1
+                let missing = refused ?? apps.first { Apps.check($0.0, ask: true) != noErr }?.1
+                var ok = false
+                if missing == nil, AXIsProcessTrusted() { let p = py(["--allow-js"]); try? p.run(); p.waitUntilExit(); ok = p.terminationStatus == 0 }
+                DispatchQueue.main.async {
+                    self.chromeBusy = false
+                    if ok { Prefs.set("pageJS", true); NSLog("Setup: Chrome page reading on") }
+                    else if let app = missing { self.settings("Automation", point: app) }   // refused at macOS's box: show that one switch
+                    else if !AXIsProcessTrusted() { self.grant("ax") }   // the menu click goes through Accessibility
+                    else { NSLog("Setup: Chrome page reading could not be turned on") }
+                    done?(ok)
                 }
             }
         default: break
@@ -14268,6 +14289,130 @@ if CommandLine.arguments.count >= 3, ["--window-target","--target-app"].contains
     exit(0)
 }
 
+// A DMG copy has no build.sh behind it, so it sets itself up the way build.sh would. It lives in Applications, so macOS
+// remembers its permissions. launchd keeps it running, because macOS quits an app when one of its privacy switches flips;
+// without launchd the DMG copy stayed quit after every switch. And a new signature starts permissions clean, because an older
+// build's entries for the same app clash with it. build.sh builds record their folder, Nix builds a store path: both skip this.
+enum Install {
+    static let label = "com.joeylistens.app"
+    static let agent = NSHomeDirectory() + "/Library/LaunchAgents/com.joeylistens.app.plist"
+    static var fromDMG: Bool { (Bundle.main.object(forInfoDictionaryKey: "JoeyListensSource") as? String) == "" && ProcessInfo.processInfo.environment["JOEYLISTENS_DIR"] == nil }
+    static var byLaunchd: Bool { ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == label }
+    // What macOS asks for first; without these, setup opens on Mac access again.
+    static var coreGranted: Bool { AVCaptureDevice.authorizationStatus(for: .audio) == .authorized && SFSpeechRecognizer.authorizationStatus() == .authorized && AXIsProcessTrusted() }
+
+    @discardableResult static func run(_ path: String, _ args: [String]) -> Int32 {
+        let p = Process(); p.executableURL = URL(fileURLWithPath: path); p.arguments = args
+        p.standardOutput = FileHandle.nullDevice; p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { return -1 }
+        p.waitUntilExit(); return p.terminationStatus
+    }
+
+    // The helper (joeylistens.py) needs python3: Apple's free command line tools, or Homebrew's. Without either, macOS's
+    // /usr/bin/python3 stand-in pops its install box for every helper call, so py() waits for this instead.
+    static var toolsChecked = Date.distantPast, toolsFound = false
+    static var hasTools: Bool {
+        if toolsFound || Date().timeIntervalSince(toolsChecked) < 5 { return toolsFound }
+        toolsChecked = Date()
+        toolsFound = ["/opt/homebrew/bin/python3", "/usr/local/bin/python3"].contains { FileManager.default.isExecutableFile(atPath: $0) }
+            || run("/usr/bin/xcode-select", ["-p"]) == 0
+        return toolsFound
+    }
+
+    static func prepare() {
+        guard fromDMG else { return }
+        moveToApplications()   // may open the copy in Applications and quit
+        cleanPermissionsIfNewSignature()
+        keepAliveByLaunchd()   // opened by hand: may hand over to launchd and quit
+    }
+
+    // Run from the disk image, Downloads or macOS's read-only quarantine copy, permissions would belong to a path that goes away.
+    static func moveToApplications() {
+        let here = Bundle.main.bundlePath, fm = FileManager.default
+        guard here.hasPrefix("/Volumes/") || here.contains("/AppTranslocation/") || here.contains("/Downloads/") else { return }
+        let home = NSHomeDirectory() + "/Applications/JoeyListens.app"
+        let dest = fm.isWritableFile(atPath: "/Applications") ? "/Applications/JoeyListens.app" : home
+        let older = [dest, home].filter { fm.fileExists(atPath: $0) }
+        NSApplication.shared.setActivationPolicy(.regular); NSApp.activate(ignoringOtherApps: true)
+        let a = NSAlert()
+        a.messageText = "Move JoeyListens to Applications?"
+        a.informativeText = "macOS remembers its permissions only there, and it can start when you log in." + (older.isEmpty ? "" : " The older JoeyListens there goes to the Trash.")
+        a.addButton(withTitle: "Move to Applications"); a.addButton(withTitle: "Quit")
+        guard a.runModal() == .alertFirstButtonReturn else { exit(0) }
+        for old in older { try? fm.trashItem(at: URL(fileURLWithPath: old), resultingItemURL: nil) }
+        try? fm.createDirectory(atPath: (dest as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+        do { try fm.copyItem(atPath: here, toPath: dest) } catch {
+            let f = NSAlert(); f.messageText = "Could not move JoeyListens"; f.informativeText = "Drag it into Applications in Finder, then open it from there."; f.runModal(); exit(1)
+        }
+        run("/usr/bin/xattr", ["-dr", "com.apple.quarantine", dest])   // they already chose to open it; the copy shouldn't ask again
+        NSLog("Install: moved to %@", dest)
+        run("/usr/bin/open", ["-n", dest])   // the copy waits for this one's lock, which goes with it
+        exit(0)
+    }
+
+    // Who macOS thinks this is: the designated requirement it checks a privacy row against. With a certificate it names the
+    // certificate, so every build signed with it matches; ad hoc it is the code hash, unless the build names its identifier.
+    static func signer() -> String {
+        var code: SecCode?, st: SecStaticCode?, req: SecRequirement?, text: CFString?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code, SecCodeCopyStaticCode(code, [], &st) == errSecSuccess, let st,
+              SecCodeCopyDesignatedRequirement(st, [], &req) == errSecSuccess, let req,
+              SecRequirementCopyString(req, [], &text) == errSecSuccess, let text else { return "" }
+        return SHA256.hash(data: Data((text as String).utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    // macOS keeps one row per app in each privacy list, tied to the signature that asked. A row from an older build reads as
+    // on in System Settings but fails for this one, and flipping it quits the app. A new signer clears them once, so each
+    // switch asks fresh; the same signer (every later DMG) keeps them.
+    static let services = ["Accessibility", "ScreenCapture", "ListenEvent", "Microphone", "SpeechRecognition", "Calendar", "AppleEvents", "Camera"]
+    static func cleanPermissionsIfNewSignature() {
+        let now = signer(), d = UserDefaults.standard
+        guard !now.isEmpty, d.string(forKey: "signedBy") != now else { return }
+        let before = d.string(forKey: "signedBy")
+        d.set(now, forKey: "signedBy")
+        guard before != nil || d.object(forKey: "onboarded") != nil || d.object(forKey: "lastBuild") != nil else { return }   // never here before: nothing to clear
+        for s in services { run("/usr/bin/tccutil", ["reset", s, label]) }
+        for k in ["askedAX", "askedScreen", "askedInput"] { d.removeObject(forKey: k) }
+        d.set("perms", forKey: "setupPage")   // setup opens on Mac access; the AI and everything else stay as they were
+        NSLog("Install: new signer, permissions cleared for a fresh ask")
+    }
+
+    static func plist(_ exe: String) -> String {
+        let esc = { (s: String) in s.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;") }
+        return """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+        <plist version="1.0"><dict>
+        <key>Label</key><string>\(label)</string>
+        <key>ProgramArguments</key><array><string>\(esc(exe))</string></array>
+        <key>RunAtLoad</key><true/>
+        <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+        <key>ThrottleInterval</key><integer>2</integer>
+        <key>StandardErrorPath</key><string>\(esc(NSHomeDirectory()))/.config/joeylistens/app.err</string>
+        </dict></plist>
+
+        """
+    }
+
+    // Starts at login and comes straight back when macOS quits it for a permission (Quit from the menu stays quit).
+    static func keepAliveByLaunchd() {
+        guard let exe = Bundle.main.executablePath else { return }
+        let want = plist(exe), fm = FileManager.default
+        if (try? String(contentsOfFile: agent, encoding: .utf8)) != want {
+            try? fm.createDirectory(atPath: (agent as NSString).deletingLastPathComponent, withIntermediateDirectories: true)
+            try? fm.createDirectory(atPath: NSHomeDirectory() + "/.config/joeylistens", withIntermediateDirectories: true)
+            guard (try? want.write(toFile: agent, atomically: true, encoding: .utf8)) != nil else { return }
+            if !byLaunchd { run("/bin/launchctl", ["bootout", "gui/\(getuid())/\(label)"]) }   // an older build's job pointed somewhere else
+            NSLog("Install: login item points at %@", exe)
+        }
+        guard !byLaunchd else { return }
+        // Opened by hand: launchd starts the copy that stays (it waits for this one's lock), and this one steps aside.
+        // If launchd says no to both, this copy keeps running rather than leave nothing open.
+        if run("/bin/launchctl", ["bootstrap", "gui/\(getuid())", agent]) == 0 || run("/bin/launchctl", ["kickstart", "gui/\(getuid())/\(label)"]) == 0 {
+            NSLog("Install: handed over to launchd"); exit(0)
+        }
+    }
+}
+
 // One JoeyListens at a time: a lock the system drops when the process ends (opened by hand + started by launchd = two)
 if CommandLine.arguments.dropFirst() == ["--selftest"] {
     precondition(transcriptKey(" Open   Notes. ") == transcriptKey("open notes"))
@@ -14317,6 +14462,7 @@ var stderrInfo = stat()
 if isatty(2) == 0, fstat(2, &stderrInfo) == 0, stderrInfo.st_mode & S_IFMT == S_IFCHR {
     freopen((Prefs.path as NSString).deletingLastPathComponent + "/app.err", "a", stderr)
 }
+Install.prepare()
 MoveIn.once
 NSLog("Launch: pid %d, %@", getpid(), ProcessInfo.processInfo.environment["XPC_SERVICE_NAME"] == "com.joeylistens.app" ? "by launchd" : "outside launchd")
 
@@ -14387,6 +14533,7 @@ let agentsUI = AgentPanels()
 let routineWake = RoutineWake()
 let onboarding = Onboarding()
 if !UserDefaults.standard.bool(forKey: "onboarded") || UserDefaults.standard.string(forKey: "setupPage") != nil { DispatchQueue.main.async { onboarding.open() } }
+else if Install.fromDMG && !Install.coreGranted { UserDefaults.standard.set("perms", forKey: "setupPage"); DispatchQueue.main.async { onboarding.open() } }   // set up before, but Mac access went missing
 else { Onboarding.plan { c in if c["ok"] as? Bool != true { onboarding.open(automatic: true) } } }   // set up once, but Claude signed out since
 // An idea only while the user is at the Mac and nothing else wants them: no call, sharing, full-screen app, setup, or JoeyListens in use.
 let launched = Date()

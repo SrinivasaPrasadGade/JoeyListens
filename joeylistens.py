@@ -4611,6 +4611,12 @@ def web(cmd, n='', text='', app=None, fresh=False, want='', page=None):
         return f'Could not use the page: {e}\nUse the screen instead: {HANDS} see'   # e.g. a second, windowless Chrome took the AppleScript
 
 
+def menu_bar_ready(app):
+    """The browser's View menu exists: it has finished launching. Reads System Events only, never opens a window."""
+    return osa('on run argv\ntell application "System Events" to tell process (item 1 of argv)\n'
+               'if exists menu bar item 5 of menu bar 1 then return "ready"\nend tell\nend run', proc_of(app), timeout=2) == 'ready'
+
+
 def allow_page_js(app, ask=False):
     """Verify Chromium page scripting, enabling it after consent if needed."""
     if ask and not pref('pageJS', False) and not pref('fixSetup', False):
@@ -12595,9 +12601,12 @@ def main():
     if args[:1] == ['--allow-js']:   # Setup → Turn on: the user's click is the OK
         app = ' '.join(args[1:]) or 'Google Chrome'
         subprocess.run(['open', '-g', '-a', app])
+        # Wait for the browser's menu bar without touching its windows, then try once. Retrying the whole check opened and
+        # closed a probe window on every pass (a Chrome window flashing up to 50 times when a permission was missing).
         for _ in range(50):   # a launching browser has no menu bar yet, at most 5 s
-            if allow_page_js(app): return print('on')
+            if menu_bar_ready(app): break
             time.sleep(0.1)
+        if allow_page_js(app): return print('on')
         print(f'Could not turn it on. In {app}: View > Developer > Allow JavaScript from Apple Events.'); sys.exit(1)
     if args[:1] == ['--window']:
         rest = args[1:]; offset = 0
