@@ -5,8 +5,9 @@
 //                  | move (the running ask to Agents) | showHow {k} (point at a permission switch) | draw {d: next | back | clear}
 //                  | pin {title, text} (a note on the desktop) | hello {text} (said aloud once) | dragArm {path} (a file the pointer can drag out)
 //                  | meetingAsk ("What should I say?") | retryCancel}.
-// Full screen: while a video or game fills the notch's screen (S.fullScreen), the notch keeps to its rest unless it is listening, needs you,
-// speaking, dictating, or you are typing or pointing at it. The direction never has to think about it.
+// Full screen: while a video or game fills the notch's screen (S.fullScreen), the notch keeps its own extras (a meeting whisper, a helper,
+// the hello) at rest. Anything you started with the shortcut (listening, thinking, the answer) and anything that needs you still shows,
+// as does the notch while you type in it or point at it. The direction never has to think about it.
 (() => {
   const post = m => { try { window.webkit.messageHandlers.notch.postMessage(m); } catch (e) { /* not in JoeyListens */ } };
   const root = () => document.getElementById('root');
@@ -60,8 +61,8 @@
     document.body.classList.toggle('pill', !s.hasNotch);
     document.documentElement.dataset.text = s.textSize || 'a';   // the app's A / A+ / A++ (Settings) sizes the notch's words too
   }
-  const LOUD = ['listening', 'needsYou', 'speaking', 'dictating'];
-  const hushed = s => !!s.fullScreen && !LOUD.includes(s.mode) && !s.typing && !s.hover && !ui.dragging;
+  const IDLE = ['hidden', 'peek'];   // only the notch's own extras: an ask, its answer and a question for you always come up
+  const hushed = s => !!s.fullScreen && IDLE.includes(s.mode) && !s.typing && !s.hover && !ui.dragging;
   const REST = '<div data-island data-rest="1"></div>';
 
   // Redraw in place: nodes that stay the same kind are kept and only their words and attributes change, so the bubble does not

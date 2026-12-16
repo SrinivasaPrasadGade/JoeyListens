@@ -287,7 +287,7 @@ body.reduce .bub .stepin, body.reduce .bub .note { animation: none; }
       ui.intro = S.prefs.notchIntroSeen !== true && !ui.introAsked && !S.paused && !S.typing && !ui.dragging && !ui.attach;
       if (ui.intro && S.prefs.notchHello !== false) api.hello('Oh! Hello. I’m ' + S.name + '. I live in your notch. Hold ' + S.hotkey.replace(/⌃/g, 'control ').replace(/⌥/g, 'option ').replace(/⌘/g, 'command ').replace(/⇧/g, 'shift ') + ' and talk to me.');
       // A dropped file stays until its ×, esc or the question about it: clicking another app (closing a Finder window) keeps it.
-      if (S.mode === 'listening' && S.detail) ui.q = S.detail;
+      if (S.mode === 'listening' || (S.mode === 'thinking' && S.detail)) ui.q = S.detail || '';   // a new listen starts empty: never the last ask's words; words that land after the release still count
       if (S.mode === 'done' && S.detail && S.label !== 'Typed' && (!ui.last || ui.last.a !== S.detail)) ui.last = { q: ui.q, a: S.detail };
       if (!S.typing) ui.follow = false;
       if (!['hidden', 'peek'].includes(S.mode) || (!S.hover && !S.typing && ui.hist && now() - (ui.histAt || 0) > 15)) { ui.hist = null; ui.chat = null; }

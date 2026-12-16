@@ -5259,7 +5259,10 @@ final class NotchIsland: NSObject, WKScriptMessageHandler {
         let s = arg as? String
         switch call {
         case "listen": answered = false; buildStage = ""; if let m = s, m == "dict" { set(.dictating) } else { set(.listening) }
-        case "words", "heard": if [.listening, .dictating].contains(mode), let s { setDetail(s) }
+        case "words", "heard":   // a voice's last words can land after the release (Scribe, Whisper): they still belong to this ask
+            guard let s else { break }
+            if [.listening, .dictating].contains(mode) { setDetail(s) }
+            else if mode == .thinking, !app.dictating, !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { lastAsk = s; retryAsk = ""; setDetail(s) }
         case "level":   // the mic's loudness: the notch's bars move with your voice, drawn on the page itself (no redraw)
             if [.listening, .dictating].contains(mode), panel.isVisible, let v = (arg as? NSNumber)?.doubleValue { callJS(view.face, "notch.level", [v]) }
         case "think", "thinking":
