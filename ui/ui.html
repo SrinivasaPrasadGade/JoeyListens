@@ -1572,6 +1572,7 @@
       const done = (i, s, own) => {   // own: what the user typed instead of a choice ("=" marks it, so "2" stays text)
         if (d.classList.contains('gone')) return;
         post({ pick: own ? '=' + own : i < 0 ? '' : String(i) }); clockGo();
+        if (own && !(d.previousElementSibling?.classList.contains('reply'))) { const q = document.createElement('div'); q.className = 'q reply'; q.textContent = own; d.before(q); }   // typed instead of a choice: it shows as your turn, as a spoken answer does
         if ((own || i >= 0) && part('steps')) {
           const st = document.createElement('div'); st.className = 'step done'; st.innerHTML = '<span></span>';
           st.firstChild.textContent = own ? 'You said: ' + own : 'Picked ' + options[i].label; part('steps').append(st);

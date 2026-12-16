@@ -93,7 +93,7 @@ enum Whisper { struct Failed: Error { init(_ s: String) {} }; static func wav(_ 
 func names(_ q: [URLQueryItem]) -> [String] { q.map { $0.name + "=" + ($0.value ?? "") } }
 precondition(ElevenLabsScribe.languageMode() == "mixed" && ElevenLabsScribe.language() == nil)   // unset: Mixed
 var q = names(ElevenLabsScribe.query(older: false, keyterms: ["VNRVJIET", "Srinivas"]))
-precondition(q.contains("model_id=scribe_v3_live") && q.contains("multilang_mode=true") && !q.contains { $0.hasPrefix("language_code") })
+precondition(q.contains("model_id=scribe_v3_live") && q.contains("language_code=en") && q.contains("secondary_languages=te") && q.contains("secondary_languages=hi") && !q.contains("multilang_mode=true"))
 precondition(q.filter { $0.hasPrefix("keyterms=") } == ["keyterms=VNRVJIET", "keyterms=Srinivas"])
 q = names(ElevenLabsScribe.query(older: true, keyterms: ["VNRVJIET"]))
 precondition(q.contains("model_id=scribe_v2_realtime") && !q.contains("multilang_mode=true") && !q.contains { $0.hasPrefix("keyterms") })   // v2 takes neither

@@ -712,7 +712,9 @@ final class ElevenLabsScribe: @unchecked Sendable {
                  URLQueryItem(name: "commit_strategy", value: "manual")]
         switch languageMode() {
         case "en": q.append(URLQueryItem(name: "language_code", value: "en"))
-        case "mixed" where !older: q.append(URLQueryItem(name: "multilang_mode", value: "true"))   // v3 Live only
+        // Mixed: English first, Telugu and Hindi the only others it may pick. multilang_mode alone has no list, and English
+        // in an Indian accent came back as Tamil script; secondary_languages narrows detection to the languages named.
+        case "mixed": q += [URLQueryItem(name: "language_code", value: "en")] + ["te", "hi"].map { URLQueryItem(name: "secondary_languages", value: $0) }
         default: break   // detected
         }
         if !older { q += keyterms.map { URLQueryItem(name: "keyterms", value: $0) } }   // an array: the name once per term
