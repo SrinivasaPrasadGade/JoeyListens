@@ -1,0 +1,45 @@
+name: Mac DMG
+# Builds JoeyListens.app the same way build.sh does on a macOS 26 runner (Apple Silicon), then packs it into an
+# unsigned DMG you can download from the run's Artifacts. Run it from the Actions tab, or it runs when this file changes.
+on:
+  workflow_dispatch: {}
+  push:
+    paths: [".github/workflows/dmg.yml"]
+permissions:
+  contents: read
+concurrency:
+  group: dmg-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  dmg:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: sw_vers; uname -m; swiftc --version
+      - name: Build the app with build.sh (no restart, nothing left running)
+        env:
+          JOEYLISTENS_NO_RESTART: "1"
+        run: ./build.sh
+      - name: Make the DMG
+        run: |
+          set -e
+          VERSION=$(tr -d '\n' < VERSION)
+          OUT="$RUNNER_TEMP/dmg"; mkdir -p "$OUT/root"
+          cp -R ~/Applications/JoeyListens.app "$OUT/root/"
+          APP="$OUT/root/JoeyListens.app"
+          # The runner's folder means nothing on another Mac: an empty source makes it a preview build with no self-updater.
+          plutil -replace JoeyListensSource -string "" "$APP/Contents/Info.plist"
+          codesign -s - --force "$APP"
+          codesign --verify --verbose "$APP"
+          ln -s /Applications "$OUT/root/Applications"
+          NAME="JoeyListens-$VERSION-${GITHUB_SHA::7}-arm64.dmg"
+          hdiutil create -volname "JoeyListens" -srcfolder "$OUT/root" -ov -format UDZO "$OUT/$NAME"
+          echo "DMG=$OUT/$NAME" >> "$GITHUB_ENV"
+          ls -l "$OUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JoeyListens-dmg
+          path: ${{ env.DMG }}
+          retention-days: 30
