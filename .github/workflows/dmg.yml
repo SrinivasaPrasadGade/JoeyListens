@@ -1,13 +1,20 @@
 name: Mac DMG
 # Builds JoeyListens.app the same way build.sh does on a macOS 26 runner (Apple Silicon), then packs it into an
 # unsigned DMG you can download from the run's Artifacts. Run it from the Actions tab, or it runs when this file changes.
+# Run it with "attach" ticked and it also puts the DMG on the release named v<VERSION> (make that release first) as
+# JoeyListens-macOS-arm64.dmg: the name the website's Download button links to (releases/latest/download/...).
 on:
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      attach:
+        description: Attach the DMG to the release v<VERSION>
+        type: boolean
+        default: false
   push:
     branches: [skydive-speed]
     paths: [".github/workflows/dmg.yml", "JoeyListens.swift", "joeylistens.py", "ui/**", "build.sh"]
 permissions:
-  contents: read
+  contents: write   # only the attach step uses it
 concurrency:
   group: dmg-${{ github.ref }}
   cancel-in-progress: true
@@ -61,7 +68,8 @@ jobs:
           1. Drag JoeyListens onto Applications.
           2. Open it from Applications. macOS says it can't check the developer, because JoeyListens is free and not paid
              for with an Apple developer account. Click Done.
-          3. Open System Settings > Privacy & Security, scroll down and click Open Anyway next to JoeyListens.
+          3. Open System Settings > Privacy & Security, scroll down and click Open Anyway next to JoeyListens
+             (it shows for about an hour after step 2). Enter your Mac password, then click Open Anyway once more.
           4. JoeyListens opens its setup. It walks you through the AI and each Mac permission, one at a time.
           TXT
           NAME="JoeyListens-$VERSION-${GITHUB_SHA::7}-arm64.dmg"
@@ -73,3 +81,13 @@ jobs:
           name: JoeyListens-dmg
           path: ${{ env.DMG }}
           retention-days: 30
+      - name: Attach the DMG to the release (only when asked)
+        if: github.event_name == 'workflow_dispatch' && inputs.attach
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -e
+          TAG="v$(tr -d '\n' < VERSION)"
+          cp "$DMG" "$RUNNER_TEMP/JoeyListens-macOS-arm64.dmg"
+          cd "$RUNNER_TEMP"; shasum -a 256 JoeyListens-macOS-arm64.dmg > JoeyListens-macOS-arm64.dmg.sha256
+          gh release upload "$TAG" JoeyListens-macOS-arm64.dmg JoeyListens-macOS-arm64.dmg.sha256 --clobber --repo "$GITHUB_REPOSITORY"
