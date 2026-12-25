@@ -91,6 +91,11 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('How to open JoeyListens.txt', run)
         self.assertIn('Open Anyway', run)
         self.assertIn('permissions:\n  contents: read\n', run)
+        # Only the separate attach job may write (to the release), and only when run by hand with attach ticked.
+        attach = run[run.index('\n  attach:\n'):]
+        self.assertIn("if: github.event_name == 'workflow_dispatch' && inputs.attach", attach)
+        self.assertIn('contents: write', attach)
+        self.assertNotIn('contents: write', run[:run.index('\n  attach:\n')])
 
 
 if __name__ == '__main__':

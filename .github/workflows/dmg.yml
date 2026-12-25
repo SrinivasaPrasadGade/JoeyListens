@@ -14,7 +14,7 @@ on:
     branches: [skydive-speed]
     paths: [".github/workflows/dmg.yml", "JoeyListens.swift", "joeylistens.py", "ui/**", "build.sh"]
 permissions:
-  contents: write   # only the attach step uses it
+  contents: read
 concurrency:
   group: dmg-${{ github.ref }}
   cancel-in-progress: true
@@ -81,13 +81,25 @@ jobs:
           name: JoeyListens-dmg
           path: ${{ env.DMG }}
           retention-days: 30
-      - name: Attach the DMG to the release (only when asked)
-        if: github.event_name == 'workflow_dispatch' && inputs.attach
+  attach:
+    # A separate job, so only this small step can write to the repo (the release), never the build.
+    needs: dmg
+    if: github.event_name == 'workflow_dispatch' && inputs.attach
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: JoeyListens-dmg
+          path: dmg
+      - name: Put the DMG on the release v<VERSION>
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -e
           TAG="v$(tr -d '\n' < VERSION)"
-          cp "$DMG" "$RUNNER_TEMP/JoeyListens-macOS-arm64.dmg"
-          cd "$RUNNER_TEMP"; shasum -a 256 JoeyListens-macOS-arm64.dmg > JoeyListens-macOS-arm64.dmg.sha256
+          cp dmg/*.dmg JoeyListens-macOS-arm64.dmg
+          sha256sum JoeyListens-macOS-arm64.dmg > JoeyListens-macOS-arm64.dmg.sha256
           gh release upload "$TAG" JoeyListens-macOS-arm64.dmg JoeyListens-macOS-arm64.dmg.sha256 --clobber --repo "$GITHUB_REPOSITORY"
