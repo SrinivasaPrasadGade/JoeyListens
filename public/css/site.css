@@ -416,12 +416,15 @@ h1 { font-size: clamp(58px, 9.4vw, 152px); line-height: .86; letter-spacing: -1p
 .void .req { color: #999; }
 .howto { width: min(720px, 100%); margin-top: 46px; text-align: left; }
 .howto .tb span { font-size: 18px; }
-.howto .wb { padding: 20px 22px 22px; font-size: 22px; line-height: 1.2; }
+.howto .wb { padding: 20px 22px 22px; font-size: 22px; line-height: 1.3; }
 .howto-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 14px; }
-.howto-steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
-.howto-steps li::before { content: counter(step); display: flex; align-items: center; justify-content: center; width: 30px; height: 30px;
-  background: var(--ink); color: var(--paper); font-size: 22px; line-height: 1; }
-.howto kbd { min-width: 0; font-size: 19px; padding: 0 8px 2px; background: var(--paper); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.howto-steps li { counter-increment: step; position: relative; padding-left: 44px; min-height: 30px; }
+.howto-steps li::before { content: counter(step); position: absolute; left: 0; top: 0; display: flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; background: var(--ink); color: var(--paper); font-size: 22px; line-height: 1; }
+.howto-steps li b { display: block; margin-bottom: 2px; }
+/* the macOS button names, drawn as small inline buttons inside the sentence */
+.howto kbd { display: inline-block; min-width: 0; padding: 0 6px 1px; margin: 0 1px; font-size: 19px; line-height: 1.15; vertical-align: baseline;
+  white-space: nowrap; border: 1px solid var(--ink); border-radius: 4px; background: var(--paper); color: var(--ink); box-shadow: 1px 2px 0 var(--ink); }
 .howto .why { margin-top: 18px; padding-top: 14px; border-top: 1px dashed currentColor; color: var(--quiet); font-size: 20px; }
 .fallback { margin-top: 14px; font-size: 20px; }
 .fallback summary { cursor: pointer; display: inline-block; text-decoration: underline; text-underline-offset: 3px; }
@@ -432,6 +435,7 @@ h1 { font-size: clamp(58px, 9.4vw, 152px); line-height: .86; letter-spacing: -1p
 .cmd { margin-top: 10px; display: flex; align-items: stretch; gap: 8px; }
 .cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; background: var(--ink); color: var(--paper); padding: 6px 10px; font: inherit; font-size: 18px; }
 .cmd .key { flex: none; }
+@media (max-width: 560px) { .howto { margin-top: 36px; } .howto .wb { padding: 16px 14px 18px; font-size: 20px; } .howto-steps li { padding-left: 40px; } .cmd { flex-wrap: wrap; } .cmd code { flex-basis: 100%; font-size: 16px; } }
 .fine { margin-top: 18px; color: #999; font-size: 20px; }
 
 .foot { background: var(--paper); color: var(--ink); border-top: 1px solid var(--ink); }
