@@ -114,7 +114,7 @@
   };
 
   /* ---------- reveals ---------- */
-  const groups = ['.tiles .tile', '.runs .run', '.ticks li', '#learns .lede', '#everything .eyebrow', '#safe .eyebrow', '.askdemo', '.join', '#waitlist .lede', '.fine', '#replay', '.train-head', '#notch .copy', '.laptop', '#circle .copy', '.photo', '#draw .copy', '.board', '#learns .eyebrow'];
+  const groups = ['.tiles .tile', '.runs .run', '.ticks li', '#learns .lede', '#everything .eyebrow', '#safe .eyebrow', '.askdemo', '.dl', '#download .lede', '.fine', '.howto', '#replay', '.train-head', '#notch .copy', '.laptop', '#circle .copy', '.photo', '#draw .copy', '.board', '#learns .eyebrow'];
   groups.forEach(sel => $$(sel).forEach((el, i) => { el.setAttribute('data-reveal', ''); el.style.setProperty('--i', i % 8); }));
   const io = new IntersectionObserver(entries => entries.forEach(e => {
     if (!e.isIntersecting) return;
@@ -278,8 +278,8 @@
     this.face = p > .96 ? 'happy' : 'down';
   } };
 
-  /* ---------- scene: waitlist arrival ---------- */
-  const arriveLoco = $('.arrive .loco'), waitSec = $('#waitlist');
+  /* ---------- scene: arrival at the download stop ---------- */
+  const arriveLoco = $('.arrive .loco'), waitSec = $('#download');
   scenes.arrive = { el: waitSec, always: true, update() {
     if (reduce) return;
     const r = waitSec.getBoundingClientRect(), q = clamp((vh - r.top) / (vh * .75));
@@ -359,8 +359,8 @@
     const y = id === 'hero' ? 0 : pageTop(target);
     if (lenis) lenis.scrollTo(y, { duration: Math.min(2.4, .8 + Math.abs(y - scrollY) / 4000), easing: t => 1 - Math.pow(1 - t, 4) });
     else window.scrollTo({ top: y, behavior: reduce ? 'auto' : 'smooth' });
-    const focusEl = id === 'waitlist' ? $('#email') : target;
-    if (focusEl !== $('#email')) focusEl.setAttribute('tabindex', '-1');
+    const focusEl = id === 'download' ? $('#dl') : target;
+    if (focusEl !== $('#dl')) focusEl.setAttribute('tabindex', '-1');
     setTimeout(() => focusEl.focus({ preventScroll: true }), reduce ? 0 : 900);
     history.replaceState(null, '', '#' + id);
   });
@@ -413,35 +413,19 @@
   $('#send').addEventListener('click', () => answerAsk(true));
   $('#dont').addEventListener('click', () => answerAsk(false));
 
-  /* ---------- the waitlist ---------- */
-  const form = $('#join'), email = $('#email'), status = $('#join-status');
-  const say = (msg, ok) => { status.textContent = msg; status.classList.toggle('ok', !!ok); };
-  email.addEventListener('input', () => flash(['down', 'down'], 600));
-  form.addEventListener('submit', async e => {
-    e.preventDefault();
-    if (form.elements.website.value) return;                                   // a bot filled the hidden field
-    const v = email.value.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v)) { say('That email looks off. Try again?'); flash('x', 1400); email.focus(); return; }
-    const endpoint = form.dataset.endpoint || '';
-    const soon = () => { say('The waitlist opens very soon. Please check back shortly.'); flash('brow', 1600); };
-    if (!endpoint) { soon(); return; }
-    const btn = form.querySelector('button'); btn.disabled = true; say('Sending…');
-    const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 12000);
-    try {
-      // Works with the site's own /api/waitlist, or any form service that takes a JSON POST (Formspree, Basin and the like).
-      const res = await fetch(endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ email: v }), signal: stop.signal });
-      let data = {}; try { data = await res.json(); } catch (e) {}
-      if (res.ok && data.status === 'already') { say('You\'re already on the list. One email when it\'s ready.', true); flash('happy', 2000); form.reset(); }
-      else if (res.ok) { say('You\'re on the list. See you at the station.', true); flash('happy', 2600); form.reset(); }
-      else if (res.status === 400 || res.status === 422) { say('That email looks off. Try again?'); flash('x', 1400); email.focus(); }
-      else if (res.status === 404 || res.status === 503) soon();
-      else if (res.status === 429) { say('Lots of people at the station right now. Try again in a minute.'); flash('brow', 1600); }
-      else throw new Error(res.status);
-    } catch (err) {
-      say(navigator.onLine === false ? 'You seem to be offline. Try again once you\'re back.' : 'That didn\'t go through. Please try again in a moment.');
-      flash('x', 1600);
+  /* ---------- download ---------- */
+  $('#dl').addEventListener('click', () => flash('happy', 2600));
+  const copyBtn = $('#copy-cmd');
+  copyBtn.addEventListener('click', async () => {
+    const text = $('#xattr-cmd').textContent;
+    let ok = false;
+    try { await navigator.clipboard.writeText(text); ok = true; }
+    catch (e) {   // older browsers: select the line so a ⌘C copies it
+      const r = document.createRange(); r.selectNodeContents($('#xattr-cmd'));
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
     }
-    finally { clearTimeout(timer); btn.disabled = false; }
+    copyBtn.textContent = ok ? 'Copied' : 'Press ⌘C';
+    clearTimeout(copyBtn.t); copyBtn.t = setTimeout(() => { copyBtn.textContent = 'Copy'; }, 1800);
   });
 
   /* ---------- boot ---------- */

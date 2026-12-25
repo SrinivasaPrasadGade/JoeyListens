@@ -410,14 +410,28 @@ h1 { font-size: clamp(58px, 9.4vw, 152px); line-height: .86; letter-spacing: -1p
 .loco.small .wheel.big { width: 36px; height: 36px; }
 .platform { position: absolute; left: 0; right: 0; bottom: 10px; border-top: 3px solid var(--paper); }
 .platform::after { content: ''; position: absolute; left: 0; right: 0; top: 3px; height: 8px; background: repeating-linear-gradient(90deg, var(--paper) 0 6px, transparent 6px 22px); }
-.join { display: flex; gap: 14px; width: min(680px, 100%); flex-wrap: wrap; justify-content: center; }
-.field { display: flex; align-items: center; gap: 8px; border: 1px solid currentColor; padding: 4px 12px; min-height: 48px; flex: 1 1 300px; }
-.field .pr { color: #999; font-size: 26px; }
-.field input { flex: 1; min-width: 0; font: inherit; font-size: 26px; color: inherit; background: transparent; border: 0; outline: none; caret-color: currentColor; }
-.field input::placeholder { color: #777; }
-.field:focus-within { box-shadow: 4px 4px 0 var(--quiet); outline: 2px solid currentColor; outline-offset: 3px; }
-.status { min-height: 1.3em; margin-top: 20px; font-size: 24px; }
-.status.ok { background: var(--paper); color: var(--ink); padding: 2px 12px 4px; }
+.field { display: flex; align-items: center; gap: 8px; border: 1px solid currentColor; padding: 4px 12px; min-height: 48px; flex: 1 1 300px; }   /* the ask demo's typing line */
+.dl { margin-top: 2px; }
+.req { margin-top: 18px; color: var(--quiet); font-size: 20px; }
+.void .req { color: #999; }
+.howto { width: min(720px, 100%); margin-top: 46px; text-align: left; }
+.howto .tb span { font-size: 18px; }
+.howto .wb { padding: 20px 22px 22px; font-size: 22px; line-height: 1.2; }
+.howto-steps { list-style: none; margin: 0; padding: 0; counter-reset: step; display: grid; gap: 14px; }
+.howto-steps li { counter-increment: step; display: grid; grid-template-columns: 34px 1fr; gap: 12px; align-items: start; }
+.howto-steps li::before { content: counter(step); display: flex; align-items: center; justify-content: center; width: 30px; height: 30px;
+  background: var(--ink); color: var(--paper); font-size: 22px; line-height: 1; }
+.howto kbd { min-width: 0; font-size: 19px; padding: 0 8px 2px; background: var(--paper); color: var(--ink); box-shadow: 2px 2px 0 var(--ink); }
+.howto .why { margin-top: 18px; padding-top: 14px; border-top: 1px dashed currentColor; color: var(--quiet); font-size: 20px; }
+.fallback { margin-top: 14px; font-size: 20px; }
+.fallback summary { cursor: pointer; display: inline-block; text-decoration: underline; text-underline-offset: 3px; }
+.fallback summary::-webkit-details-marker { display: none; }
+.fallback summary::before { content: '▸ '; }
+.fallback[open] summary::before { content: '▾ '; }
+.fallback p { margin-top: 10px; color: var(--quiet); }
+.cmd { margin-top: 10px; display: flex; align-items: stretch; gap: 8px; }
+.cmd code { flex: 1; min-width: 0; overflow-x: auto; white-space: nowrap; background: var(--ink); color: var(--paper); padding: 6px 10px; font: inherit; font-size: 18px; }
+.cmd .key { flex: none; }
 .fine { margin-top: 18px; color: #999; font-size: 20px; }
 
 .foot { background: var(--paper); color: var(--ink); border-top: 1px solid var(--ink); }

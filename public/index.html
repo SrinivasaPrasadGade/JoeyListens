@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>JoeyListens · Your whole Mac, one sentence away</title>
-<meta name="claude:search" content="A one-page landing site for JoeyListens, a Mac assistant that lives in the notch. Scrolling rides a train through stations that show the notch face, real asks, circling the screen, drawing, features, safety and a waitlist form. Black and white 1-bit desktop look with pixel type, like a classic 1980s Mac.">
+<meta name="claude:search" content="A one-page landing site for JoeyListens, a Mac assistant that lives in the notch. Scrolling rides a train through stations that show the notch face, real asks, circling the screen, drawing, features, safety and a free download for macOS 26 on Apple silicon, with first-open steps. Black and white 1-bit desktop look with pixel type, like a classic 1980s Mac.">
 <meta name="description" content="JoeyListens lives in your Mac's notch. Hold a key, say what you need, let go. It moves your windows, finds your files, reads your screen and gets it done.">
 <meta name="theme-color" content="#000000">
 <meta property="og:title" content="JoeyListens · Your whole Mac, one sentence away">
@@ -45,7 +45,7 @@
     <span class="eye-slot" data-eye="closed"></span>
   </div>
   <div class="menu right">
-    <a class="key main sm" href="#waitlist">Join<span class="wide"> the waitlist</span></a>
+    <a class="key main sm" href="#download">Download<span class="wide"> for Mac</span></a>
     <span class="clock hide-s" id="clock" aria-hidden="true">12:00</span>
   </div>
   <div class="progress" aria-hidden="true"><i id="progress"></i></div>
@@ -62,7 +62,7 @@
     <li><a href="#learns" data-station="5"><span>Learns</span></a></li>
     <li><a href="#everything" data-station="6"><span>Everything</span></a></li>
     <li><a href="#safe" data-station="7"><span>Asks first</span></a></li>
-    <li><a href="#waitlist" data-station="8"><span>Get on board</span></a></li>
+    <li><a href="#download" data-station="8"><span>Get on board</span></a></li>
   </ol>
   <span class="engine" id="engine" aria-hidden="true"><svg viewBox="0 0 13 7" width="26" height="14" shape-rendering="crispEdges"><rect width="13" height="7" fill="currentColor"/><rect x="2" y="2" width="3" height="3" fill="var(--paper)"/><rect x="8" y="2" width="3" height="3" fill="var(--paper)"/></svg></span>
 </nav>
@@ -87,9 +87,10 @@
     </p>
     <p class="lede">JoeyListens moves your windows, finds your files, reads your screen and gets it done. It sleeps in the notch until you need it.</p>
     <div class="cta">
-      <a class="key main lg" href="#waitlist">Join the waitlist</a>
+      <a class="key main lg" href="#download">Download for Mac</a>
       <a class="key lg ghost" href="#notch">Take the tour <span class="arrow" aria-hidden="true"></span></a>
     </div>
+    <p class="req">Free · macOS 26 or later · Apple silicon</p>
   </div>
   <div class="scrollhint" aria-hidden="true"><span>scroll</span><i></i></div>
 </section>
@@ -167,7 +168,7 @@
           <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Shopping</span><i></i></div><div class="wb"><p class="say">"Find me a desk lamp under $30 on Amazon."</p><p class="does">Works in Chrome behind your apps while you carry on.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
           <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Settings</span><i></i></div><div class="wb"><p class="say">"Where do I turn on Night Shift?"</p><p class="does">Points at the exact spot on your screen.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
           <li class="car"><article class="win"><div class="tb"><i class="box"></i><span>Shortcuts</span><i></i></div><div class="wb"><p class="say">"When I say focus mode, close Slack and open my to-do list."</p><p class="does">Remembers it. Next time, two words do it all.</p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
-          <li class="car caboose"><article class="win inv"><div class="tb"><i class="box"></i><span>Your turn</span><i></i></div><div class="wb"><p class="say">"Save me a seat."</p><p class="does"><a class="key main" href="#waitlist">Join the waitlist</a></p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
+          <li class="car caboose"><article class="win inv"><div class="tb"><i class="box"></i><span>Your turn</span><i></i></div><div class="wb"><p class="say">"Let me on board."</p><p class="does"><a class="key main" href="#download">Download for Mac</a></p></div></article><div class="wheels" aria-hidden="true"><span class="wheel"></span><span class="wheel"></span></div></li>
         </ul>
       </div>
       <div class="rails" aria-hidden="true"><div class="sleepers" id="sleepers"></div></div>
@@ -317,25 +318,35 @@
 
 <div class="dither down" aria-hidden="true"></div>
 
-<!-- 8. Waitlist -->
-<section class="sec void" id="waitlist" data-station="8" data-mood="open" aria-labelledby="wait-h">
+<!-- 8. Download. The button takes the newest GitHub release's DMG (the release must keep this file name). -->
+<section class="sec void" id="download" data-station="8" data-mood="open" aria-labelledby="dl-h">
   <div class="wrap final">
     <div class="arrive" aria-hidden="true">
       <div class="loco small"><div class="stack"></div><div class="cab"><span class="eye-slot" data-eye="happy" data-px="4"></span><span class="eye-slot" data-eye="happy" data-px="4"></span></div><div class="boiler"><span>JL-1</span></div><div class="wheels"><span class="wheel"></span><span class="wheel"></span><span class="wheel big"></span></div><div class="cow"></div></div>
       <div class="platform"></div>
     </div>
-    <p class="eyebrow">Last stop · The waitlist</p>
-    <h2 id="wait-h" class="type" data-type>Get on board.</h2>
-    <p class="lede">JoeyListens isn't out yet. Leave your email and you'll hear the moment it's ready for your Mac.</p>
-    <!-- Sign-ups go to worker/waitlist.js (a Cloudflare Worker with a D1 database bound as WAITLIST). To use a form service instead, put its URL here. It receives a JSON POST: {"email": "..."}. Empty means "opens soon". -->
-    <form class="join" id="join" novalidate data-endpoint="/api/waitlist">
-      <label for="email" class="vh">Email address</label>
-      <div class="field big"><span class="pr" aria-hidden="true">&gt;</span><input id="email" name="email" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required aria-describedby="join-status"></div>
-      <input type="text" name="website" class="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <button class="key main lg" type="submit">Join the waitlist</button>
-    </form>
-    <p class="status" id="join-status" role="status" aria-live="polite"></p>
-    <p class="fine">Needs macOS 26 on a Mac with a notch. One email when it's ready, nothing else.</p>
+    <p class="eyebrow">Last stop · Download</p>
+    <h2 id="dl-h" class="type" data-type>Get on board.</h2>
+    <p class="lede">JoeyListens is free. Download it, drag it to Applications, and Joey moves into your notch.</p>
+    <a class="key main lg dl" id="dl" href="https://github.com/SrinivasaPrasadGade/JoeyListens/releases/latest/download/JoeyListens-macOS-arm64.dmg">Download for Mac</a>
+    <p class="fine">v2.1.2 Beta · macOS 26 or later · Apple silicon (M1 or newer) · <a class="link" href="https://github.com/SrinivasaPrasadGade/JoeyListens/releases/latest">What's new</a></p>
+
+    <article class="win howto" aria-labelledby="howto-h">
+      <div class="tb"><i class="box"></i><span id="howto-h">First time opening it</span><i></i></div>
+      <div class="wb">
+        <ol class="howto-steps">
+          <li><b>Drag it in.</b> Open the DMG and drag JoeyListens onto Applications.</li>
+          <li><b>Open it once.</b> Double-click JoeyListens in Applications. macOS says it can't check the app. Click <kbd>Done</kbd>, not Move to Trash.</li>
+          <li><b>Allow it in Settings.</b> Open System Settings › Privacy &amp; Security, scroll down to Security and click <kbd>Open Anyway</kbd>. Enter your Mac password, then click Open Anyway again.</li>
+        </ol>
+        <p class="why">macOS asks this once because JoeyListens is free and isn't signed with a paid Apple developer account. After that, Joey's setup walks you through the AI and each permission.</p>
+        <details class="fallback">
+          <summary>No Open Anyway button?</summary>
+          <p>It shows for about an hour after step 2. If it's gone, open Terminal, paste this line, press return, then open JoeyListens again.</p>
+          <div class="cmd"><code id="xattr-cmd">xattr -dr com.apple.quarantine /Applications/JoeyListens.app</code><button type="button" class="key sm" id="copy-cmd">Copy</button></div>
+        </details>
+      </div>
+    </article>
   </div>
 </section>
 
